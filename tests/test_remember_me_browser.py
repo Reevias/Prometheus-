@@ -94,7 +94,7 @@ def test_remember_then_remove(browser, live):
     assert "Chrome" in pg.inner_text(".device-list") or "Linux" in pg.inner_text(".device-list")
     assert "this device" in pg.inner_text(".device-list")
     pg.click(".device-list button")
-    pg.wait_for_url(lambda u: u.endswith("/security"))
+    pg.wait_for_selector("text=No remembered devices.")
     assert "No remembered devices." in pg.inner_text(".device-list")
 
     stolen = browser.new_context()
