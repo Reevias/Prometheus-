@@ -31,6 +31,11 @@ def _csrf(client):
     return {"X-CSRF-Token": client.cookies.get("csrf_token")}
 
 
+def _my_device_id(client):
+    row = next(r for r in client.get("/security").text.split("<li ")[1:] if "(this device)" in r)
+    return row.split("data-device='")[1].split("'")[0]
+
+
 def _forget_sessions(client):
     client.app.state.sessions._items.clear()
     client.cookies.delete("prom_session")
@@ -135,7 +140,7 @@ def test_removed_device_cookie_fails(app_client):
     client, _ = app_client()
     _remember(client)
     thief = _stolen(client)
-    dev_id = client.get("/security").text.split("data-device='")[1].split("'")[0]
+    dev_id = _my_device_id(client)
     assert client.post(f"/security/devices/{dev_id}/remove", headers=_csrf(client)).status_code == 200
     assert thief.get("/health", follow_redirects=False).status_code == 303
     assert thief.get("/health", follow_redirects=False).headers["location"] == "/login"
@@ -206,7 +211,7 @@ def test_remove_one_keeps_the_other(app_client):
     _remember(client)
     other = TestClient(client.app, base_url=BASE)
     _remember(other)
-    mine = client.get("/security").text.split("data-device='")[1].split("'")[0]
+    mine = _my_device_id(client)
     client.post(f"/security/devices/{mine}/remove", headers=_csrf(client))
     _forget_sessions(client)
     _forget_sessions(other)

@@ -11,9 +11,10 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 
 from prometheus.app import Services
-from prometheus.auth import LoginLimiter, Sessions, verify_password
+from prometheus.auth import DEVICE_SECONDS, DeviceTokens, LoginLimiter, Sessions, verify_password
 
 SESSION_COOKIE = "prom_session"
+DEVICE_COOKIE = "prom_device"        # M7 7.6: "Remember this device"
 CSRF_COOKIE = "csrf_token"
 OPEN_PATHS = ("/login", "/healthz", "/google/callback", "/manifest.webmanifest", "/sw.js")
 MANIFEST = {"name": "Prometheus", "short_name": "Prometheus", "start_url": "/", "scope": "/", "display": "standalone",
@@ -39,7 +40,47 @@ def _login_page(message: str = "") -> str:
             "<h1>Prometheus</h1><p class='muted'>Your own AI assistant</p>" + note +
             "<label for='password'>Password</label>"
             "<input id='password' type='password' name='password' autocomplete='current-password' autofocus required>"
+            "<label class='remember'><input type='checkbox' name='remember'> Remember this device</label>"
             "<button type='submit'>Log in</button></form></main></body></html>")
+
+
+def device_name(user_agent: str) -> str:
+    """A short, plain name for the device list, from the browser's own words ("Chrome on Windows")."""
+    ua = user_agent or ""
+    os_name = next((n for key, n in (("Windows", "Windows"), ("Android", "Android"), ("iPhone", "iPhone"),
+                                      ("iPad", "iPad"), ("Mac OS", "Mac"), ("Linux", "Linux")) if key in ua), "")
+    browser = next((n for key, n in (("Edg/", "Edge"), ("OPR/", "Opera"), ("Firefox/", "Firefox"), ("Chrome/", "Chrome"),
+                                      ("Safari/", "Safari")) if key in ua), "")
+    if browser and os_name:
+        return f"{browser} on {os_name}"
+    return browser or os_name or "Unknown device"
+
+
+def _security_page(rows: list[dict], current: str | None) -> str:
+    import time as _time
+    from datetime import datetime
+
+    def when(ts: float) -> str:
+        return datetime.fromtimestamp(ts).strftime("%d %b %Y, %H:%M") if ts else "never"
+
+    items = "".join(
+        f"<li data-device='{html.escape(r['id'])}'><span><b>{html.escape(r['name'])}</b>"
+        f"{' <em>(this device)</em>' if r['id'] == current else ''}<br>"
+        f"<small class='muted'>Last used {when(r['last_used'])}</small></span>"
+        f"<button type='button' onclick=\"promDevice('/security/devices/{html.escape(r['id'])}/remove')\">Remove</button></li>"
+        for r in rows) or "<li class='muted'>No remembered devices.</li>"
+    return ("<!doctype html><html lang='en'><head><meta charset='utf-8'>"
+            "<meta name='viewport' content='width=device-width, initial-scale=1'><title>Security · Prometheus</title>"
+            "<link rel='icon' type='image/png' href='/static/favicon.png'>"
+            "<link rel='stylesheet' href='/static/v3/tokens.css'><link rel='stylesheet' href='/static/v3/theme.css'>"
+            "</head><body class='login-page'><main class='login'><section class='login-card security-card'>"
+            "<h1>Security</h1><p class='muted'>Devices that stay logged in for 30 days. Changing your password "
+            "logs all of them out.</p><ul class='device-list'>" + items + "</ul>"
+            "<button type='button' onclick=\"promDevice('/security/logout-all', '/login')\">Log out everywhere</button>"
+            "<p><a class='muted' href='/'>Back to Prometheus</a></p></section></main>"
+            "<script>function promDevice(url, to){var m=document.cookie.match(/(?:^|; )csrf_token=([^;]+)/);"
+            "fetch(url,{method:'POST',headers:{'X-CSRF-Token':m?decodeURIComponent(m[1]):''}})"
+            ".then(function(){location.href=to||'/security'});}</script></body></html>")
 
 
 def describe_hook(github_event: str, data: dict) -> tuple[str, str]:
@@ -156,7 +197,28 @@ def create_app(services: Services, background: bool = False) -> FastAPI:
     app = FastAPI(title="Prometheus", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
     app.state.services = services
     sessions, limiter = Sessions(), LoginLimiter()
+    from prometheus.config import data_dir, load_settings
+    devices = DeviceTokens(data_dir() / "devices.json")
     app.state.sessions = sessions
+    app.state.devices = devices
+
+    def current_password_hash() -> str:
+        """The password in use now. `prometheus init` in a terminal changes settings.json while this runs, so the
+        file wins when it has a password; otherwise the settings this copy started with."""
+        try:
+            if (data_dir() / "settings.json").exists():
+                saved = load_settings().password_hash
+                if saved:
+                    return saved
+        except Exception:
+            pass
+        return services.settings.password_hash
+
+    def start_session(request: Request, resp: Response) -> None:
+        sid, csrf = sessions.create()
+        secure = request.url.scheme == "https" or request.headers.get("x-forwarded-proto", "").lower() == "https"
+        resp.set_cookie(SESSION_COOKIE, sid, httponly=True, samesite="strict", max_age=12 * 3600, secure=secure)
+        resp.set_cookie(CSRF_COOKIE, csrf, httponly=False, samesite="strict", max_age=12 * 3600, secure=secure)
     app.state.limiter = limiter
 
     @app.middleware("http")
@@ -170,7 +232,15 @@ def create_app(services: Services, background: bool = False) -> FastAPI:
         if csrf is None:
             if request.headers.get("HX-Request") or request.method != "GET":
                 return Response(status_code=401)
-            return RedirectResponse("/login", status_code=303)
+            if devices.check(request.cookies.get(DEVICE_COOKIE), current_password_hash()):
+                resp = RedirectResponse(request.url.path + ("?" + request.url.query if request.url.query else ""),
+                                        status_code=303)
+                start_session(request, resp)             # a remembered device: a fresh 12 hours, same page
+                return resp
+            resp = RedirectResponse("/login", status_code=303)
+            if request.cookies.get(DEVICE_COOKIE):
+                resp.delete_cookie(DEVICE_COOKIE)         # removed, expired or from before a password change
+            return resp
         if request.method not in ("GET", "HEAD"):
             sent = request.headers.get("X-CSRF-Token", "")
             if not hmac.compare_digest(sent, csrf):
@@ -183,7 +253,7 @@ def create_app(services: Services, background: bool = False) -> FastAPI:
         return _login_page()
 
     @app.post("/login")
-    def login(request: Request, password: str = Form("")):
+    def login(request: Request, password: str = Form(""), remember: str = Form("")):
         client = request.client.host if request.client else "unknown"
         if client in ("127.0.0.1", "::1"):
             # behind the cloud copy's proxy every device arrives from 127.0.0.1: count each device on its own, so
@@ -196,21 +266,51 @@ def create_app(services: Services, background: bool = False) -> FastAPI:
         if not services.settings.password_hash or not verify_password(password, services.settings.password_hash):
             return HTMLResponse(_login_page("Wrong password."), status_code=401)
         limiter.reset(client)
-        sid, csrf = sessions.create()
         resp = RedirectResponse("/", status_code=303)
-        secure = request.url.scheme == "https" or request.headers.get("x-forwarded-proto", "").lower() == "https"
-        resp.set_cookie(SESSION_COOKIE, sid, httponly=True, samesite="strict", max_age=12 * 3600, secure=secure)
-        resp.set_cookie(CSRF_COOKIE, csrf, httponly=False, samesite="strict", max_age=12 * 3600, secure=secure)
-        services.store.audit("user", "login", {"client": client})
+        start_session(request, resp)
+        if remember:
+            secure = request.url.scheme == "https" or request.headers.get("x-forwarded-proto", "").lower() == "https"
+            token = devices.issue(device_name(request.headers.get("user-agent", "")), current_password_hash())
+            resp.set_cookie(DEVICE_COOKIE, token, httponly=True, samesite="strict", max_age=DEVICE_SECONDS, secure=secure)
+        services.store.audit("user", "login", {"client": client, "remembered": bool(remember)})
         return resp
 
     @app.post("/logout")
     def logout(request: Request):
         sessions.drop(request.cookies.get(SESSION_COOKIE))
+        mine = _device_id(request)
+        if mine:
+            devices.remove(mine)                          # logging out here forgets this device too
         resp = RedirectResponse("/login", status_code=303)
         resp.delete_cookie(SESSION_COOKIE)
+        resp.delete_cookie(DEVICE_COOKIE)
         resp.delete_cookie(CSRF_COOKIE)
         return resp
+
+    def _device_id(request: Request) -> str | None:
+        token = request.cookies.get(DEVICE_COOKIE)
+        if not token:
+            return None
+        import hashlib
+        return hashlib.sha256(token.encode("utf-8")).hexdigest()[:16]
+
+    @app.get("/security", response_class=HTMLResponse)
+    def security_page(request: Request):
+        return _security_page(devices.devices(current_password_hash()), _device_id(request))
+
+    @app.post("/security/devices/{device_id}/remove")
+    def security_remove_device(device_id: str):
+        if not devices.remove(device_id):
+            return Response("No such device.", status_code=404)
+        services.store.audit("user", "device_removed", {})
+        return Response(status_code=200)
+
+    @app.post("/security/logout-all")
+    def security_logout_all():
+        devices.clear()
+        sessions.drop_all()
+        services.store.audit("user", "logout_everywhere", {})
+        return Response(status_code=200)
 
     @app.get("/manifest.webmanifest")
     def manifest():
