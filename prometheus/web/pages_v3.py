@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import time
 
+from prometheus.safety.killswitch import STOPPED_ACTION
 from fastapi import FastAPI, Request, UploadFile
 
 from prometheus.web.download import attachment
@@ -402,6 +403,8 @@ def register_skill_pages(app: FastAPI, services, shell) -> None:
 
     @app.post("/api/v3/skills/{name}/switch")
     def api_skill_switch(name: str, on: str = Form("")):
+        if on and services.killswitch.is_set:            # switching on runs its trial scripts (M7 F15)
+            return JSONResponse({"error": STOPPED_ACTION}, status_code=423)
         skill = book.get_any(name)
         if skill is None:
             return _no_skill()
@@ -448,6 +451,8 @@ def register_skill_pages(app: FastAPI, services, shell) -> None:
     @app.post("/api/v3/skills/{name}/remove")
     def api_skill_remove(name: str):
         """Only skills you added can be removed (built-in ones can be switched off)."""
+        if services.killswitch.is_set:                   # nothing new starts while stopped (M7 F15)
+            return JSONResponse({"error": STOPPED_ACTION}, status_code=423)
         s = book.get_any(name)
         if s is None:
             return _no_skill()
@@ -466,6 +471,8 @@ def register_skill_pages(app: FastAPI, services, shell) -> None:
     @app.post("/api/v3/skills/trending/{n}/add")
     def api_trending_add(n: int):
         """Add number n from today's list of top repositories (reads its README only)."""
+        if services.killswitch.is_set:                   # nothing new starts while stopped (M7 F15)
+            return JSONResponse({"error": STOPPED_ACTION}, status_code=423)
         from prometheus.repo_of_day import RepoOfTheDay
 
         said = RepoOfTheDay(services).add_numbers([n])
@@ -485,6 +492,8 @@ def register_skill_pages(app: FastAPI, services, shell) -> None:
     @app.post("/api/v3/skills/add")
     def api_skill_add(link: str = Form("")):
         """Add a skill from a GitHub repository link: reads its README only; nothing is installed or run."""
+        if services.killswitch.is_set:                   # nothing new starts while stopped (M7 F15)
+            return JSONResponse({"error": STOPPED_ACTION}, status_code=423)
         from prometheus.repo_of_day import RepoOfTheDay, harmful
 
         m = re.fullmatch(GITHUB_LINK, link.strip())
@@ -619,6 +628,8 @@ def register_skill_pages(app: FastAPI, services, shell) -> None:
 
     @app.post("/api/v3/candidates/{candidate_id}/accept")
     def api_candidate_accept(candidate_id: int):
+        if services.killswitch.is_set:                   # nothing new starts while stopped (M7 F15)
+            return JSONResponse({"error": STOPPED_ACTION}, status_code=423)
         from prometheus.repo_of_day import candidates
 
         c = next((c for c in candidates(store) if c["id"] == candidate_id), None)
@@ -1103,6 +1114,8 @@ def register_system_pages(app: FastAPI, services, shell) -> None:
     @app.post("/api/v3/activity/undo")
     def api_activity_undo(source: str = Form(...), id: str = Form(...)):
         """Undo one thing from the Activity list (file changes, reminders, saved facts, events, setting changes)."""
+        if services.killswitch.is_set:                   # nothing new starts while stopped (M7 F15)
+            return JSONResponse({"error": STOPPED_ACTION}, status_code=423)
         from prometheus import undo
 
         if source == "files":
@@ -1829,6 +1842,8 @@ def register_connection_pages(app: FastAPI, services, shell) -> None:
 
     @app.post("/api/v3/connections/{key}/enable")
     def api_connection_enable(key: str):
+        if services.killswitch.is_set:                   # nothing new starts while stopped (M7 F15)
+            return JSONResponse({"error": STOPPED_ACTION}, status_code=423)
         if not key.startswith("app:"):
             return bad("Use Settings to connect this one.", 409)
         for e in services.settings.mcp_servers:

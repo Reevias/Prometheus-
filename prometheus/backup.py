@@ -250,9 +250,13 @@ def upload(g, store, path: Path, name: str) -> str:
     if not url:
         raise BackupError("Google Drive didn't accept the upload.")
     total = path.stat().st_size
+    from prometheus.jobs import limits
+
     with open(path, "rb") as f:
         sent = 0
         while True:
+            if limits.stop_requested():                # STOP ALL ends an upload between pieces (M7 F13)
+                raise BackupError("Stopped before the upload finished.")
             piece = f.read(CHUNK)
             end = sent + len(piece) - 1
             headers = {"Authorization": f"Bearer {g._token()}",

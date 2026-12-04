@@ -4,6 +4,9 @@ from __future__ import annotations
 import threading
 
 
+STOPPED_ACTION = "Everything is stopped, so this didn't run. Press Resume first."
+
+
 class Stopped(Exception):
     pass
 

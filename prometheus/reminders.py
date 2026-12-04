@@ -175,6 +175,12 @@ class ReminderClock:
         if r["chat_id"] in getattr(self.services, "running", {}):
             store.reminder_fired(r["id"], self.clock() + 300)          # that chat is busy: try again in 5 minutes
             return
+        from prometheus.features import paused
+
+        ks = getattr(self.services, "killswitch", None)
+        if paused(getattr(self.services, "settings", None)) or (ks is not None and ks.is_set):
+            store.reminder_fired(r["id"], self.clock() + 300)          # everything is stopped: it waits, never lost
+            return                                                     # (M7 F14)
         from prometheus.automations import goal_needs_yes
 
         try:

@@ -447,17 +447,25 @@ def publish_handler(library: Library, skills_dir: Path, payload: dict, store) ->
     return f"Opened a pull request to your skills library with /{name}: {url} (merge it on GitHub to add it)."
 
 
+def _refresh_once(library) -> None:
+    from prometheus.jobs import limits
+
+    if limits.stop_requested():     # nothing goes out while everything is stopped (M7 F14)
+        return
+    try:
+        if library._token and library._token():
+            library.refresh_index()
+    except Exception:               # offline or no library yet: the saved index and cache keep working
+        pass
+
+
 def start_daily_refresh(library: Library, stop: threading.Event | None = None) -> threading.Thread:
     """Refresh the index when Prometheus starts and once a day; quietly does nothing without a key or offline."""
     stop = stop or threading.Event()
 
     def loop():
         while not stop.is_set():
-            try:
-                if library._token and library._token():
-                    library.refresh_index()
-            except Exception:       # offline or no library yet: the saved index and cache keep working
-                pass
+            _refresh_once(library)
             stop.wait(REFRESH_SECONDS)
 
     from prometheus.runtime import start_job, thread_of

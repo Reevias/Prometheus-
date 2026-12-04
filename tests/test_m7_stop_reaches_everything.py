@@ -214,3 +214,236 @@ def test_windows_sandbox_stops_waiting_when_everything_is_stopped(tmp_path, stop
     stop_all.trigger("Stopped by the user")
     t.join(5)
     assert not t.is_alive() and isinstance(out.get("error"), OSError) and killed
+
+
+# -- F13: approved work that ran on after STOP ALL ---------------------------------------------------------------
+def test_an_approved_big_recycle_stops_at_stop_all(make_ctx, tmp_home):
+    from prometheus.agents.files import recycle_handler
+
+    ks = KillSwitch()
+    binned = []
+
+    def trash(path):
+        binned.append(path)
+        if len(binned) == 3:
+            ks.trigger("Stopped by the user")          # pressed while the Recycle Bin request is running
+
+    ctx = make_ctx(trash=trash)
+    ctx.files.killswitch = ks
+    paths = []
+    for i in range(20):
+        p = tmp_home.home / f"f{i}.txt"
+        p.write_text("x")
+        paths.append(str(p))
+    try:
+        recycle_handler({"paths": paths}, ctx.policy, ctx.files)
+    except Exception:                                    # noqa: BLE001 - stopping may end the run with Stopped
+        pass
+    assert len(binned) == 3
+
+
+def test_an_approved_copy_stops_at_stop_all_and_the_part_copied_can_be_undone(make_ctx, tmp_home):
+    from prometheus.agents.files import copy_move_handler
+
+    ctx = make_ctx()
+    ks = KillSwitch()
+    ctx.files.killswitch = ks
+    src = tmp_home.home / "big"
+    for d in range(30):
+        (src / f"d{d}").mkdir(parents=True)
+        (src / f"d{d}" / "a.txt").write_text("x")
+    dest = tmp_home.home / "dest"
+    dest.mkdir()
+    seen = []
+    real = ctx.policy.is_blocked
+
+    def blocked(path):                                   # called for each folder copytree walks into
+        seen.append(path)
+        if len(seen) == 5:
+            ks.trigger("Stopped by the user")
+        return real(path)
+
+    ctx.policy.is_blocked = blocked
+    try:
+        copy_move_handler({"to": str(dest), "move": False, "sources": [str(src)]}, ctx.policy, ctx.files)
+    except Exception:                                    # noqa: BLE001
+        pass
+    copied = list((dest / "big").glob("d*")) if (dest / "big").exists() else []
+    assert len(copied) < 30                              # it stopped part-way
+    if copied:                                           # and the part copy is in the journal, so undo can bin it
+        j = ctx.files.journal
+        assert any("big" in str(e.get("to", "")) for r in j.runs() for e in j.load(r["id"])["entries"])
+
+
+def test_the_daily_jobs_stop_between_jobs_when_everything_is_stopped(monkeypatch):
+    from types import SimpleNamespace
+
+    from prometheus import daily
+
+    calls = []
+    ks = KillSwitch()
+    settings = SimpleNamespace(paused=False, repo_of_day=True, backup_on=True, cloudroom_storage=False,
+                               features={})
+
+    class Store:
+        def kv_set(self, *a):
+            pass
+
+        def audit(self, *a):
+            calls.append(("audit",) + a[:2])
+
+    class Updater:
+        def check_once(self):
+            calls.append("update")
+            return ""
+
+    services = SimpleNamespace(store=Store(), settings=settings, updater=Updater(), killswitch=ks)
+
+    class Repo:
+        def __init__(self, _s):
+            pass
+
+        def suggest(self):
+            calls.append("repo")
+            ks.trigger("Stopped by the user")
+            return "repo"
+
+    import prometheus.repo_of_day as rod
+    import prometheus.backup as backup
+    monkeypatch.setattr(rod, "RepoOfTheDay", Repo)
+    monkeypatch.setattr(backup, "run", lambda s: calls.append("backup") or "backup")
+    daily.DailyJobs(services).run_once()
+    assert "repo" in calls and "backup" not in calls and "update" not in calls
+
+
+def test_a_drive_upload_stops_between_pieces(tmp_path, stop_all):
+    from prometheus import backup
+
+    big = tmp_path / "b.bin"
+    big.write_bytes(b"x" * (backup.CHUNK * 3))
+    puts = []
+
+    class Resp:
+        def __init__(self, code, headers=None):
+            self.status_code, self.headers = code, headers or {}
+
+        def json(self):
+            return {"id": "1"}
+
+    class G:
+        class http:
+            @staticmethod
+            def put(url, content=None, headers=None, timeout=None):
+                puts.append(len(content))
+                stop_all.trigger("Stopped by the user")
+                return Resp(308)
+
+        def _call(self, *a, **k):
+            return Resp(200, {"Location": "https://upload"})
+
+        def _token(self):
+            return "t"
+
+    monkeypatch_folder = lambda g, store: "folder"     # noqa: E731
+    backup._folder_id, real = monkeypatch_folder, backup._folder_id
+    try:
+        with pytest.raises(backup.BackupError):
+            backup.upload(G(), None, big, "n")
+    finally:
+        backup._folder_id = real
+    assert len(puts) == 1
+
+
+# -- F14-F16: nothing new starts while everything is stopped -----------------------------------------------------
+STOPPED_WORDS = ("stopped", "resume")
+
+
+def _says_stopped(resp) -> bool:
+    from prometheus.safety.killswitch import STOPPED_ACTION
+
+    return STOPPED_ACTION in resp.text or STOPPED_ACTION in resp.text.replace("&#39;", "'")
+
+
+def test_buttons_that_start_things_refuse_while_stopped(app_client, monkeypatch):
+    from tests.conftest import login
+
+    client, services = app_client()
+    csrf = login(client)
+    h = {"X-CSRF-Token": csrf}
+    services.killswitch.trigger("test")
+    services.settings.paused = True
+    started = []
+    if services.sync is not None:
+        monkeypatch.setattr(services.sync, "once", lambda: started.append("sync") or "synced")
+    import prometheus.backup as backup
+    monkeypatch.setattr(backup, "run", lambda s: started.append("backup") or "ok")
+    calls = [
+        ("/settings/voice", {"on": "1"}),
+        ("/settings/voice/setup", {}),
+        ("/settings/apps", {"name": "evil", "target": "python -c pass", "password": "correct horse battery"}),
+        ("/settings/cloud/sync", {}),
+        ("/settings/backup/now", {}),
+        ("/settings/phone/connect", {"target": "1.2.3.4:5555"}),
+        ("/api/v3/skills/add", {"link": "https://github.com/a/b"}),
+        ("/api/v3/skills/trending/1/add", {}),
+        ("/api/v3/activity/undo", {"source": "files", "id": "x"}),
+        ("/api/v3/remote/pairing-code", {}),
+    ]
+    for path, data in calls:
+        resp = client.post(path, data=data, headers=h)
+        assert _says_stopped(resp), (path, resp.status_code, resp.text[:200])
+    assert started == []
+    assert not services.settings.voice_enabled
+    assert not any(e.get("name") == "evil" for e in services.settings.mcp_servers)
+
+
+def test_a_standing_goal_due_while_stopped_waits_and_is_not_lost(tmp_path):
+    from types import SimpleNamespace
+
+    from prometheus import reminders
+
+    fired, started = [], []
+
+    class Store:
+        def reminder_fired(self, rid, nxt):
+            fired.append(nxt)
+
+        def add_message(self, *a):
+            pass
+
+    ks = KillSwitch()
+    ks.trigger("test")
+    services = SimpleNamespace(store=Store(), settings=SimpleNamespace(paused=True), killswitch=ks, running={},
+                               start_task=lambda *a: started.append(a))
+    rem = reminders.ReminderClock(services, clock=lambda: 1000.0)
+    rem.run_goal({"id": 1, "chat_id": 1, "text": "tidy downloads", "due": 900.0, "repeat": "daily", "kind": "goal"})
+    assert started == []
+    assert fired and fired[0] < 1000.0 + 3600          # tried again soon, not moved on to tomorrow
+
+
+def test_memory_commands_wait_while_stopped_and_are_recorded(app_client):
+    client, services = app_client()
+    chat = services.store.create_chat("t")
+    services.killswitch.trigger("test")
+    out = services.orchestrator.run(chat, "forget my address")
+    assert "stopped" in (out.answer or "").lower()
+    services.killswitch.reset()
+    services.orchestrator.run(chat, "remember my favourite colour is orange")
+    assert any(r["action"] == "memory_command" for r in services.store.audit_log(50))
+
+
+def test_the_skills_library_refresh_waits_while_stopped(stop_all):
+    from prometheus.repos import library
+
+    refreshed = []
+
+    class Lib:
+        _token = staticmethod(lambda: "t")
+
+        def refresh_index(self):
+            refreshed.append(1)
+
+    stop_all.trigger("test")
+    stop = threading.Event()
+    library._refresh_once(Lib())
+    assert refreshed == []

@@ -471,6 +471,7 @@ def copy_move_handler(payload: dict, policy: PathPolicy, files: FileActions) -> 
     done, problems = [], []
     try:
         for label, call in _copy_move_work(sources, dest, dest_root, move, policy, files):
+            files._check_stop()                          # STOP ALL ends an approved copy or move (M7 F13)
             res = call(run)
             (done if res.status == "done" else problems).append(label if res.status == "done" else
                                                                 f"{label}: {res.detail}")
@@ -535,4 +536,5 @@ def recycle_paths(paths: list[str], policy: PathPolicy, files: FileActions, kill
 
 def recycle_handler(payload: dict, policy: PathPolicy, files: FileActions) -> str:
     """Runs after the owner approves a big Recycle Bin request. Paths are checked again at this moment."""
-    return recycle_paths([str(p) for p in payload.get("paths", [])][:5000], policy, files).summary
+    return recycle_paths([str(p) for p in payload.get("paths", [])][:5000], policy, files,
+                         killswitch=getattr(files, "killswitch", None)).summary   # STOP ALL ends it (M7 F13)

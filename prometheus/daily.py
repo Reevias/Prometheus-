@@ -21,6 +21,10 @@ def due(now: float, last: float, at=DAILY_AT) -> bool:
     return (now >= today_at and last < today_at) or (now - last >= CATCH_UP_AFTER)
 
 
+class _Stopped(Exception):
+    pass
+
+
 class DailyJobs:
     def __init__(self, services, clock=time.time):
         self.services = services
@@ -30,6 +34,7 @@ class DailyJobs:
 
     def practice_after_update(self) -> None:
         """After an update: re-check the practice tests and say so in the alerts if any now fail."""
+        check()
         orchestrator = getattr(self.services, "orchestrator", None)
         if orchestrator is None:
             return
@@ -42,10 +47,30 @@ class DailyJobs:
         except Exception:
             pass
 
+    def _stopped(self) -> bool:
+        from prometheus.features import paused
+
+        ks = getattr(self.services, "killswitch", None)
+        return paused(self.services.settings) or bool(ks is not None and ks.is_set)
+
     def run_once(self, background: bool = False) -> list[str]:
         store, s = self.services.store, self.services.settings
         store.kv_set("daily_last", self.clock())
         done = []
+        try:
+            self._run_jobs(done, s, store)
+        except _Stopped:                     # STOP ALL between two jobs: the rest wait until tomorrow (M7 F13)
+            done.append("Stopped: the rest of tonight's jobs wait until tomorrow.")
+        self.log = done
+        store.audit("system", "daily", {"done": done})
+        return done
+
+    def _run_jobs(self, done: list, s, store) -> None:
+        def check():
+            if self._stopped():
+                raise _Stopped()
+
+        check()
         try:
             from prometheus.learning import learn
 
@@ -62,6 +87,7 @@ class DailyJobs:
                 done.append(f"Memory tidy-up: {len(tidied)} changes." if tidied else "Memory is tidy.")
             except Exception as e:
                 done.append(f"Memory tidy-up skipped: {type(e).__name__}")
+        check()
         if getattr(s, "repo_of_day", True):
             try:
                 from prometheus.repo_of_day import RepoOfTheDay
@@ -69,6 +95,7 @@ class DailyJobs:
                 done.append(RepoOfTheDay(self.services).suggest())
             except Exception as e:           # offline or GitHub changed its page: try again tomorrow
                 done.append(f"Repo of the day failed: {type(e).__name__}")
+        check()
         if getattr(s, "backup_on", False):
             try:
                 from prometheus import backup
@@ -77,6 +104,7 @@ class DailyJobs:
             except Exception as e:           # offline, or Google needs signing in again: try tomorrow
                 done.append(f"Backup skipped: {type(e).__name__}: {str(e)[:120]}")
                 store.kv_set("backup_error", f"{type(e).__name__}: {str(e)[:200]}")
+        check()
         if getattr(s, "cloudroom_storage", False):
             try:
                 from prometheus import cloudroom_storage
@@ -84,6 +112,7 @@ class DailyJobs:
                 done.append(cloudroom_storage.run_once(self.services))
             except Exception as e:           # offline, no recovery code or Google needs signing in: try tomorrow
                 done.append(f"Cloudroom storage skipped: {type(e).__name__}: {str(e)[:120]}")
+        check()
         updater = self.services.updater
         if updater is not None:
             msg = updater.check_once()
@@ -93,9 +122,6 @@ class DailyJobs:
             if msg:
                 self.practice_after_update()
                 updater.restart_when_idle()         # same way it was started, once nothing is running
-        self.log = done
-        store.audit("system", "daily", {"done": done})
-        return done
 
     def loop(self, background: bool = False) -> None:
         if self._stop.wait(START_DELAY):

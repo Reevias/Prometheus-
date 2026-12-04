@@ -345,6 +345,7 @@ def build_services(settings: Settings, providers: dict[str, Provider] | None = N
     files = FileActions(policy, journal)
     permissions = Permissions({name: cls.tools for name, cls in REGISTRY.items()})
     killswitch = KillSwitch()
+    files.killswitch = killswitch          # approved bulk file jobs stop at STOP ALL (M7 F13)
     approvals = Approvals(store, killswitch)
     budget = Budget(store, settings.budget_usd)
     if providers is None:

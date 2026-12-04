@@ -862,6 +862,9 @@ class Orchestrator:
         user_msg = self.store.add_message(chat_id, "user", text)
         task_id = self.store.create_task(chat_id, text)
         self.store.set_task_status(task_id, "running")
+        if self.killswitch.is_set:                # nothing runs while stopped, memory commands included (M7 F16)
+            return self._finish(chat_id, task_id, "stopped",
+                                "Everything is stopped, so this didn't run. Press Resume first.")
         outside = has_untrusted(text)
         for intercept in ([] if read_only or outside else self.interceptors):
             try:
@@ -881,6 +884,7 @@ class Orchestrator:
                 done = None
             if done is not None:
                 said, rest = done
+                self.store.audit("user", "memory_command", {"chat": chat_id, "said": said[:200]})   # M7 F16
                 if not rest:
                     return self._finish(chat_id, task_id, "done", said, "instant")
                 self.store.add_message(chat_id, "assistant", said, "instant")

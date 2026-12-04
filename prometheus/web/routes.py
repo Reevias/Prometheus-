@@ -17,6 +17,7 @@ from markupsafe import Markup, escape
 
 from prometheus.app import Services, apply_settings
 from prometheus.auth import verify_password
+from prometheus.safety.killswitch import STOPPED_ACTION
 from prometheus.catalog import catalog_updated, load_catalog
 from prometheus.web.download import attachment
 from prometheus.memory.store import MARK_END, MARK_START
@@ -1359,6 +1360,8 @@ def register_routes(app: FastAPI, services: Services) -> None:
 
     @app.post("/settings/voice", response_class=HTMLResponse)
     def set_voice(request: Request, on: str = Form("")):
+        if on and services.killswitch.is_set:            # the mic doesn't come back while stopped (M7 F15)
+            return settings_page(request, 423, notice=STOPPED_ACTION)
         s = services.settings
         s.voice_enabled = bool(on)
         save_settings(s)
@@ -1372,6 +1375,8 @@ def register_routes(app: FastAPI, services: Services) -> None:
 
     @app.post("/settings/voice/setup", response_class=HTMLResponse)
     def voice_setup(request: Request):
+        if services.killswitch.is_set:                   # nothing new starts while stopped (M7 F15)
+            return settings_page(request, 423, notice=STOPPED_ACTION)
         if services.voice is not None:
             services.voice.services.settings.voice_enabled = True
             save_settings(services.settings)
@@ -1381,6 +1386,8 @@ def register_routes(app: FastAPI, services: Services) -> None:
 
     @app.post("/settings/voice/speech", response_class=HTMLResponse)
     def voice_speech(request: Request, speech: str = Form(...)):
+        if services.killswitch.is_set:                   # nothing new starts while stopped (M7 F15)
+            return settings_page(request, 423, notice=STOPPED_ACTION)
         from prometheus.voice.engines import SPEECH
 
         if speech not in SPEECH:
@@ -1618,6 +1625,8 @@ def register_routes(app: FastAPI, services: Services) -> None:
     @app.post("/settings/apps", response_class=HTMLResponse)
     def add_app(request: Request, name: str = Form(...), target: str = Form(...), secret: str = Form(""),
                 password: str = Form("")):
+        if services.killswitch.is_set:                   # nothing new starts while stopped (M7 F15)
+            return settings_page(request, 423, notice=STOPPED_ACTION)
         from prometheus.connectors.manager import NAME, secret_name
 
         denied = _key_gate(request, password)
@@ -1648,6 +1657,9 @@ def register_routes(app: FastAPI, services: Services) -> None:
 
     @app.post("/settings/apps/{name}/toggle", response_class=HTMLResponse)
     def toggle_app(request: Request, name: str):
+        if services.killswitch.is_set and any(e.get("name") == name and not e.get("enabled")
+                                              for e in services.settings.mcp_servers):
+            return settings_page(request, 423, notice=STOPPED_ACTION)     # switching one on starts it (M7 F15)
         from prometheus.agents import apps_agent
 
         for e in services.settings.mcp_servers:
@@ -1751,6 +1763,8 @@ def register_routes(app: FastAPI, services: Services) -> None:
 
     @app.post("/settings/phone/pair", response_class=HTMLResponse)
     def phone_pair(request: Request, target: str = Form(""), code: str = Form("")):
+        if services.killswitch.is_set:                   # nothing new starts while stopped (M7 F15)
+            return settings_page(request, 423, notice=STOPPED_ACTION)
         from prometheus.connectors.android import Phone, PhoneError
 
         try:
@@ -1761,6 +1775,8 @@ def register_routes(app: FastAPI, services: Services) -> None:
 
     @app.post("/settings/phone/connect", response_class=HTMLResponse)
     def phone_connect(request: Request, target: str = Form("")):
+        if services.killswitch.is_set:                   # nothing new starts while stopped (M7 F15)
+            return settings_page(request, 423, notice=STOPPED_ACTION)
         from prometheus.connectors.android import Phone, PhoneError
 
         try:
@@ -1816,6 +1832,8 @@ def register_routes(app: FastAPI, services: Services) -> None:
 
     @app.post("/settings/cloud", response_class=HTMLResponse)
     def save_cloud(request: Request, url: str = Form(""), key: str = Form(""), password: str = Form("")):
+        if services.killswitch.is_set:                   # nothing new starts while stopped (M7 F15)
+            return settings_page(request, 423, notice=STOPPED_ACTION)
         denied = _key_gate(request, password)
         if denied is not None:
             return denied
@@ -1836,6 +1854,8 @@ def register_routes(app: FastAPI, services: Services) -> None:
 
     @app.post("/settings/cloud/sync", response_class=HTMLResponse)
     def cloud_sync_now(request: Request):
+        if services.killswitch.is_set:                   # nothing new starts while stopped (M7 F15)
+            return settings_page(request, 423, notice=STOPPED_ACTION)
         said = services.sync.once() if services.sync is not None else ""
         return settings_page(request, notice=said or "Add the cloud address and sync key first.")
 
@@ -1860,6 +1880,8 @@ def register_routes(app: FastAPI, services: Services) -> None:
 
     @app.post("/settings/backup/now", response_class=HTMLResponse)
     def backup_now(request: Request):
+        if services.killswitch.is_set:                   # nothing new starts while stopped (M7 F15)
+            return settings_page(request, 423, notice=STOPPED_ACTION)
         import threading as _th
 
         from prometheus import backup
