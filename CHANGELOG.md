@@ -1,5 +1,8 @@
 # Changelog
 
+## Prometheus 3.0, M7 (on the prometheus-v3 branch, not released yet)
+- **Action map and threat model (M7 7.0 and 7.4, 4 Dec, docs only):** `docs/security/ACTION_MAP.md` lists every way Prometheus can act (tools, automations, voice, runtimes, PC and phone control, web routes, the phone link, sync, MCP) with who can start it, whether it asks, how STOP ALL reaches it, undo and recording, all checked in the code. `docs/security/THREAT_MODEL.md` is rewritten for M1–M6 (threat → control in code → test → leftover risk). 31 gaps (F1–F31) and 40 attack tests (A1–A40) for step 7.5 are in `docs/m7/M7_PLAN.md`. No product code changed.
+
 ## Prometheus 3.0, M6 (on the prometheus-v3 branch, not released yet)
 - **Freeze fixed (27 Nov):** stopping a task graph while one of its programs was ending could freeze both (it hung GitHub's Windows test run of main); the two locks are now always taken in the same order.
 - **Cloudroom ready to use (27 Nov):** Settings → Connections → Cloudroom (Render) takes the Render address and key; ask for a script to run "in Cloudroom" and, after your yes on the Approvals page (it shows exactly what goes up), it runs there and the answer comes back to the chat. Stop in the jobs view ends it on Render at once. The key goes to Render as a Secret File, not a setting. On Linux, a sandboxed script can no longer start any other program (a kernel filter). Report: `docs/reports/M6_REPORT.md`.
