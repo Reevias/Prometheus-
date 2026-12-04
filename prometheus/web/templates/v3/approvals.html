@@ -24,6 +24,11 @@
         <input type="password" name="secret" autocomplete="off" placeholder="Goes straight to Windows. Never saved or sent to an AI.">
       </label>
       {% endif %}
+      {% if a.payload._needs_password %}
+      <label class="appr-secret">Your Prometheus password <span class="muted">(this runs code or controls the laptop or phone)</span>
+        <input type="password" name="password" autocomplete="current-password">
+      </label>
+      {% endif %}
       <div class="task-actions">
         <button type="submit" class="pill ok" name="decision" value="approve">{{ icon("tasks") }}{{ "Connect" if a.payload._secret_label else "Approve" }}</button>
         <button type="submit" class="pill danger" name="decision" value="reject">{{ icon("close") }}Reject</button>

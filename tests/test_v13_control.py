@@ -99,12 +99,17 @@ def test_these_wait_for_approval(action, params):
     assert needs_approval(action, params)
 
 
+def test_closing_an_app_and_dangerous_keys_are_asked_first():
+    assert needs_approval("app_close", {"target": "notepad"})
+    assert needs_approval("press_keys", {"keys": "alt+f4"})
+
+
 def test_typing_is_asked_first():
     assert needs_approval("type_text", {"text": "hi"})
 
 
 @pytest.mark.parametrize("action,params", [
-    ("app_open", {"target": "notepad"}), ("app_close", {"target": "notepad"}),
+    ("app_open", {"target": "notepad"}),          # closing an app asks first since M7 (owner, 4 Dec)
     ("press_keys", {"keys": "ctrl+c"}), ("volume", {"level": 30}), ("brightness", {"level": 50}),
     ("dark_mode", {"mode": "on"}), ("screenshot", {}), ("power", {"mode": "lock"}), ("wifi_status", {}),
     ("window", {"target": "Notepad", "mode": "minimize"}), ("apps_running", {})])

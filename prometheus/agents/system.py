@@ -14,6 +14,9 @@ open_site = webbrowser.open        # replaced in tests
 from prometheus.safety.approvals import TryAgain
 
 SUBMIT_KEYS = {"enter", "ctrl+enter"}
+# keys that select, delete, cut or close: they wait for a yes too (owner, M7 4 Dec); arrows, copy, undo stay free
+DANGER_KEYS = {"ctrl+a", "delete", "del", "backspace", "ctrl+x", "ctrl+w", "alt+f4", "alt+tab", "shift+delete",
+               "ctrl+shift+w", "ctrl+f4"}
 ASK_POWER = {"sleep", "shutdown", "restart", "logoff"}
 ACTIONS = {"wifi_status", "wifi_list", "wifi_connect", "wifi_disconnect", "bluetooth_status", "bluetooth_on",
            "bluetooth_off", "location", "battery", "apps_running", "app_open", "app_close", "window", "volume",
@@ -27,8 +30,13 @@ VERIFY_TRIES, VERIFY_WAIT = 4, 1.5        # look for the new window for about 6 
 
 def needs_approval(action: str, params: dict) -> str:
     """Why this action must wait for the owner's tap ('' = it may run right away)."""
-    if action == "press_keys" and str(params.get("keys", "")).strip().lower() in SUBMIT_KEYS:
+    keys = str(params.get("keys", "")).strip().lower().replace(" ", "")
+    if action == "press_keys" and keys in SUBMIT_KEYS:
         return "Pressing Enter can send or submit something."
+    if action == "press_keys" and keys in DANGER_KEYS:
+        return f"{keys} can select, delete, cut or close what's in the window in front."
+    if action == "app_close":
+        return "Closing an app can lose work that isn't saved."
     if action == "click":
         return "A click could press Send or Buy; Prometheus can't tell what is under the pointer."
     if action == "type_text":
@@ -71,6 +79,8 @@ def perform(action: str, params: dict, lp: Laptop) -> str:
         return lp.install_app(t, str(params.get("source") or ""))
     if action == "store_open":
         return lp.store_open(str(t or ""))
+    if action == "wifi_disconnect":
+        return lp.wifi_disconnect()
     if action == "wifi_connect_open":
         return lp.wifi_connect_new(str(t or ""), None)
     raise LaptopError(f"'{action}' is not something I can do on the laptop.")
@@ -245,15 +255,18 @@ class SystemAgent(Agent):
             elif action in ACTIONS - {"wifi_status", "wifi_list", "wifi_connect", "wifi_disconnect", "bluetooth_status",
                                       "bluetooth_on", "bluetooth_off", "location", "battery", "apps_running"}:
                 why = needs_approval(action, inputs)
-                if why and action in SMALL:            # a click or Enter: asked right in the chat
-                    shown = {k: str(inputs.get(k, ""))[:200] for k in ("keys", "x", "y", "text")
+                if why and (action in SMALL or action == "app_close"):   # asked right in the chat
+                    shown = {k: str(inputs.get(k, ""))[:200] for k in ("keys", "x", "y", "text", "target")
                              if inputs.get(k) not in (None, "")}
-                    exact = f"{action}:{shown.get('keys') or shown.get('text') or (shown.get('x', '') + ',' + shown.get('y', ''))}"
+                    exact = f"{action}:{shown.get('keys') or shown.get('text') or shown.get('target') or (shown.get('x', '') + ',' + shown.get('y', ''))}"
                     label = f"type “{shown.get('text', '')[:120]}”: {why}" if action == "type_text" else \
+                        f"close {shown.get('target', '')[:60]}: {why}" if action == "app_close" else \
                         f"{action.replace('_', ' ')}: {why}"
+                    # "always" for Enter covers Enter only: a remembered yes never reaches delete, close and the rest
+                    enter = action == "press_keys" and str(inputs.get("keys", "")).strip().lower() in SUBMIT_KEYS
                     return ctx.ask("laptop_action", label, {"action": action, **shown},
-                                   exact=exact.lower(), broad=action if action == "press_keys" else "",
-                                   broad_label="Pressing Enter in any window" if action == "press_keys" else "",
+                                   exact=exact.lower(), broad="press_keys" if enter else "",
+                                   broad_label="Pressing Enter in any window" if enter else "",
                                    waiting=f"{why} Allow it below in the chat?")
                 if why:
                     shown = {k: v for k, v in inputs.items() if k not in ("action",) and k in
@@ -268,7 +281,10 @@ class SystemAgent(Agent):
                 apps = lp.apps_running()
                 text = "Open windows:\n" + "\n".join(f"- {a['name']}: {a['title']}" for a in apps) if apps else "No open windows."
             elif action == "wifi_disconnect":
-                text = lp.wifi_disconnect()
+                # turning Wi-Fi off cuts the phone and the cloud copy off from the laptop: ask first (owner, M7)
+                return ctx.ask("laptop_action", "turn Wi-Fi off: the phone and the cloud copy lose the laptop",
+                               {"action": "wifi_disconnect"}, exact="wifi_disconnect",
+                               waiting="Turning Wi-Fi off cuts the phone off from the laptop. Allow it below in the chat?")
             elif action.startswith("bluetooth"):
                 want = {"bluetooth_status": "status", "bluetooth_on": "On", "bluetooth_off": "Off"}[action]
                 text = f"Bluetooth is {lp.bluetooth(want).lower()}."

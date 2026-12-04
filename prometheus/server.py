@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import html
+import hashlib
 import hmac
 import json
 from contextlib import asynccontextmanager
@@ -246,7 +247,18 @@ def create_app(services: Services, background: bool = False) -> FastAPI:
             if not hmac.compare_digest(sent, csrf):
                 return Response("CSRF check failed", status_code=403)
         request.state.csrf = csrf
-        return await call_next(request)
+        from prometheus.memory.store import AUDIT_WHO
+
+        # every record entry made for this request says which browser session and device it came from (M7 7.3)
+        sid = hashlib.sha256((request.cookies.get(SESSION_COOKIE) or "").encode()).hexdigest()[:8]
+        host = request.client.host if request.client else "?"
+        if host in ("127.0.0.1", "::1") and request.headers.get("x-forwarded-for"):
+            host = request.headers["x-forwarded-for"].split(",")[-1].strip()[:64] + " (via the cloud copy)"
+        token = AUDIT_WHO.set(f"browser {sid} · {host} · {device_name(request.headers.get('user-agent', ''))}")
+        try:
+            return await call_next(request)
+        finally:
+            AUDIT_WHO.reset(token)
 
     @app.get("/login", response_class=HTMLResponse)
     def login_form():
@@ -259,7 +271,9 @@ def create_app(services: Services, background: bool = False) -> FastAPI:
             # behind the cloud copy's proxy every device arrives from 127.0.0.1: count each device on its own, so
             # one device guessing can't lock the owner out (the proxy sets this header; a local process could fake
             # it, but a local process can already do more than guess)
-            fwd = request.headers.get("x-forwarded-for", "").split(",")[0].strip()[:64]
+            # the LAST value is the one the proxy itself added; the first ones are whatever the caller sent, so a
+            # guesser could pick a new one every try and never be counted (M7 F24)
+            fwd = request.headers.get("x-forwarded-for", "").split(",")[-1].strip()[:64]
             client = fwd or client
         if not limiter.attempt(client):
             return HTMLResponse(_login_page("Too many tries. Wait 5 minutes."), status_code=429)
@@ -387,8 +401,10 @@ def create_app(services: Services, background: bool = False) -> FastAPI:
             body = {"text": raw.decode("utf-8", errors="replace")}
         if money_agent.MONEY is None:
             return Response("Money tracker is off.", status_code=503)
-        said = sms_to_money(money_agent.MONEY, str(body.get("from") or body.get("sender") or ""),
+        sender = str(body.get("from") or body.get("sender") or "")
+        said = sms_to_money(money_agent.MONEY, sender,
                             str(body.get("text") or body.get("message") or body.get("body") or ""))
+        services.store.audit("webhook", "sms", {"from": sender[:40], "result": str(said)[:120]})   # M7 F28
         return Response(said)
 
     @app.post("/api/sync")

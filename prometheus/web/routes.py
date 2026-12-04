@@ -42,6 +42,9 @@ def _leave() -> None:
 def register_routes(app: FastAPI, services: Services) -> None:
     templates = Jinja2Templates(directory=str(WEB / "templates"))
     templates.env.filters["md"] = render_message
+    from prometheus.safety.again import RISKY_KINDS
+
+    templates.env.globals["risky_kinds"] = RISKY_KINDS        # these asks need the password again (M7)
     templates.env.filters["marked"] = lambda t: Markup(str(escape(t)).replace(MARK_START, "<mark>")
                                                        .replace(MARK_END, "</mark>"))
     from prometheus.web.polish import step_inputs, step_status, who_answered
@@ -674,6 +677,7 @@ def register_routes(app: FastAPI, services: Services) -> None:
     @app.post("/api/v3/chats/{chat_id}/stop")
     def api_v3_stop(chat_id: int):
         services.orchestrator.request_stop(chat_id)
+        store.audit("user", "chat_stop", {"chat": chat_id})           # M7 F18
         return {"stopping": chat_id in services.running}
 
     @app.post("/api/v3/quick-actions")
@@ -852,13 +856,19 @@ def register_routes(app: FastAPI, services: Services) -> None:
         return RedirectResponse("/v3/approvals", status_code=303)      # the old screen's new home (M2.4)
 
     @app.post("/ask/{approval_id}", response_class=HTMLResponse)
-    def answer_ask(request: Request, approval_id: int, decision: str = Form(...)):
+    def answer_ask(request: Request, approval_id: int, decision: str = Form(...), password: str = Form("")):
         """A small yes/no in the chat. allow = this exact thing from now on, in every chat; always = its whole
         site or folder; deny = no."""
         chat_id, inline = store.approval_chat(approval_id)
         if not inline:
             return Response(status_code=404)
         approved = decision in ("allow", "always")
+        from prometheus.safety import again
+
+        if approved and store.approval(approval_id).kind in again.RISKY_KINDS:    # laptop control: password again
+            status, said = again.check(request, services, password, "approve " + store.approval(approval_id).kind)
+            if status:
+                return Response(said, status_code=status)
         result = services.approvals.resolve(approval_id, approved=approved,
                                             remember={"allow": "exact", "always": "broad"}.get(decision, ""))
         from prometheus.safety.approvals import STOPPED_MESSAGE
@@ -1085,12 +1095,8 @@ def register_routes(app: FastAPI, services: Services) -> None:
         bad_places = {f: extra_root_problem(f, services.home) for f in s.extra_folders}
         bad_places = {f: why for f, why in bad_places.items() if why}
         allowed_rules = store.allow_rules()
-        if not s.webhook_token:
-            import secrets as _secrets
-
-            s.webhook_token = _secrets.token_urlsafe(24)
-            save_settings(s)
-        webhook_url = f"http://127.0.0.1:{s.port}/hooks/{s.webhook_token}"
+        # only the "Make an address" button makes one: opening Settings used to switch the webhook on (M7 F28)
+        webhook_url = f"http://127.0.0.1:{s.port}/hooks/{s.webhook_token}" if s.webhook_token else ""
         from prometheus.agents import apps_agent
         from prometheus.connectors.email_box import help_for
 
@@ -1158,7 +1164,10 @@ def register_routes(app: FastAPI, services: Services) -> None:
                            indent=2)
 
     @app.post("/settings/mcp-token", response_class=HTMLResponse)
-    def new_mcp_token(request: Request):
+    def new_mcp_token(request: Request, password: str = Form("")):
+        denied = _again(request, password, "new MCP key")
+        if denied is not None:
+            return denied
         from prometheus.config import set_secret
         from prometheus.mcp_server import TOKEN_KEY
 
@@ -1190,10 +1199,14 @@ def register_routes(app: FastAPI, services: Services) -> None:
              anthropic_model: str | None = Form(None), allow_lan: str = Form(""), allow_lan_form: str = Form(""),
              openrouter_model: str | None = Form(None), openrouter_fast_model: str | None = Form(None),
              github_repo: str | None = Form(None), step_tries: str | None = Form(None),
-             task_budget_usd: str | None = Form(None)):
+             task_budget_usd: str | None = Form(None), password: str = Form("")):
         """The small settings forms (spending, models, GitHub, Wi-Fi) all post here. A field that isn't sent stays as
         it was, so each form changes only its own settings (Settings redesign, 21 Nov 2026)."""
         cur = services.settings
+        if allow_lan_form and allow_lan and not cur.allow_lan:     # opening Prometheus to the home network (M7)
+            denied = _again(request, password, "allow_lan on")
+            if denied is not None:
+                return denied
         try:
             budget = float(budget_usd) if budget_usd is not None and budget_usd.strip() else cur.budget_usd
             if not 0 <= budget <= 1000:
@@ -1229,6 +1242,15 @@ def register_routes(app: FastAPI, services: Services) -> None:
         apply_settings(services)
         store.audit("user", "settings", {"budget_usd": budget, "allow_lan": new.allow_lan})
         return settings_page(request, saved=True)
+
+    def _again(request: Request, password: str, what: str):
+        """Password again for security settings (M7): None when right, else the Settings page with the reason."""
+        from prometheus.safety import again
+
+        status, said = again.check(request, services, password, what)
+        if not status:
+            return None
+        return HTMLResponse(said, status_code=429) if status == 429 else settings_page(request, status, error=said)
 
     def _password_ok(password: str) -> bool:
         return bool(services.settings.password_hash) and verify_password(password, services.settings.password_hash)
@@ -1890,8 +1912,10 @@ def register_routes(app: FastAPI, services: Services) -> None:
             try:
                 store.kv_set("backup_error", "")
                 backup.run(services)
+                store.audit("user", "backup_now", {"ok": True})                    # M7 F18
             except Exception as e:
                 store.kv_set("backup_error", f"{type(e).__name__}: {str(e)[:200]}")
+                store.audit("user", "backup_now", {"ok": False, "error": type(e).__name__})
 
         from prometheus.runtime import start_job
 
@@ -1975,7 +1999,10 @@ def register_routes(app: FastAPI, services: Services) -> None:
         return settings_page(request, saved=True)
 
     @app.post("/settings/webhook/new", response_class=HTMLResponse)
-    def new_webhook(request: Request):
+    def new_webhook(request: Request, password: str = Form("")):
+        denied = _again(request, password, "new webhook address")
+        if denied is not None:
+            return denied
         import secrets as _secrets
 
         services.settings.webhook_token = _secrets.token_urlsafe(24)
@@ -2099,11 +2126,16 @@ def register_routes(app: FastAPI, services: Services) -> None:
         save_settings(services.settings)
         if services.voice is not None:          # Stop all switches the microphone off too (laptop test)
             services.voice.stop()
-        store.audit("user", "kill", {})
+        store.audit("user", "kill", {"stopped": services.killswitch.last_report[:40]})
         return HTMLResponse("")
 
     @app.post("/kill/reset")
-    def kill_reset():
+    def kill_reset(request: Request, password: str = Form("")):
+        from prometheus.safety import again
+
+        status, said = again.check(request, services, password, "resume after Stop all")    # M7: password again
+        if status:
+            return JSONResponse({"error": said}, status_code=status)
         services.killswitch.reset()
         services.settings.paused = False
         save_settings(services.settings)
@@ -2113,7 +2145,11 @@ def register_routes(app: FastAPI, services: Services) -> None:
         return HTMLResponse("")
 
     @app.post("/settings/paid-yes", response_class=HTMLResponse)
-    def set_paid_yes(request: Request, on: str = Form("")):
+    def set_paid_yes(request: Request, on: str = Form(""), password: str = Form("")):
+        if not on and services.settings.paid_needs_yes:          # paid AI without asking: password again (M7)
+            denied = _again(request, password, "paid AI without asking")
+            if denied is not None:
+                return denied
         services.settings.paid_needs_yes = bool(on)
         save_settings(services.settings)
         apply_settings(services)

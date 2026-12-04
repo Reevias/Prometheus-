@@ -292,7 +292,7 @@ def test_stop_all_switches_the_microphone_off_until_resume(app_client, monkeypat
     assert calls == ["stop"]
     r = client.post("/api/v3/voice/listen", headers=h)            # the mic button can't start it while stopped
     assert r.status_code == 409 and "stopped" in r.json()["error"].lower()
-    client.post("/kill/reset", headers=h)
+    client.post("/kill/reset", headers=h, data={"password": "correct horse battery"})
     assert calls == ["stop", "start_if_enabled"]
 
 

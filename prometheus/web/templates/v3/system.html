@@ -149,9 +149,14 @@
           headers: { "X-CSRF-Token": document.body.dataset.csrf } }); }
         var b = document.getElementById("remote-pair"), out = document.getElementById("remote-code");
         b.addEventListener("click", function () {
-          post(b.dataset.apiUrl).then(function (r) { return r.json(); }).then(function (j) {
+          promPassword("A new phone gets control of this laptop. Type your password.").then(function (pw) {
+          if (pw === null) return;
+          var f = new FormData(); f.append("password", pw);
+          fetch(b.dataset.apiUrl, { method: "POST", credentials: "same-origin", body: f,
+            headers: { "X-CSRF-Token": document.body.dataset.csrf } }).then(function (r) { return r.json(); }).then(function (j) {
             out.hidden = false;
             out.textContent = j.code ? "Type this on your phone within 5 minutes: " + j.code : (j.error || "Couldn't make a code.");
+          });
           });
         });
         document.querySelectorAll("[data-revoke]").forEach(function (x) {
@@ -197,10 +202,11 @@
   </div>
 
   <h2 class="section">Log <span class="muted">newest first</span></h2>
+  {% if chain %}<p class="{{ 'muted' if chain.ok else 'error' }} small">{% if chain.ok %}Record check: all {{ chain.checked }} entries are linked and unchanged. Kept for 90 days.{% else %}Record check: entry {{ chain.broken_at }} doesn't match ({{ chain.why }}). Something changed the record outside Prometheus.{% endif %}</p>{% endif %}
   <form method="get" action="/v3/system" class="task-filters"><input type="hidden" name="tab" value="activity">
     <input class="search" type="search" name="q" value="{{ q }}" placeholder="Search the log" aria-label="Search the log"></form>
   <div class="log-table">
-    {% for a in audit %}<div class="log-row"><span class="num">{{ a.at|day }} {{ a.at|clock }}</span><b>{{ a.who }}</b><span>{{ a.what }}</span><small class="muted">{{ a.detail }}</small></div>
+    {% for a in audit %}<div class="log-row"><span class="num">{{ a.at|day }} {{ a.at|clock }}</span><b{% if a.device %} title="{{ a.device }}"{% endif %}>{{ a.who }}</b><span>{{ a.what }}</span><small class="muted">{{ a.detail }}</small></div>
     {% else %}<p class="muted empty">{% if q %}Nothing matches.{% else %}Nothing logged yet.{% endif %}</p>{% endfor %}
   </div>
 {% endif %}

@@ -1051,8 +1051,9 @@ def register_system_pages(app: FastAPI, services, shell) -> None:
                 detail = {}
             text = ", ".join(f"{k}: {v}" for k, v in detail.items() if not isinstance(v, (dict, list)))[:200]
             audit.append({"who": "You" if r["actor"] == "user" else r["actor"].replace("_", " ").title(),
-                          "what": plain_action(r["action"]), "detail": text, "at": r["created"]})
-        return {"log": log, "runs": runs, "audit": audit}
+                          "what": plain_action(r["action"]), "detail": text, "at": r["created"],
+                          "device": r["who"] if "who" in r.keys() else ""})
+        return {"log": log, "runs": runs, "audit": audit, "chain": store.verify_audit()}
 
     def devices() -> dict:
         """Each device and only what Prometheus can really read about it (M2.4: health of all your devices)."""
@@ -1152,13 +1153,18 @@ def register_approval_pages(app: FastAPI, services, shell) -> None:
 
     @app.get("/v3/approvals")
     def approvals_page(request: Request):
+        from prometheus.safety.again import RISKY_KINDS
+
         waiting = store.big_approvals()
+        for a in waiting:
+            a.payload["_needs_password"] = a.kind in RISKY_KINDS
         done = [dict(r) for r in store._rows(
             "SELECT id, kind, summary, status, created FROM approvals WHERE status != 'pending' ORDER BY id DESC LIMIT 30")]
         return shell(request, "v3/approvals.html", "approvals", waiting=waiting, done=done)
 
     @app.post("/api/v3/approvals/{approval_id}")
-    def api_approval_decide(approval_id: int, decision: str = Form(...), secret: str = Form("")):
+    def api_approval_decide(request: Request, approval_id: int, decision: str = Form(...), secret: str = Form(""),
+                            password: str = Form("")):
         try:
             item = store.approval(approval_id)
         except KeyError:
@@ -1167,6 +1173,12 @@ def register_approval_pages(app: FastAPI, services, shell) -> None:
             return JSONResponse({"error": "Approve or reject."}, status_code=400)
         if item.status != "pending":
             return JSONResponse({"error": f"Already {item.status}."}, status_code=409)
+        from prometheus.safety import again
+
+        if decision == "approve" and item.kind in again.RISKY_KINDS:     # scripts, patches, laptop/phone: M7
+            status, said = again.check(request, services, password, f"approve {item.kind}")
+            if status:
+                return JSONResponse({"error": said}, status_code=status)
         said = services.approvals.resolve(approval_id, approved=decision == "approve", secret=secret[:200])
         from prometheus.safety.approvals import STOPPED_MESSAGE
         if said == STOPPED_MESSAGE:
@@ -1809,7 +1821,17 @@ def register_connection_pages(app: FastAPI, services, shell) -> None:
         return {"ok": True, "message": said}
 
     @app.post("/api/v3/connections/{key}/disconnect")
-    def api_connection_disconnect(key: str):
+    async def api_connection_disconnect(request: Request, key: str):
+        if key in ("github", "google"):                  # disconnecting an account: password again (M7)
+            from prometheus.safety import again
+
+            form = await request.form()
+            status, said = again.check(request, services, str(form.get("password") or ""), f"disconnect {key}")
+            if status:
+                return bad(said, status)
+        return _disconnect(key)
+
+    def _disconnect(key: str):
         s = services.settings
         if key == "email":
             s.email_address, s.email_via = "", ""

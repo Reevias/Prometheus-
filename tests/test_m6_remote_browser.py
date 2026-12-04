@@ -75,6 +75,9 @@ def test_make_a_pairing_code_and_remove_a_phone(page, live):
     pg.goto(base + "/v3/system?tab=devices")
     assert "No phone is paired yet." in pg.inner_text("#remote-card")
     pg.click("#remote-pair")
+    pg.wait_for_selector("dialog.pw-again input[type=password]")      # M7: the password again, in a hidden field
+    pg.fill("dialog.pw-again input[type=password]", PASSWORD)
+    pg.keyboard.press("Enter")
     pg.wait_for_selector("#remote-code:not([hidden])")
     code = pg.inner_text("#remote-code").rsplit(": ", 1)[1].strip()
     got = services.remote.pair(code, "Ravi's phone")                     # the phone's side, done in code

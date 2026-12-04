@@ -298,6 +298,7 @@ def build_services(settings: Settings, providers: dict[str, Provider] | None = N
     data = data_dir()
     home = Path(home or Path.home())
     store = Store(data / "memory.db")
+    store.prune_audit()                 # the record is kept for 90 days (M7 7.3)
     store.mark_interrupted()
     from prometheus.jobs.store import JobStore
 
@@ -367,9 +368,30 @@ def build_services(settings: Settings, providers: dict[str, Provider] | None = N
     approvals.register("clone_repo", lambda payload: clone_handler(payload, data / "quarantine"))
     approvals.register("open_link", open_link_handler)
     approvals.register("open_local", lambda payload: open_local_handler(payload, policy))
+    def _too_expensive(provider: str, model: str) -> str:
+        """The owner's line, in code (M7 F30): no model over $1 in or $4 out per million tokens."""
+        from prometheus.models.cards import CHEAP_IN, CHEAP_OUT, load_cards
+
+        price = None
+        if provider == "anthropic":
+            from prometheus.models.anthropic_provider import PRICES
+
+            price = PRICES.get(model, PRICES["claude-opus-5-5"])      # an unknown one is billed as the dearest
+        elif provider == "openrouter":
+            card = next((c for c in load_cards(data)[0] if c.entry == f"openrouter:{model}"), None)
+            if card is not None and card.price_in is not None and card.price_out is not None:
+                price = (card.price_in, card.price_out)
+        if price and (price[0] > CHEAP_IN or price[1] > CHEAP_OUT):
+            return (f"Not switched: {model} costs ${price[0]:g} in / ${price[1]:g} out per million tokens, over the "
+                    f"${CHEAP_IN:g} / ${CHEAP_OUT:g} line.")
+        return ""
+
     def set_model(payload: dict) -> str:
         provider, model = str(payload["provider"]), str(payload["model"])
         field = {"openrouter": "openrouter_model", "anthropic": "anthropic_model", "ollama": "ollama_model"}[provider]
+        too_dear = _too_expensive(provider, model)
+        if too_dear:
+            return too_dear
         from prometheus import undo
 
         undo.record(store, "setting", f"switching {provider} to {model}",

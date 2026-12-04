@@ -50,7 +50,7 @@ def phone_client(services, ip="100.64.0.7"):
 
 def pair(rig, name="My phone", ip="100.64.0.7"):
     client, services, h, *_ = rig
-    code = client.post("/api/v3/remote/pairing-code", headers=h).json()["code"]
+    code = client.post("/api/v3/remote/pairing-code", headers=h, data={"password": "correct horse battery"}).json()["code"]
     phone = phone_client(services, ip)
     got = phone.post("/api/remote/pair", json={"code": code, "name": name})
     assert got.status_code == 200, got.text
@@ -98,11 +98,11 @@ def test_pairing_gives_one_key_and_the_laptop_keeps_only_a_hash(rig):
 def test_the_pairing_code_is_owner_only_single_use_and_expires(rig):
     client, services, h, *_ = rig
     assert phone_client(services).post("/api/v3/remote/pairing-code").status_code in (401, 403)
-    code = client.post("/api/v3/remote/pairing-code", headers=h).json()["code"]
+    code = client.post("/api/v3/remote/pairing-code", headers=h, data={"password": "correct horse battery"}).json()["code"]
     phone = phone_client(services)
     assert phone.post("/api/remote/pair", json={"code": code, "name": "A"}).status_code == 200
     assert phone.post("/api/remote/pair", json={"code": code, "name": "B"}).status_code == 403      # used up
-    code = client.post("/api/v3/remote/pairing-code", headers=h).json()["code"]
+    code = client.post("/api/v3/remote/pairing-code", headers=h, data={"password": "correct horse battery"}).json()["code"]
     real = services.remote.clock
     services.remote.clock = lambda: real() + 301
     assert phone.post("/api/remote/pair", json={"code": code, "name": "C"}).status_code == 403      # too old
@@ -111,7 +111,7 @@ def test_the_pairing_code_is_owner_only_single_use_and_expires(rig):
 
 def test_guessing_the_pairing_code_kills_it(rig):
     client, services, h, *_ = rig
-    code = client.post("/api/v3/remote/pairing-code", headers=h).json()["code"]
+    code = client.post("/api/v3/remote/pairing-code", headers=h, data={"password": "correct horse battery"}).json()["code"]
     phone = phone_client(services)
     for _ in range(rc.CODE_TRIES):
         assert phone.post("/api/remote/pair", json={"code": "WRONG000", "name": "x"}).status_code == 403
@@ -120,7 +120,7 @@ def test_guessing_the_pairing_code_kills_it(rig):
 
 def test_pairing_only_over_the_private_link(rig):
     client, services, h, *_ = rig
-    code = client.post("/api/v3/remote/pairing-code", headers=h).json()["code"]
+    code = client.post("/api/v3/remote/pairing-code", headers=h, data={"password": "correct horse battery"}).json()["code"]
     outside = phone_client(services, ip="203.0.113.9")
     assert outside.post("/api/remote/pair", json={"code": code, "name": "x"}).status_code == 403
     assert services.settings.remote_control and not services.store.kv_get("remote_devices", {})
@@ -450,11 +450,11 @@ def test_at_most_five_phones_can_be_paired(rig):
     for i in range(rc.MAX_DEVICES):
         pair(rig, name=f"phone {i}")
     client, services, h, *_ = rig
-    code = client.post("/api/v3/remote/pairing-code", headers=h).json()["code"]
+    code = client.post("/api/v3/remote/pairing-code", headers=h, data={"password": "correct horse battery"}).json()["code"]
     assert phone_client(services).post("/api/remote/pair", json={"code": code, "name": "one more"}).status_code == 409
 
 
 def test_the_pairing_code_needs_the_switch_on(rig):
     client, services, h, *_ = rig
     services.settings.remote_control = False
-    assert client.post("/api/v3/remote/pairing-code", headers=h).status_code == 409
+    assert client.post("/api/v3/remote/pairing-code", headers=h, data={"password": "correct horse battery"}).status_code == 409

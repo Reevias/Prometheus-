@@ -29,7 +29,10 @@ def test_mail_from_chosen_senders_is_told_once(make_ctx, monkeypatch):
 def test_webhook_needs_its_secret_and_understands_github(app_client):
     client, services = app_client()
     h = {"X-CSRF-Token": login(client)}
-    page = client.get("/settings").text
+    assert not services.settings.webhook_token                       # opening Settings no longer makes one (M7 F28)
+    client.get("/settings")
+    assert not services.settings.webhook_token
+    page = client.post("/settings/webhook/new", headers=h, data={"password": "correct horse battery"}).text
     token = services.settings.webhook_token
     assert token and f"/hooks/{token}" in page
     client.cookies.clear()                                           # outside apps have no login
@@ -44,7 +47,7 @@ def test_webhook_needs_its_secret_and_understands_github(app_client):
     assert alerts(services.store)[-1] == "Doorbell: Someone is at the door"
     login(client)
     h = {"X-CSRF-Token": client.cookies.get("csrf_token")}
-    client.post("/settings/webhook/new", headers=h)
+    client.post("/settings/webhook/new", headers=h, data={"password": "correct horse battery"})
     assert services.settings.webhook_token != token
     client.cookies.clear()
     assert client.post(f"/hooks/{token}", json={"text": "old"}).status_code == 404   # the old address stops working

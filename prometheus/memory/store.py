@@ -1,6 +1,8 @@
 """One SQLite file shared by every agent. All writes go through one lock."""
 from __future__ import annotations
 
+import contextvars
+import hashlib
 import json
 import math
 import re
@@ -10,6 +12,10 @@ import time
 from array import array
 from dataclasses import dataclass, field
 from pathlib import Path
+
+# who did it, set per request by the web server (M7 7.3): "browser 1a2b3c4d · 127.0.0.1 · Chrome on Windows"
+AUDIT_WHO: contextvars.ContextVar[str] = contextvars.ContextVar("audit_who", default="")
+AUDIT_KEEP_DAYS = 90
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS chats (id INTEGER PRIMARY KEY, title TEXT NOT NULL, created REAL NOT NULL);
@@ -209,6 +215,11 @@ class Store:
                 self._db.execute("ALTER TABLE chats ADD COLUMN parent_message_id INTEGER NOT NULL DEFAULT 0")
             if "parent_title" not in chat_cols:
                 self._db.execute("ALTER TABLE chats ADD COLUMN parent_title TEXT NOT NULL DEFAULT ''")
+            audit_cols = {r["name"] for r in self._db.execute("PRAGMA table_info(audit_log)")}
+            if "hash" not in audit_cols:      # M7 7.3: each entry is linked to the one before it, and says who
+                self._db.execute("ALTER TABLE audit_log ADD COLUMN who TEXT NOT NULL DEFAULT ''")
+                self._db.execute("ALTER TABLE audit_log ADD COLUMN prev TEXT NOT NULL DEFAULT ''")
+                self._db.execute("ALTER TABLE audit_log ADD COLUMN hash TEXT NOT NULL DEFAULT ''")
             columns = {r["name"] for r in self._db.execute("PRAGMA table_info(memories)")}
             if "source" not in columns:  # databases made before v1.2
                 self._db.execute("ALTER TABLE memories ADD COLUMN source TEXT NOT NULL DEFAULT ''")
@@ -339,8 +350,12 @@ class Store:
     # -- reminders -------------------------------------------------------------------------
     def add_reminder(self, chat_id: int, text: str, due: float, repeat: str = "", kind: str = "reminder") -> int:
         """kind: 'reminder' (ring and say it) or 'goal' (run it as a task at that time)."""
-        return self._write("INSERT INTO reminders (chat_id, text, due, repeat, created, kind) VALUES (?, ?, ?, ?, ?, ?)",
-                           (chat_id, text, due, repeat, time.time(), kind))
+        rid = self._write("INSERT INTO reminders (chat_id, text, due, repeat, created, kind) VALUES (?, ?, ?, ?, ?, ?)",
+                          (chat_id, text, due, repeat, time.time(), kind))
+        # a standing goal runs as a task later on its own: what was set, and when, is recorded (M7 F18)
+        self.audit("reminders", "goal_set" if kind == "goal" else "reminder_set",
+                   {"id": rid, "text": text[:120], "due": due, "repeat": repeat})
+        return rid
 
     def reminders(self, chat_id: int | None = None) -> list[dict]:
         sql = "SELECT * FROM reminders WHERE state = 'waiting'" + (" AND chat_id = ?" if chat_id is not None else "")
@@ -390,6 +405,7 @@ class Store:
         rows = self._rows("SELECT id FROM reminders WHERE id = ? AND state IN ('waiting', 'paused')", (reminder_id,))
         if rows:
             self._write("UPDATE reminders SET state = 'cancelled' WHERE id = ?", (reminder_id,))
+            self.audit("reminders", "reminder_cancelled", {"id": reminder_id})
         return bool(rows)
 
     # -- feedback on answers: what Prometheus learns from -------------------------------------
@@ -783,11 +799,48 @@ class Store:
         return [(r["agent"], r["text"]) for r in rows]
 
     # -- audit ------------------------------------------------------------
+    @staticmethod
+    def _audit_hash(prev: str, actor: str, action: str, detail: str, created: float, who: str) -> str:
+        return hashlib.sha256(json.dumps([prev, actor, action, detail, repr(float(created)), who]).encode()).hexdigest()
+
     def audit(self, actor: str, action: str, detail: dict) -> None:
-        self._write(
-            "INSERT INTO audit_log (actor, action, detail, created) VALUES (?, ?, ?, ?)",
-            (actor, action, json.dumps(detail, default=str), time.time()),
-        )
+        """Record one action. Each entry carries a fingerprint of itself and of the entry before it, so an entry
+        changed or taken out of the middle later shows up in verify_audit() (M7 7.3)."""
+        text, created, who = json.dumps(detail, default=str), time.time(), AUDIT_WHO.get()[:160]
+        with self._lock:
+            row = self._db.execute("SELECT hash FROM audit_log ORDER BY id DESC LIMIT 1").fetchone()
+            prev = row["hash"] if row else ""
+            self._write("INSERT INTO audit_log (actor, action, detail, created, who, prev, hash) "
+                        "VALUES (?, ?, ?, ?, ?, ?, ?)",
+                        (actor, action, text, created, who, prev,
+                         self._audit_hash(prev, actor, action, text, created, who)))
+
+    def verify_audit(self) -> dict:
+        """Check every link of the record. Entries from before the links existed are skipped; the oldest kept entry
+        may point at one removed by the 90-day clean-up."""
+        rows = self._rows("SELECT id, actor, action, detail, created, who, prev, hash FROM audit_log ORDER BY id")
+        before, checked = None, 0
+        for r in rows:
+            if not r["hash"]:
+                before = None
+                continue
+            if r["hash"] != self._audit_hash(r["prev"], r["actor"], r["action"], r["detail"], r["created"], r["who"]):
+                return {"ok": False, "checked": checked, "broken_at": r["id"], "why": "an entry was changed"}
+            if before is not None and r["prev"] != before:
+                return {"ok": False, "checked": checked, "broken_at": r["id"], "why": "an entry before it is missing"}
+            before, checked = r["hash"], checked + 1
+        return {"ok": True, "checked": checked, "broken_at": 0, "why": ""}
+
+    def prune_audit(self, days: int = AUDIT_KEEP_DAYS) -> int:
+        """Keep the record for `days` days (M7 7.3). The clean-up itself is recorded."""
+        cutoff = time.time() - days * 86400
+        with self._lock:
+            n = self._db.execute("SELECT COUNT(*) FROM audit_log WHERE created < ?", (cutoff,)).fetchone()[0]
+            if n:
+                self._write("DELETE FROM audit_log WHERE created < ?", (cutoff,))
+        if n:
+            self.audit("prometheus", "audit_cleaned", {"removed": n, "older_than_days": days})
+        return n
 
     def audit_log(self, limit: int = 100) -> list[dict]:
         rows = self._rows("SELECT * FROM audit_log ORDER BY id DESC LIMIT ?", (limit,))

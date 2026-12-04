@@ -18,6 +18,29 @@
     box.appendChild(t); setTimeout(function () { t.remove(); }, bad ? 7000 : 4000);
   }
   window.promToast = toast;
+  // Password again (M7): a small box with a hidden field, never the browser's plain prompt(). Resolves to the
+  // typed password, or null when cancelled.
+  function askPassword(message) {
+    return new Promise(function (done) {
+      var d = document.createElement("dialog"); d.className = "pw-again";
+      var f = document.createElement("form"); f.method = "dialog";
+      var p = document.createElement("p"); p.textContent = message || "Type your Prometheus password.";
+      var i = document.createElement("input"); i.type = "password"; i.autocomplete = "current-password"; i.required = true;
+      i.setAttribute("aria-label", "Your Prometheus password");
+      var row = document.createElement("div"); row.className = "row";
+      var ok = document.createElement("button"); ok.type = "submit"; ok.className = "primary"; ok.textContent = "OK";
+      var no = document.createElement("button"); no.type = "button"; no.textContent = "Cancel";
+      row.appendChild(ok); row.appendChild(no); f.appendChild(p); f.appendChild(i); f.appendChild(row); d.appendChild(f);
+      document.body.appendChild(d);
+      var answered = false;
+      function finish(v) { if (answered) return; answered = true; d.close(); d.remove(); done(v); }
+      f.addEventListener("submit", function (e) { e.preventDefault(); finish(i.value); });
+      no.addEventListener("click", function () { finish(null); });
+      d.addEventListener("cancel", function (e) { e.preventDefault(); finish(null); });
+      d.showModal(); i.focus();
+    });
+  }
+  window.promPassword = askPassword;
   // Copy text. The browser may refuse the clipboard (Windows can, in some windows): then try the older way, and if
   // that fails too, say so instead of pretending it worked.
   function copyText(text, done) {
@@ -384,8 +407,17 @@
   document.addEventListener("click", function (e) {
     var b = e.target.closest("[data-api]"); if (!b || b.disabled) return;
     e.preventDefault();
-    var f = new FormData(), d = b.dataset;
+    var d = b.dataset;
     if (d.confirm && !confirm(d.confirm)) return;
+    if (d.password) {                     // data-password="why": the owner's password goes with the request (M7)
+      askPassword(d.password).then(function (pw) { if (pw !== null) apiSend(b, pw); });
+      return;
+    }
+    apiSend(b, null);
+  });
+  function apiSend(b, password) {
+    var f = new FormData(), d = b.dataset;
+    if (password !== null) f.append("password", password);
     if (d.prompt) {
       var v = prompt(d.prompt, d.value || ""); if (v === null) return;
       f.append(d.field || "text", v);
@@ -403,7 +435,7 @@
         if (x[1].message) { try { sessionStorage.setItem("prom-said", x[1].message); } catch (z) {} }
         if (d.then) location.href = d.then; else location.reload();
       }, function () { b.disabled = false; toast("Prometheus isn't answering. Is it still running?", true); });
-  });
+  }
   try { var said = sessionStorage.getItem("prom-said"); if (said) { sessionStorage.removeItem("prom-said"); toast(said); } } catch (z) {}
 
   // ---- keyboard shortcuts --------------------------------------------------------------------------------

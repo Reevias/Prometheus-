@@ -107,7 +107,7 @@ def test_kill_button_sets_switch(app_client):
     client, services, h = authed(app_client)
     client.post("/kill", headers=h)
     assert services.killswitch.is_set
-    client.post("/kill/reset", headers=h)
+    client.post("/kill/reset", headers=h, data={"password": "correct horse battery"})
     assert not services.killswitch.is_set
 
 

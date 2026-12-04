@@ -34,7 +34,7 @@ OUTPUTS_SHOWN = 10              # found files listed under the chat
 LIST_LIMIT = 200
 SCAN_ENTRIES = 300_000          # stop a search after this many files and folders...
 SCAN_SECONDS = 25.0             # ...or this long, and say so
-RECYCLE_WITHOUT_ASKING = 10
+RECYCLE_WITHOUT_ASKING = 0      # every recycle asks first, even one file (owner, M7 4 Dec)
 SKIP_DIRS = {"node_modules", ".git", "__pycache__", ".venv", "venv", "site-packages", "$recycle.bin",
              "system volume information", "appdata", ".cache", "cache", "temp", "tmp"}
 KIND_ALIASES = {"images": "Images", "photos": "Images", "pictures": "Images", "documents": "Documents",

@@ -16,6 +16,7 @@ class KillSwitch:
         self._event = threading.Event()
         self.reason = ""
         self._on_stop: list = []
+        self.last_report: list[str] = []    # what each stop hook did the last time (M7 F18: written to the record)
 
     def on_stop(self, handler) -> None:
         if callable(handler):
@@ -24,11 +25,15 @@ class KillSwitch:
     def trigger(self, reason: str) -> None:
         self.reason = reason
         self._event.set()
+        report = []
         for h in list(self._on_stop):
+            name = getattr(h, "__qualname__", None) or type(h).__name__
             try:
                 h(reason)
-            except Exception:
-                pass
+                report.append(f"{name}: done")
+            except Exception as e:
+                report.append(f"{name}: failed ({type(e).__name__})")
+        self.last_report = report
 
     def reset(self) -> None:
         self.reason = ""

@@ -1299,3 +1299,11 @@ body.searching .v3set section.set:not([hidden])::before { content: attr(data-cat
   .v3set .set-nav a.set-cat small, .v3set .set-sub { display: none !important; }
 }
 @media (prefers-reduced-motion: reduce) { .v3set * { scroll-behavior: auto !important; } }
+/* password again (M7): a small box over the page */
+dialog.pw-again { border: 1px solid rgb(var(--text-rgb) / 0.14); border-radius: 14px; padding: 18px; max-width: 360px;
+  width: calc(100% - 32px); background: var(--surface); color: var(--text); }
+dialog.pw-again::backdrop { background: rgb(var(--base-rgb) / 0.7); }
+dialog.pw-again p { margin: 0 0 10px; }
+dialog.pw-again input { width: 100%; box-sizing: border-box; padding: 10px 12px; border-radius: 10px; margin-bottom: 12px;
+  border: 1px solid rgb(var(--text-rgb) / 0.14); background: rgb(var(--base-rgb)); color: var(--text); }
+dialog.pw-again .row { display: flex; gap: 8px; justify-content: flex-end; }

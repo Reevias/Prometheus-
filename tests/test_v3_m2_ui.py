@@ -435,7 +435,7 @@ def test_safety_and_account_controls_are_in_the_new_look(app_client):
     assert 'hx-post="/logout"' in page and 'href="/v3/approvals"' in page
     services.killswitch.trigger("test")
     page = client.get("/").text
-    assert 'hx-post="/kill/reset"' in page and ">Resume<" in page
+    assert 'data-api="/kill/reset"' in page and 'data-password=' in page and ">Resume<" in page
 
 
 def test_sidebar_has_no_version_and_no_made_up_badges(app_client):
