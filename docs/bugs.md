@@ -2,7 +2,30 @@
 
 Every bug found and fixed, newest first, so the count is always exact. Add a line for each new one.
 
-**Total fixed: 237** (as of 27 November 2026). M5 accounts for 28 of them (171–198); see `docs/reports/M5_REPORT.md`. M6 accounts for 39 (199–237); see `docs/reports/M6_REPORT.md`.
+**Total fixed: 255** (as of 4 December 2026). M5 accounts for 28 of them (171–198); see `docs/reports/M5_REPORT.md`. M6 accounts for 39 (199–237); see `docs/reports/M6_REPORT.md`. M7 so far: 18 (238–255), from the 7.0 findings in `docs/m7/M7_PLAN.md`.
+
+## 4 December 2026, M7 bugs from the 7.0 findings (18)
+
+| # | Bug | Fixed by |
+|---|---|---|
+| 255 | Switching the AI model after a yes had no $1 in / $4 out check (F30) | The switch refuses a model whose known price is over the line, even after the yes |
+| 254 | The photo-sort "always allow" never matched again after a restart: its key used Python's `hash()`, which changes every start (F30) | A fixed checksum (CRC32) of the plan |
+| 253 | A bank SMS sent to the webhook wrote money rows with nothing in the activity log (F28) | Each one is recorded (sender, result) |
+| 252 | Just opening Settings made a webhook address and so switched the webhook on (F28) | Only the "Make an address" button makes one (and it now needs your password) |
+| 251 | Behind the cloud copy's proxy, a password guesser could dodge the 5-tries limit by sending a new made-up `X-Forwarded-For` each time (F24) | The limiter uses the value the proxy itself adds (the last one) |
+| 250 | A skill added from outside (a repo, the skills library) reached the AI as plain orders: its description in the planner's list and its whole SKILL.md (F23) | Descriptions are marked as outside text; the SKILL.md is fenced as advice that can't change the rules |
+| 249 | Other apps' (MCP) tool descriptions and tool lists reached the AI unmarked (F23) | Marked as outside text |
+| 248 | Issue and pull-request titles on the owner's own repo were not marked as outside text, though anyone can open one (F23) | Marked like any other repo's |
+| 247 | A result coming back from Cloudroom sat in the chat history unmarked, so the next request treated it as the owner's words (F23) | Marked as outside text |
+| 246 | "Remember…/forget…" memory commands changed memory with nothing in the activity log (F18) | Each is recorded |
+| 245 | While stopped, a standing goal that came due was dropped for good, a new request still ran, and the skills library still refreshed (F16) | The goal waits 5 minutes and tries again; requests say "press Resume first"; the refresh skips |
+| 244 | While stopped, buttons still started new things: voice, adding or enabling apps, phone pairing, cloud sync, Backup now, skills, candidates, undo, connections (F15) | Each refuses with "Everything is stopped… Press Resume first" |
+| 243 | STOP ALL didn't stop the nightly jobs between jobs, a Drive backup upload between pieces, or the Cloudroom storage queue (F14) | Each checks for the stop and ends cleanly |
+| 242 | An approved big recycle or copy kept going after STOP ALL; a cut-off copy wasn't in the undo journal (F13) | They check between files; a partial copy is journalled so it can be undone |
+| 241 | The Windows sandbox's Job Object handle was never closed (F30) | Closed when the script ends |
+| 240 | MCP servers (other apps) started with every key in Prometheus's environment (F12) | They get the environment without keys and passwords |
+| 239 | Programs started outside child agents (sandboxed scripts, git clones, MCP servers, Windows Sandbox) weren't on STOP ALL's list, so they kept running (F12) | All are tracked and ended by STOP ALL; on Linux each gets its own process group |
+| 238 | STOP ALL didn't reach Cloudroom: a task on Render kept running and a result arriving after the stop was still used (F11) | STOP ALL sends a signed cancel to Render for every unfinished task and drops late results; Resume is refused while stopped |
 
 ## 27 November 2026, M6 open items (5)
 

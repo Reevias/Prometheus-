@@ -3,6 +3,25 @@
 Updated 11 November 2026. Version 2.3. Built and tested here: 883 tests pass.
 Not yet run end to end on the owner's real laptop.
 
+## M7 safe-stop, record and bug fixes, 4 December 2026 (Opus) — still missing or leftover
+- **NOT VERIFIED on Windows:** all of this was tested on Linux only (Python 3.14 here, no internet). Stopping the
+  Windows Sandbox and the Job Object handle, closing MCP servers' process trees, and the new password box are written
+  for Windows first but were not run on Windows or on the owner's laptop. GitHub's Windows run can't start while the
+  repo is private.
+- One undo list for everything (7.3 item 5, F19) is not built yet; undo still covers the same kinds as before.
+- The record can show a changed or removed entry, but not entries cut off the *end*, and a restored backup replaces
+  it (someone with the database file could also rewrite every fingerprint). A copy of the newest fingerprint kept
+  somewhere else would close this.
+- Password again does not cover the spending cap or turning auto-update on (not on the owner's list). The phone's own
+  confirm step for its remote requests is unchanged (the phone has its own key).
+- The webhook token is still in `settings.json`, not the key store: it moves with the keys in 7.2.
+- A switch to an OpenRouter model with no model card has no known price, so the $1/$4 check can't refuse it. The
+  default Anthropic model (`claude-opus-5-5`, $4 in / $20 out) is itself over the owner's line; only used after the
+  owner's yes for paid AI, but worth changing (owner's call).
+- Text a step passes to the next one (`$stepN.summary`) is not marked as outside text even when it came from a web
+  page (F23 leftover).
+- Updates stay automatic and unsigned (owner's choice, 4 Dec): see the threat model, TM-8.
+
 ## M6 review of 6.3–6.5, 26 November 2026
 20 findings fixed (bug log 199–218). Still open (Minor, known risks): a stolen device key can give the phone yes itself
 (the laptop yes still guards clicks and typing); no rate limit for a paired phone; device keys can't be rotated; `win`,

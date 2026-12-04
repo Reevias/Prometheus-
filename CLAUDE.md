@@ -73,7 +73,7 @@ minimal; LocalRuntime default, Cloudroom optional).
 | M4 | Repository-to-skill intelligence (separate repo hub for candidates) | Done, merged into main 21 Nov on the owner's instruction (reviews A and B, final audit, own-repos fix, Settings redesign and the owner's screenshot fixes); a separate checker and the laptop check come next; report docs/reports/M4_REPORT.md |
 | M5 | DAG orchestration, concurrent child agents | Done, merged into main 25 Nov on the owner's instruction (5.1–5.7 built, reviews, audit and laptop-check fixes: 28 bugs, 171–198; GitHub Windows run green; the laptop check is to be run again, NOT VERIFIED); report docs/reports/M5_REPORT.md |
 | M6 | ExecutionRuntime / Cloudroom | Done, merged into main 27 Nov on the owner's instruction (6.0–6.6: runtime, Cloudroom on Render, Cloudroom storage, PC and phone control, review, audit and its open items: 38 bugs, 199–236; GitHub Windows run green; laptop, phone and Render checks NOT VERIFIED apart from the partial ones in the report); report docs/reports/M6_REPORT.md |
-| M7 | Security hardening, safe-stop system | In progress: 7.0 action map and 7.4 threat model done 4 Dec (docs only; 31 gaps F1–F31, attack list A1–A40 in docs/m7/M7_PLAN.md) |
+| M7 | Security hardening, safe-stop system | In progress: 7.0 action map and 7.4 threat model done 4 Dec (31 gaps F1–F31, attacks A1–A40 in docs/m7/M7_PLAN.md); 7.3 part 1 done 4 Dec (stop reaches everything, linked 90-day record, password again, ask-first keys/recycle; bugs 238–255); undo list, 7.1, 7.2, 7.5, 7.7 to come |
 | M8 | Multi-layer memory/context engine | Planned |
 | M9 | End-to-end evaluation, release audit | Planned |
 | M10 | Jarvis-style autonomy (reference hectorg2211/jarvis); reserved: don't pull into M0–M9 | Reserved |

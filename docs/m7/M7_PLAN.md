@@ -20,6 +20,24 @@ store, not a plain file. Each project has its own tool rules.
 
 ## Progress
 - [x] **7.6 Remember-me login** (built 4 Dec 2026, Sonnet): items 1–5 done, tests first. Waiting for Opus's review. Details: `CHANGELOG.md`, leftover risks in `docs/missing.md`.
+- [~] **7.3 Safe-stop and record, part 1** (4 Dec 2026, Opus), with the owner's answers of 4 Dec:
+  - Stop: F11–F16 fixed (Cloudroom, every program Prometheus starts, approved bulk work, nightly jobs, uploads,
+    buttons while stopped, standing goals). Tests: `tests/test_m7_stop_reaches_everything.py`.
+  - Record: each entry holds a fingerprint of itself and of the one before (a changed or removed entry shows on the
+    Activity page), kept 90 days, and says which browser session and device did it; STOP ALL records what each part
+    did; reminders, goals, chat stop, Backup now, memory commands and webhook SMS are recorded. Kept in the
+    database's `audit_log` table, not a separate `audit.jsonl`: one place, the same 90 days. Tests:
+    `tests/test_m7_record.py`.
+  - Password again (owner's choice for F9): Resume; turning on `allow_lan`; a new MCP key, webhook address or phone
+    pairing code; letting paid AI run without asking; disconnecting GitHub or Google; approving scripts, patches and
+    laptop/phone control (also the in-chat Allow). Budget and auto-update were not on the owner's list and stay as
+    they are. Tests: `tests/test_m7_password_again.py`.
+  - Ask first (owner's choice): ctrl+a, delete, backspace, ctrl+x, ctrl+w, alt+f4, alt+tab, closing an app, Wi-Fi off,
+    and every recycle (even one file). Volume, brightness and dark mode stay free.
+  - Not done yet: one undo list for everything (item 5, F19), F20 and F21, Windows CI and laptop checks.
+- [x] **Bugs from the 7.0 findings** (4 Dec 2026, Opus): F23 (outside text marked), F24 (login header), F28 (webhook,
+  except moving its token into the key store, which waits for 7.2), F30 (photo sort, model price check, sandbox
+  handle). `docs/bugs.md` 238–255. Updates stay automatic (owner's choice, F22): written in the threat model.
 
 ## Steps
 
