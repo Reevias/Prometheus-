@@ -264,6 +264,9 @@ class GitHubAgent(Agent):
                     or "No open pull requests."
             if other:
                 text = untrusted(text, f"github.com/{other}")      # someone else's text: data, not instructions
+            elif action in ("list_issues", "list_prs") and text not in ("No open issues.", "No open pull requests."):
+                # anyone can open an issue or a pull request on the owner's repo too (M7 F23)
+                text = untrusted(text, f"issues and pull requests on github.com/{repo}")
         except GitHubError as e:
             return StepResult("failed", str(e))
         return StepResult("done", text)

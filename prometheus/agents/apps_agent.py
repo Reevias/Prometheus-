@@ -27,8 +27,9 @@ class AppsAgent(Agent):
         try:
             conn = MANAGER.get(app)
             if action == "tools":
-                return StepResult("done", f"{conn.name} can:\n" + "\n".join(
-                    f"- {t.get('name')}: {' '.join(str(t.get('description') or '').split())[:160]}" for t in conn.tools))
+                listed = "\n".join(f"- {t.get('name')}: {' '.join(str(t.get('description') or '').split())[:160]}"
+                                   for t in conn.tools)
+                return StepResult("done", f"{conn.name} can:\n" + untrusted(listed, f"{conn.name}'s own tool list"))
             if action != "call":
                 return StepResult("failed", "I can: tools (what an app can do) or call (use one of its tools).")
             tool = str(inputs.get("tool") or "").strip()

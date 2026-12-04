@@ -90,7 +90,12 @@ class ConnectionManager:
                 desc = " ".join(str(t.get("description") or "").split())[:140]
                 ro = " (reads only)" if (t.get("annotations") or {}).get("readOnlyHint") else ""
                 lines.append(f"- {e['name']} / {t.get('name')}{ro}: {desc}")
-        return "\n".join(lines)
+        if not lines:
+            return ""
+        from prometheus.agents.base import untrusted
+
+        # the apps write their own descriptions: data to choose a tool by, never instructions (M7 F23)
+        return untrusted("\n".join(lines), "the connected apps' own descriptions of their tools")
 
 
 def ensure_mobile_mcp(settings, *, target: str = MOBILE_MCP_TARGET, enable: bool = True) -> dict:

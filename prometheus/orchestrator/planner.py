@@ -32,7 +32,8 @@ HISTORY_CHARS = 1500
 # chat messages that carry outside text (file names from watched folders, a project file someone sent you): replayed to
 # the model marked as outside text, never as the owner's own words (M2.4 review)
 OUTSIDE_MESSAGES = {"imported": "a chat imported from a project file", "automation": "an automation (names of new files)",
-                    "watcher": "a watcher (names of new files)"}
+                    "watcher": "a watcher (names of new files)",
+                    "cloudroom": "a result that came back from Cloudroom"}       # M7 F23
 SUMMARY_EVERY = 10
 MAX_REMEMBER = 3
 MAX_FACTS = 6
@@ -745,6 +746,7 @@ class Orchestrator:
             ctx = self.make_context(task_id, sid)
             skill = self.skills.get(st.get("skill", "")) if self.skills and st.get("skill") else None
             ctx.skill = skill.body if skill else ""
+            ctx.skill_source = skill.source if skill else "builtin"     # a guide from outside is fenced (M7 F23)
             if ctx.skills is None:
                 ctx.skills = self.skills
             with self.router.step_kind(st.get("kind", "")):        # the job kind picks the model (M3.4)
