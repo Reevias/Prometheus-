@@ -1,5 +1,8 @@
 # Changelog
 
+## Prometheus 3.0, M7 (on the prometheus-v3 branch, not released yet)
+- **Remember this device (M7 7.6, 4 Dec):** the login page has a "Remember this device" box. Tick it and that browser stays logged in for 30 days, even after Prometheus restarts. The browser holds a random key in a secure cookie JavaScript can't read; Prometheus keeps only a scrambled copy of it. Settings → Log out → "Devices that stay logged in" opens a small Security page: each remembered device (name, last used), a Remove button for each, and "Log out everywhere". Logging out removes that device too. Changing your password (here or with `prometheus init`) logs every device out. Tested in Python and in a real browser on Linux; GitHub's Windows run: see the report. NOT VERIFIED on your laptop.
+
 ## Prometheus 3.0, M6 (on the prometheus-v3 branch, not released yet)
 - **Freeze fixed (27 Nov):** stopping a task graph while one of its programs was ending could freeze both (it hung GitHub's Windows test run of main); the two locks are now always taken in the same order.
 - **Cloudroom ready to use (27 Nov):** Settings → Connections → Cloudroom (Render) takes the Render address and key; ask for a script to run "in Cloudroom" and, after your yes on the Approvals page (it shows exactly what goes up), it runs there and the answer comes back to the chat. Stop in the jobs view ends it on Render at once. The key goes to Render as a Secret File, not a setting. On Linux, a sandboxed script can no longer start any other program (a kernel filter). Report: `docs/reports/M6_REPORT.md`.

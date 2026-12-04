@@ -270,6 +270,12 @@ Three bugs fixed (bug log 155-157). Answers to the questions below, and what is 
 46. **Assignment tracker**: done (college emails and what you say; portal websites can come later).
 47. **"Undo that"**: done.
 
+## Remember this device (M7 7.6) — leftover risks
+- A cookie stolen *with* its device can be used for up to 30 days, until you remove that device, log out everywhere or change the password. The cookie can't be read by page scripts and is secure-only over https, but there is no check that it still comes from the same machine.
+- A password changed in another program does not end a browser session that is already open (up to 12 hours); it stops remembered devices at once.
+- Device names come from the browser's own words (e.g. "Chrome on Windows"), so two devices can look alike; the "last used" time tells them apart.
+- Not run on your laptop or phone. Over plain http (not https) the cookie is not marked secure.
+
 ## Suggested order
 1. First real run on the laptop, the cloud copy and the phone (29, 30)
 2. Camera, gestures, images and video (5, 20, 21)

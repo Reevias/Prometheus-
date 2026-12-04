@@ -18,6 +18,9 @@ One STOP ALL really stops everything: agents, jobs, the laptop and Cloudroom run
 action is written to a record that can't be quietly changed, and most can be undone. Keys are in Windows' own safe
 store, not a plain file. Each project has its own tool rules.
 
+## Progress
+- [x] **7.6 Remember-me login** (built 4 Dec 2026, Sonnet): items 1–5 done, tests first. Waiting for Opus's review. Details: `CHANGELOG.md`, leftover risks in `docs/missing.md`.
+
 ## Steps
 
 | # | Step | What "done" means | Tests that must fail first |
