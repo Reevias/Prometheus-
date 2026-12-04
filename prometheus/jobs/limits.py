@@ -148,17 +148,17 @@ def _created(pid: int) -> float | None:
 
 
 def track(pid: int, pgid: int | None = None, win_job=None) -> int | None:
-    """Write down a program a child agent started (the terminal calls this). Returns a token for untrack()."""
+    """Write down a program Prometheus started (the terminal, the sandbox, git, MCP servers call this), so Stop all
+    can end it. Inside a child agent it also goes in the job's record. Returns a token for untrack()."""
     jid, store = _current_child()
-    if jid is None:
-        return None
     token = next(_TOKENS)
     entry = {"job_id": jid, "pid": pid, "pgid": pgid, "win_job": win_job, "created": _created(pid), "store": store,
              "attempt": CURRENT_ATTEMPT.get()}
     with _PROGRAMS_LOCK:
         _PROGRAMS[token] = entry
-        progs = _programs_of(jid)
-    _save(store, jid, progs)                 # written after letting go of the lock (see _PROGRAMS_LOCK)
+        progs = _programs_of(jid) if jid is not None else None
+    if jid is not None:
+        _save(store, jid, progs)             # written after letting go of the lock (see _PROGRAMS_LOCK)
     if _KILLSWITCH is not None and getattr(_KILLSWITCH, "is_set", False):
         _end(entry)                          # started while everything is stopped: it doesn't get to run
     return token
@@ -170,7 +170,7 @@ def untrack(token: int | None) -> None:
     with _PROGRAMS_LOCK:
         entry = _PROGRAMS.pop(token, None)
         progs = _programs_of(entry["job_id"]) if entry is not None else None
-    if entry is not None:
+    if entry is not None and entry["job_id"] is not None:
         _save(entry["store"], entry["job_id"], progs)
 
 
@@ -227,6 +227,11 @@ def end_all(reason: str = "") -> int:
     for e in entries:
         _end(e)
     return len(entries)
+
+
+def stop_requested() -> bool:
+    """True while Stop all is on (for code that waits on something it can't track, like Windows Sandbox)."""
+    return bool(_KILLSWITCH is not None and getattr(_KILLSWITCH, "is_set", False))
 
 
 def running_programs() -> dict[int, dict]:

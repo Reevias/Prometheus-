@@ -25,10 +25,26 @@ def clone_handler(payload: dict, quarantine: Path) -> str:
         raise ValueError(f"Already cloned: {target}")
     target.parent.mkdir(parents=True, exist_ok=True)
     env = {**os.environ, "GIT_TERMINAL_PROMPT": "0"}
-    proc = subprocess.run(["git", "clone", "--depth", "1", "--no-tags", "--", f"https://github.com/{owner}/{repo}",
-                           str(target)], env=env, capture_output=True, text=True, timeout=300)
+    from prometheus.jobs import limits
+
+    if limits.stop_requested():
+        raise RuntimeError("Everything is stopped, so nothing was cloned.")
+    kw = {"start_new_session": True} if os.name != "nt" else {}
+    proc = subprocess.Popen(["git", "clone", "--depth", "1", "--no-tags", "--", f"https://github.com/{owner}/{repo}",
+                             str(target)], env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, **kw)
+    program = limits.track(proc.pid, pgid=None if os.name == "nt" else proc.pid)   # Stop all ends it (M7 F12)
+    try:
+        _, err = proc.communicate(timeout=300)
+    except subprocess.TimeoutExpired:
+        proc.kill()
+        _, err = proc.communicate()
+        raise RuntimeError("git clone took longer than 5 minutes and was stopped.")
+    finally:
+        limits.untrack(program)
+    if limits.stop_requested():
+        raise RuntimeError("Stopped before the clone finished.")
     if proc.returncode != 0:
-        raise RuntimeError(f"git clone failed: {proc.stderr.strip()[:300]}")
+        raise RuntimeError(f"git clone failed: {(err or '').strip()[:300]}")
     return f"Cloned into quarantine: {target} (nothing was run)."
 
 

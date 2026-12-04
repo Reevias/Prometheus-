@@ -736,7 +736,8 @@ def connect_cloudroom(services) -> bool:
 
     from prometheus.runtime.cloudroom import CloudroomRuntime
 
-    cloud = CloudroomRuntime(services.jobs, httpx.Client(base_url=url, timeout=20))
+    cloud = CloudroomRuntime(services.jobs, httpx.Client(base_url=url, timeout=20),
+                             killswitch=services.killswitch)   # STOP ALL stops it on Render too (M7 F11)
     from prometheus.runtime.cloudroom import tell_chat
 
     cloud.on_finished = tell_chat(services.store)       # the answer comes back to the chat it was asked in

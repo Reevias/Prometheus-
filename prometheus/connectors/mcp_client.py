@@ -23,6 +23,15 @@ class MCPError(Exception):
     pass
 
 
+_SECRET_WORDS = ("KEY", "TOKEN", "SECRET", "PASSWORD", "AUTH", "CREDENTIAL", "PRIVATE")
+
+
+def _without_secrets(environ) -> dict:
+    """The laptop's environment without anything that looks like a key: an outside server (mobile-mcp from npm and
+    the like) gets only the secret its own entry names (M7 F12)."""
+    return {k: v for k, v in environ.items() if not any(w in k.upper() for w in _SECRET_WORDS)}
+
+
 class StdioServer:
     """A server started as a local command. Its secrets go in environment variables, never in the command line."""
 
@@ -35,11 +44,19 @@ class StdioServer:
         exe = shutil.which(argv[0])
         if exe:
             argv[0] = exe
+        from prometheus.jobs import limits
+
+        if limits.stop_requested():
+            raise MCPError("Everything is stopped. Resume first.")
+        kw = {"start_new_session": True} if os.name != "nt" else {}
         try:
             self.proc = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-                                         env={**os.environ, **(env or {})}, text=True, encoding="utf-8", bufsize=1)
+                                         env={**_without_secrets(os.environ), **(env or {})}, text=True,
+                                         encoding="utf-8", bufsize=1, **kw)
         except OSError as e:
             raise MCPError(f"Couldn't start '{argv[0]}' ({e.strerror or e}). Is it installed?") from e
+        # Stop all ends it, with everything it started (npx -> node) (M7 F12)
+        self._program = limits.track(self.proc.pid, pgid=None if os.name == "nt" else self.proc.pid)
         self._id = 0
         self._lock = threading.Lock()
 
@@ -83,10 +100,16 @@ class StdioServer:
         self.proc.stdin.flush()
 
     def close(self) -> None:
+        from prometheus.actions.terminal import kill_process_tree
+        from prometheus.jobs import limits
+
         try:
             self.proc.terminate()
         except Exception:
             pass
+        if os.name == "nt":                # terminate() ends only npx/cmd; node underneath was left running
+            kill_process_tree(self.proc.pid)
+        limits.untrack(getattr(self, "_program", None))
 
 
 class HttpServer:

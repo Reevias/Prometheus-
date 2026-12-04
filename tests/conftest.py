@@ -26,6 +26,15 @@ def fixed_free_memory(monkeypatch):
     monkeypatch.setattr(limits, "_SLOTS", limits.RamSlots(free_bytes=lambda: 4 * gb))
     monkeypatch.setattr(limits, "_TASK_SLOTS", limits.RamSlots(free_bytes=lambda: 4 * gb))
     monkeypatch.setattr(limits, "_KILLSWITCH", None)
+    yield
+    # every program Prometheus starts is written down now (M7 F12): a test that leaves one running (an MCP server it
+    # never closed, say) must not make the next test's "nothing left running" check fail
+    leftover = list(limits._PROGRAMS)
+    if leftover:
+        limits.end_all()
+        with limits._PROGRAMS_LOCK:
+            for token in leftover:
+                limits._PROGRAMS.pop(token, None)
 
 
 @pytest.fixture(autouse=True)

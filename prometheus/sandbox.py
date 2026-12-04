@@ -309,11 +309,13 @@ def run_locked(code: str, folder: Path, network: bool = False, timeout: int = TI
         kw["creationflags"] = 0x08000000          # CREATE_NO_WINDOW
     else:
         kw["preexec_fn"] = _posix_limits(memory_mb, timeout, 0 if no_new_processes else None)
+        kw["start_new_session"] = True            # its own process group, so Stop all ends its children too (M7 F12)
     proc = subprocess.Popen(cmd, **kw)
     job = _windows_job(proc, memory_mb) if os.name == "nt" else None
     from prometheus.jobs import limits
 
-    program = limits.track(proc.pid)        # run by a child agent: cancel, pause and Stop all end it (M5 audit F4)
+    # every run is written down, inside a task graph or not: cancel, pause and Stop all end it (M5 F4, M7 F12)
+    program = limits.track(proc.pid, pgid=None if os.name == "nt" else proc.pid)
     timed_out = stopped = False
     try:
         end = time.monotonic() + timeout
@@ -333,7 +335,7 @@ def run_locked(code: str, folder: Path, network: bool = False, timeout: int = TI
                 break
     finally:
         limits.untrack(program)
-        del job
+        _close_job(job)
     text = out.decode("utf-8", "replace")
     if stopped:
         text += "\n(Stopped before it finished.)"
@@ -344,6 +346,18 @@ def run_locked(code: str, folder: Path, network: bool = False, timeout: int = TI
         text = text[:OUTPUT_CHARS] + "\n... (cut short)"
     return RunResult(proc.returncode == 0 and not timed_out and not stopped, text, _new_files(folder),
                      needs and not network, timed_out=timed_out)
+
+
+def _close_job(job) -> None:
+    """Close the Windows Job Object handle (it used to be left open for as long as Prometheus ran; M7 F30)."""
+    if job is None or os.name != "nt":
+        return
+    try:
+        import ctypes
+
+        ctypes.WinDLL("kernel32").CloseHandle(job)
+    except Exception:                                  # noqa: BLE001 - best effort, like making it
+        pass
 
 
 def _tidy_traceback(text: str) -> str:
@@ -383,10 +397,26 @@ def run_windows_sandbox(code: str, folder: Path, network: bool = False, timeout:
 </Configuration>"""
     (folder / "run.wsb").write_text(wsb, encoding="utf-8")
     exe = Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32" / "WindowsSandbox.exe"
-    subprocess.Popen([str(exe), str(folder / "run.wsb")])
-    end = time.time() + timeout
-    while time.time() < end and not (folder / "done.txt").exists():
-        time.sleep(1)
+    from prometheus.jobs import limits
+    from prometheus.jobs.runner import raise_if_step_stopped
+
+    raise_if_step_stopped()
+    if limits.stop_requested():
+        raise OSError("Everything is stopped, so Windows Sandbox wasn't started.")
+    proc = subprocess.Popen([str(exe), str(folder / "run.wsb")])
+    program = limits.track(proc.pid)                   # Stop all ends it (M7 F12)
+    try:
+        end = time.time() + timeout
+        while time.time() < end and not (folder / "done.txt").exists():
+            if limits.stop_requested():
+                try:
+                    proc.kill()
+                except Exception:                      # noqa: BLE001
+                    pass
+                raise OSError("Stopped before Windows Sandbox finished.")
+            time.sleep(0.25)
+    finally:
+        limits.untrack(program)
     if not (folder / "done.txt").exists():
         raise OSError("Windows Sandbox didn't finish in time.")
     text = (folder / "stdout.txt").read_text("utf-8", "replace") if (folder / "stdout.txt").exists() else ""
