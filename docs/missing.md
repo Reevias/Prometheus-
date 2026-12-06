@@ -3,6 +3,14 @@
 Updated 11 November 2026. Version 2.3. Built and tested here: 883 tests pass.
 Not yet run end to end on the owner's real laptop.
 
+## M7 Windows Credential Manager (7.2), 6 December 2026 (Antigravity) — still missing or leftover
+- `webhook_token` (F28) still lives in `settings.json` (`routes.py` / `server.py` were untouched per step 7.2 build boundaries).
+- `migrate_env_to_keystore()` is in `prometheus/config.py`, but `app.py` / `cli.py` startup does not call it automatically yet (moved the laptop's 11 `.env` keys directly with your permission; an automatic startup hook or restored backups wait on app wiring).
+- By default during `pytest` (`PYTEST_CURRENT_TEST` set without `PROMETHEUS_TEST_KEYSTORE=1`), `config.py` keeps keys in the temporary `.env` so older tests that inspect `.env` or overwrite `OPENROUTER_API_KEY` / `GITHUB_TOKEN` never alter your real Windows Credential Manager entries.
+- Each credential blob in Windows Credential Manager uses UTF-8 encoding with Windows' 2560-byte cap (`CRED_MAX_CREDENTIAL_BLOB_SIZE`); longer values refuse cleanly and stay in `.env`.
+- Because `.env` no longer holds keys after migration, future encrypted backups (`backup.py`) only zip files inside the data folder and won't automatically export Windows Credential Manager entries unless backup adds support; older M6 encrypted backups still keep sealed copies.
+- The installed copy at `C:\Users\saive\Prometheus-` (`main`) reads `.env` until step 7.2 is merged into `main` and pulled there.
+
 ## M7 safe-stop, record and bug fixes, 4 December 2026 (Opus) — still missing or leftover
 - **NOT VERIFIED on Windows:** all of this was tested on Linux only (Python 3.14 here, no internet). Stopping the
   Windows Sandbox and the Job Object handle, closing MCP servers' process trees, and the new password box are written
