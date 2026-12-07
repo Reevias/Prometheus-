@@ -64,6 +64,15 @@ def score(search: Callable[[object, str], list[str]], store=None) -> dict:
             "meaning": hits["meaning"][0] / hits["meaning"][1], "questions": len(QUESTIONS), "misses": misses}
 
 
+def m8_search(store, query: str) -> list[str]:
+    """M8 8.4: one hybrid search over facts, notes and passages."""
+    from prometheus.memory.search import search
+
+    return [h.text for h in search(store, query, limit=TOP)]
+
+
 if __name__ == "__main__":
     r = score(today_search)
     print(f"top-5: {r['top5']:.0%} (words {r['words']:.0%}, meaning {r['meaning']:.0%}) on {r['questions']} questions")
+    r = score(m8_search)
+    print(f"M8 search top-5: {r['top5']:.0%} (words {r['words']:.0%}, meaning {r['meaning']:.0%})")

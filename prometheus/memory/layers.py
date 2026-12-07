@@ -16,6 +16,7 @@ from dataclasses import dataclass, field
 
 SHORT_TERM = 6          # recent messages of this chat
 RECALL = 8              # memories and notes looked up per request
+MEMORY_BUDGET = 3200    # characters of memory in the AI's context at most (8.4 context builder)
 
 
 @dataclass
@@ -46,8 +47,12 @@ def read(store, facts, text: str, chat_id: int | None) -> Layers:
     out = Layers(project_id=pid)
     if chat_id:
         out.short_term = store.messages(int(chat_id))[-SHORT_TERM:]
-    for hit in store.recall(text, limit=RECALL * 2, kinds=("memory", "chat_note"), project_id=pid):
-        owner = store.project_of(hit.kind, hit.ref_id)
+    from prometheus.memory.search import build_context, search
+
+    hits = build_context(search(store, text, limit=RECALL * 2, project_id=pid, kinds=("memory", "chat_note")),
+                         MEMORY_BUDGET, piece=400)
+    for hit in hits:                     # words + meaning, no near-copies, inside the budget (8.4)
+        owner = hit.project_id
         if hit.kind == "chat_note":
             out.conversation.append(hit.text)
         elif owner and owner == pid:
