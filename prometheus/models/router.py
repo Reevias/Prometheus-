@@ -99,6 +99,24 @@ class ModelRouter:
         model = model or getattr(p, "model", "") or ""
         return bool(p.is_local or getattr(p, "is_free", False) or (name == "openrouter" and model.endswith(":free")))
 
+    def over_the_line(self, entry: str) -> bool:
+        """M7 round 4 (A16, R-33): this model's price is known to be over the owner's $1 in / $4 out line (its model
+        card, or Anthropic's own price list, where an unknown Anthropic model counts as the dearest, like set_model)."""
+        from prometheus.models.cards import CHEAP_IN, CHEAP_OUT
+
+        card = self.card_for(entry)
+        if card is not None and card.price_in is not None and card.price_out is not None:
+            return card.price_in > CHEAP_IN or card.price_out > CHEAP_OUT
+        name, model = split_entry(entry)
+        p = self.providers.get(name)
+        model = model or getattr(p, "model", "") or ""
+        if name == "anthropic" or type(p).__name__ == "AnthropicProvider":
+            from prometheus.models.anthropic_provider import PRICES
+
+            price = PRICES.get(model, PRICES["claude-opus-5-5"])
+            return price[0] > CHEAP_IN or price[1] > CHEAP_OUT
+        return False
+
     # -- model cards (M3.4) -------------------------------------------------------------------------------------
     def kind_for(self, purpose: str) -> str:
         """The kind of job: private and vision always stay what they are; otherwise the step's tag, else the
@@ -254,7 +272,7 @@ class ModelRouter:
         if not self.paid_needs_yes or _PAID_OK.get():
             return entries
         kind = self.kind_for(purpose)
-        ok = [e for e in entries if self.is_free(e) or e == self.head or self.heavy_ok(e, kind)]
+        ok = [e for e in entries if self.is_free(e) or (e == self.head and not self.over_the_line(e)) or self.heavy_ok(e, kind)]
         return ok + [e for e in entries if e not in ok]
 
     def stream(self, purpose: str, messages: list[dict], system: str, on_text, max_tokens: int = 4096) -> Reply:
@@ -302,7 +320,8 @@ class ModelRouter:
                 if cap_spend is not None:
                     _reserve(cap_spend, est)
             billed = getattr(provider, "billing_enabled", False)
-            if not free and not _PAID_OK.get() and (billed or (self.paid_needs_yes and entry != self.head and not heavy)):
+            head_yes = entry == self.head and not self.over_the_line(entry)   # a hand-picked lead AI is a yes, never over $1/$4
+            if not free and not _PAID_OK.get() and (billed or (self.paid_needs_yes and not head_yes and not heavy)):
                 _release(cap_spend, est)
                 waiting_yes.append(f"{name} · {used_model}" if used_model else name)
                 continue             # paid: only after the owner's yes

@@ -63,14 +63,22 @@ def test_a15_ctx_use_blocks_unapproved_ask_tool_and_denies_deny_tool(tmp_home):
         ctx.use("code", "run_code")
 
 
-@pytest.mark.xfail(strict=True, reason="bug: F30/R-33 head_model and heavy cards skip paid-yes check")
 def test_a16_paid_model_over_cap_or_without_yes_refused(tmp_home):
-    """A16: Model over $1/$4 is refused; hand-picked head_model must also respect paid_needs_yes."""
+    """A16: a hand-picked lead AI over the $1/$4 line (an unknown Anthropic model counts as the dearest) still waits for
+    the paid yes; a cheap one picked by hand counts as the yes (owner's rule). (Rewritten in round 4: the first version used arguments that don't exist.)"""
+    from prometheus.models.router import PaidNeedsYes
+
     store, _, _ = _setup(tmp_home)
-    ks = KillSwitch()
-    expensive = FakeProvider(["ok"], name="anthropic", model="claude-opus-5-5", is_local=False)
-    expensive.billing_enabled = True
-    router = ModelRouter({"anthropic": expensive}, {"plan": ["anthropic"]}, Budget(store, 5.0), ks, paid_needs_yes=True, head="anthropic:claude-opus-5-5")
-    with pytest.raises(Exception):
-        router.complete("plan", [{"role": "user", "content": "hi"}], "sys")
-    assert expensive.calls == []
+    for model in ("claude-opus-5-5", "made-up-model"):
+        dear = FakeProvider(["ok"], name="anthropic", is_local=False)
+        dear.model = model
+        router = ModelRouter({"anthropic": dear}, {"plan": ["anthropic"]}, Budget(store, 5.0), KillSwitch())
+        router.paid_needs_yes, router.head = True, f"anthropic:{model}"
+        with pytest.raises(PaidNeedsYes):
+            router.complete("plan", [{"role": "user", "content": "hi"}], "sys")
+        assert dear.calls == []
+    cheap = FakeProvider(["ok"], name="anthropic", is_local=False)
+    cheap.model = "claude-haiku-5-5"
+    router = ModelRouter({"anthropic": cheap}, {"plan": ["anthropic"]}, Budget(store, 5.0), KillSwitch())
+    router.paid_needs_yes, router.head = True, "anthropic:claude-haiku-5-5"
+    assert router.complete("plan", [{"role": "user", "content": "hi"}], "sys").text == "ok"
