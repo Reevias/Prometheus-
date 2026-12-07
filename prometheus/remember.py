@@ -47,6 +47,12 @@ def _matching(store, phrase: str) -> list:
     return [m for m in store.memories() if all(w in m.text.lower() for w in words)]
 
 
+def _undoable(store, summary: str, added: list, removed: list) -> None:
+    from prometheus import undo
+
+    undo.record(store, "memory", summary, {"added": added, "removed": removed})     # undo on Activity (M7 F19)
+
+
 def handle(store, chat_id: int, text: str) -> tuple[str, str] | None:
     """(what to say, the rest of the message still to do) or None when the message isn't a memory command."""
     t = (text or "").strip()
@@ -60,14 +66,16 @@ def handle(store, chat_id: int, text: str) -> tuple[str, str] | None:
             return f"I don't have anything about “{old}” in memory. Say “remember …” to add it.", ""
         if SECRET.search(new):
             return "That looks like a password or a key. I don't keep those in memory.", ""
-        changed = []
+        changed, added, removed = [], [], []
         for hit in hits[:5]:
             updated = re.sub(re.escape(old), new, hit.text, flags=re.I)
             if updated == hit.text:
                 updated = new
             store.delete_memory(hit.id)
-            store.add_memory(updated[:MAX_LEN], source=hit.source or "chat")
+            removed.append({"text": hit.text, "source": hit.source})
+            added.append(store.add_memory(updated[:MAX_LEN], source=hit.source or "chat"))
             changed.append(updated[:MAX_LEN])
+        _undoable(store, f"changed in memory: {old[:60]} → {new[:60]}", added, removed)
         return "Updated in memory: " + "; ".join(f"“{c}”" for c in changed) + ".", ""
     m = SHOW.match(t)
     if m:
@@ -102,7 +110,7 @@ def handle(store, chat_id: int, text: str) -> tuple[str, str] | None:
         if any(x.text.lower() == what.lower() for x in store.memories()):
             return f"I already have that in memory: “{what}”.", rest
         title = dict(store.chats()).get(chat_id, "chat")
-        store.add_memory(what, source=f"chat: {title}")
+        _undoable(store, f"saved to memory: {what[:80]}", [store.add_memory(what, source=f"chat: {title}")], [])
         return f"Saved to memory: “{what}”. (Say “forget {what[:40]}” to remove it.)", rest
     m = FORGET.match(t)
     if m:
@@ -118,5 +126,7 @@ def handle(store, chat_id: int, text: str) -> tuple[str, str] | None:
                     "Memory page."), ""
         for hit in hits:
             store.delete_memory(hit.id)
+        _undoable(store, f"forgot: {hits[0].text[:80]}" + (f" and {len(hits) - 1} more" if len(hits) > 1 else ""),
+                  [], [{"text": h.text, "source": h.source} for h in hits])
         return "Forgotten: " + "; ".join(f"“{h.text}”" for h in hits) + ".", ""
     return None

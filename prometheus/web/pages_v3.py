@@ -1031,9 +1031,10 @@ def register_system_pages(app: FastAPI, services, shell) -> None:
         from prometheus import undo
 
         undo._ready(store)
-        log = [dict(r) for r in store._rows("SELECT * FROM undo_log ORDER BY id DESC LIMIT 60")]
+        log = [dict(r) for r in store._rows("SELECT * FROM undo_log ORDER BY id DESC LIMIT 200")]
         for r in log:
-            r["can_undo"] = not r["undone"] and r["kind"] != "email"
+            r["can_undo"] = not r["undone"] and r["kind"] not in undo.CANT
+            r["why_not"] = undo.CANT.get(r["kind"], "")              # said plainly (M7 F19)
         runs = []
         journal = getattr(services, "journal", None)
         if journal is not None:
@@ -1324,8 +1325,13 @@ def register_automation_pages(app: FastAPI, services, shell) -> None:
 
     @app.post("/api/v3/automations/{reminder_id}/delete")
     def api_automation_delete(reminder_id: int):
+        before = [r for r in store.reminders() if r["id"] == reminder_id]
         if not store.cancel_reminder(reminder_id):
             return bad("It's gone.", 404)
+        from prometheus import undo
+
+        undo.record(store, "reminder_cancel", "cancelled: " + (before[0]["text"][:80] if before else f"#{reminder_id}"),
+                    {"id": reminder_id})
         store.audit("user", "delete_automation", {"id": reminder_id})
         return {"ok": True}
 

@@ -382,6 +382,10 @@ def register_routes(app: FastAPI, services: Services) -> None:
                                  f"{'s' if len(running) != 1 else ''} running. Remove it and cancel "
                                  f"{'them' if len(running) != 1 else 'it'}?"}, status_code=409)
         stopped = own_agents.stop_jobs(services.jobs, getattr(services.graphs, "runner", None), services.graphs, running)
+        from prometheus import undo
+
+        spec = next(s for s in own_agents.specs(services.settings) if s.get("name") == name)
+        undo.record(store, "own_agent", f"removed own agent: {name}", {"spec": dict(spec)})
         own_agents.delete(services.settings, name)
         own_agents.mark_removed(name)                     # a run still going in a chat stops at its next round
         own_apply()
@@ -884,6 +888,12 @@ def register_routes(app: FastAPI, services: Services) -> None:
 
     @app.post("/settings/allowed/{rule_id}/remove", response_class=HTMLResponse)
     def remove_allowed(request: Request, rule_id: int):
+        from prometheus import undo
+
+        rule = next((r for r in store.allow_rules() if r["id"] == rule_id), None)
+        if rule is not None:
+            undo.record(store, "allow_rule", f"removed always-allowed: {rule['label'][:80]}",
+                        {"kind": rule["kind"], "key": rule["key"], "label": rule["label"]})
         store.remove_allow_rule(rule_id)
         store.audit("user", "allow_rule_removed", {"id": rule_id})
         return settings_page(request, saved=True)
@@ -2162,6 +2172,13 @@ def register_routes(app: FastAPI, services: Services) -> None:
 
         if key not in BY_KEY:
             return settings_page(request, 400, key_error="Unknown feature.")
+        from prometheus import features as _features
+        from prometheus import undo
+
+        old = _features.on(services.settings, key)
+        if old != bool(on):
+            undo.record(store, "feature", f"switched {'on' if on else 'off'}: {BY_KEY[key].label}",
+                        {"key": key, "old": old})
         set_on(services.settings, key, bool(on))
         save_settings(services.settings)
         apply_settings(services)

@@ -36,7 +36,13 @@ store, not a plain file. Each project has its own tool rules.
     they are. Tests: `tests/test_m7_password_again.py`.
   - Ask first (owner's choice): ctrl+a, delete, backspace, ctrl+x, ctrl+w, alt+f4, alt+tab, closing an app, Wi-Fi off,
     and every recycle (even one file). Volume, brightness and dark mode stay free.
-  - Not done yet: one undo list for everything (item 5, F19), F20 and F21, Windows CI and laptop checks.
+  - Part 2 (7 Dec 2026, Opus): one undo list on System → Activity, kept 90 days (memory, cancelled reminders and
+    automations, Features, allow rules, own agents; email and recycle say why they can't), F19 partly; work that
+    ended just after a stop says so (F20); Linux: setsid() children ended through a mark every terminal program
+    inherits, plus a memory cap (F21, terminal only: Q18); focus clock and PC-control stop hook (R-15, R-16). Tests:
+    `tests/test_m7_stop_part2.py`, `tests/test_m7_linux_cleanup.py`.
+  - Not done yet: undo for skills, chats, tasks, calendar moves, exports (Q19); the mark for sandbox/git/MCP (Q18);
+    Windows CI and laptop checks (NOT VERIFIED).
 - [x] **Bugs from the 7.0 findings** (4 Dec 2026, Opus): F23 (outside text marked), F24 (login header), F28 (webhook,
   except moving its token into the key store, which waits for 7.2), F30 (photo sort, model price check, sandbox
   handle). `docs/bugs.md` 238–255. Updates stay automatic (owner's choice, F22): written in the threat model.

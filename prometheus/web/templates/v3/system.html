@@ -195,6 +195,7 @@
     {% for r in log %}
     <div class="mem-row {{ 'past' if r.undone }}"><div><p>{{ r.summary|capitalize }}</p>
       <small class="muted">{{ r.kind|replace("_", " ") }} · {{ r.created|day }} {{ r.created|clock }}{% if r.undone %} · undone{% elif r.kind == "email" %} · can't be unsent{% endif %}</small></div>
+      {% if r.why_not and not r.undone %}<small class="muted">{{ r.why_not }}</small>{% endif %}
       {% if r.can_undo %}<div class="row-actions"><button type="button" data-api="/api/v3/activity/undo" data-send='{"source": "log", "id": "{{ r.id }}"}' data-confirm="Undo this?">Undo</button></div>{% endif %}
     </div>
     {% endfor %}
