@@ -2,12 +2,13 @@
 
 Every bug found and fixed, newest first, so the count is always exact. Add a line for each new one.
 
-**Total fixed: 256** (as of 8 December 2026). M5 accounts for 28 of them (171–198); see `docs/reports/M5_REPORT.md`. M6 accounts for 39 (199–237); see `docs/reports/M6_REPORT.md`. M7 so far: 18 (238–255), from the 7.0 findings in `docs/m7/M7_PLAN.md`.
+**Total fixed: 257** (as of 8 December 2026). M5 accounts for 28 of them (171–198); see `docs/reports/M5_REPORT.md`. M6 accounts for 39 (199–237); see `docs/reports/M6_REPORT.md`. M7 so far: 18 (238–255), from the 7.0 findings in `docs/m7/M7_PLAN.md`.
 
 ## 8 December 2026, M7 review fixes (reviewer)
 
 | # | Bug | Fixed by |
 |---|---|---|
+| 257 | Backups made after the key move held no keys, so restoring on a new PC lost every key without a warning (Q2) | The keys go into the backup sealed with the backup key (never plain, not even in the temporary zip) and go back into Credential Manager on restore |
 | 256 | Keys left in `.env` (a new install, an update, a restored backup) were never moved into Windows Credential Manager: the move only ran in tests (Q1) | It runs once at start (laptop only), records the key names moved, and says "Moved N keys" once |
 
 ## 4 December 2026, M7 bugs from the 7.0 findings (18)

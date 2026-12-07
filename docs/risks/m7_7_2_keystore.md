@@ -33,10 +33,6 @@ Everything below was observed directly in [keystore.py](file:///C:/Users/saive/p
 - **What happened:** Your real [C:\Users\saive\AppData\Local\Prometheus\.env](file:///C:/Users/saive/AppData/Local/Prometheus/.env) was cleared (`# Keys were moved to Windows Credential Manager.`), and all 11 keys (`OPENROUTER_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, `GITHUB_TOKEN`, `NVIDIA_NIM_API_KEY`, `MCP_SERVER_TOKEN`, `GROQ_API_KEY`, `ELEVENLABS_API_KEY`, `OLLAMA_CLOUD_API_KEY`, `COARENA_API_KEY`, `SKILLS_LIBRARY_TOKEN`) were moved into Windows Credential Manager.
 - **Risk:** `C:\Users\saive\Prometheus-` (where your Start Menu shortcuts point) is still on branch `main` (`1e489dc`), which has **no Credential Manager support** and only reads `.env`. Launching Prometheus from the Start Menu right now will behave as if no API keys are configured until step 7.2 is merged to `main` and pulled into `C:\Users\saive\Prometheus-` (or you launch from `C:\Users\saive\prometheus-m5`).
 
-### 7. Future encrypted backups (`backup.py`) will NOT contain your keys
-- **Where:** [backup.py](file:///C:/Users/saive/prometheus-m5/prometheus/backup.py#L92-L118).
-- **Risk:** `build_zip()` only backs up files under `data_dir()`. Now that `.env` holds only a comment line and the real keys live in Windows Credential Manager (outside `data_dir()`), any backup created after `2026-12-06` will **not** include your API keys, tokens, or `BACKUP_KEY` if restored onto another Windows PC. (Older M6 encrypted backups still contain the sealed old `.env`.)
-
 ### 8. `webhook_token` (finding F28) is still in plaintext `settings.json`
 - **Where:** `data_dir() / "settings.json"` (read/written by `routes.py` and `server.py`).
 - **Risk:** Anyone who can read `settings.json` can still read the webhook secret token; moving it required editing `routes.py` and `server.py`, which were outside step 7.2's scope.
@@ -54,3 +50,8 @@ Everything below was observed directly in [keystore.py](file:///C:/Users/saive/p
 
 ---
 - **Closed 8 Dec 2026 (Q1, reviewer): runs once at start, recorded by name, said once.**
+
+### 7. Future encrypted backups (`backup.py`) will NOT contain your keys
+- **Where:** [backup.py](file:///C:/Users/saive/prometheus-m5/prometheus/backup.py#L92-L118).
+- **Risk:** `build_zip()` only backs up files under `data_dir()`. Now that `.env` holds only a comment line and the real keys live in Windows Credential Manager (outside `data_dir()`), any backup created after `2026-12-06` will **not** include your API keys, tokens, or `BACKUP_KEY` if restored onto another Windows PC. (Older M6 encrypted backups still contain the sealed old `.env`.)
+- **Closed 8 Dec 2026 (Q2, reviewer): the keys go into the backup sealed with the backup key and come back on restore.**

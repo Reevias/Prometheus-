@@ -91,3 +91,4 @@ def test_q2_a_restored_backup_brings_the_keys_back_and_never_holds_them_plain(ap
     out = backup.restore(pbak, code, new_data, new_home)
     assert fake_keystore.get("OPENROUTER_API_KEY") == "sk-or-test-key-123"
     assert "key" in out.lower()
+

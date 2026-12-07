@@ -89,8 +89,55 @@ def _copy_db(db: Path, out: Path) -> None:
         src.close()
 
 
-def build_zip(data: Path, home: Path, memory_folder: Path | None, out: Path) -> dict:
-    """Write the plain archive to `out`. Returns counts for the report."""
+def _sealed_keys(salt: bytes, key: bytes) -> bytes | None:
+    """The keys kept in Windows Credential Manager, sealed with the backup key (they never sit in the zip plain).
+    None where the keys live in the data folder's .env (it is in the backup already)."""
+    from prometheus import config
+
+    if not config._use_keystore():
+        return None
+    from prometheus.safety import keystore
+
+    try:
+        values = {k: v for k, v in keystore.read_all().items() if v}
+    except OSError:
+        return None
+    if not values:
+        return None
+    return encrypt_bytes(json.dumps(values).encode("utf-8"), salt, key)
+
+
+def _restore_keys(sealed: bytes, code: str, data: Path) -> int:
+    """Put the keys from a backup back: into Credential Manager on a Windows laptop, else into <data>/.env."""
+    from prometheus import config
+
+    out = io.BytesIO()
+    _decrypt_stream(io.BytesIO(sealed), out, lambda salt: derive_key(code, salt))
+    values = json.loads(out.getvalue().decode("utf-8"))
+    n = 0
+    if config._use_keystore():
+        for name, value in values.items():
+            try:
+                config.set_secret(name, value)
+                n += 1
+            except (ValueError, OSError):
+                pass
+        return n
+    env = Path(data) / ".env"
+    have = {}
+    if env.exists():
+        for line in env.read_text(encoding="utf-8").splitlines():
+            k, _, v = line.partition("=")
+            if k.strip() and not k.startswith("#") and v.strip():
+                have[k.strip()] = v.strip()
+    have.update(values)
+    env.write_text("".join(f"{k}={v}\n" for k, v in have.items()), encoding="utf-8")
+    return len(values)
+
+
+def build_zip(data: Path, home: Path, memory_folder: Path | None, out: Path, keys_sealed: bytes | None = None) -> dict:
+    """Write the plain archive to `out`. Returns counts for the report. `keys_sealed`: the Credential Manager keys,
+    already sealed with the backup key (review Q2)."""
     data, home = Path(data), Path(home)
     files = 0
     size = 0
@@ -130,6 +177,8 @@ def build_zip(data: Path, home: Path, memory_folder: Path | None, out: Path) -> 
                     z.write(p, f"{prefix}/" + str(p.relative_to(folder)).replace(os.sep, "/"))
                     files += 1
                     size += p.stat().st_size
+        if keys_sealed:
+            z.writestr("keys.sealed", keys_sealed)
         z.writestr("backup.json", json.dumps({"made": time.time(), "files": files, "version": 1}))
     return {"files": files, "bytes": size}
 
@@ -292,7 +341,7 @@ def run(services, google=None, kind: str = "laptop") -> str:
     memory_folder = Path(archive.folder) if archive is not None and getattr(archive, "folder", None) else None
     with tempfile.TemporaryDirectory(prefix="prom-backup-") as tmp:
         plain, sealed = Path(tmp) / "backup.zip", Path(tmp) / "backup.pbak"
-        counts = build_zip(data, services.home, memory_folder, plain)
+        counts = build_zip(data, services.home, memory_folder, plain, keys_sealed=_sealed_keys(salt, key))
         encrypt_file(plain, sealed, salt, key)
         plain.unlink()
         size = sealed.stat().st_size
@@ -332,10 +381,13 @@ def restore(file: Path, code: str, data: Path, home: Path, overwrite: bool = Fal
         decrypt_file(Path(file), plain, code)
         if (data / "memory.db").exists():
             (data / "memory.db").replace(data / "memory.db.before-restore")
-        n = 0
+        n, keys = 0, 0
         with zipfile.ZipFile(plain) as z:
             for item in z.infolist():
                 name = item.filename
+                if name == "keys.sealed":
+                    keys = _restore_keys(z.read(item), code, data)
+                    continue
                 if name == "backup.json" or name.endswith("/"):
                     continue
                 from prometheus.memory.archive import FOLDER_NAME
@@ -356,4 +408,5 @@ def restore(file: Path, code: str, data: Path, home: Path, overwrite: bool = Fal
                 with z.open(item) as src, open(target, "wb") as dst:
                     dst.write(src.read())
                 n += 1
-    return f"Restored {n} files. Start Prometheus and sign in with your usual password."
+    return (f"Restored {n} files" + (f" and {keys} keys" if keys else "")
+            + ". Start Prometheus and sign in with your usual password.")
