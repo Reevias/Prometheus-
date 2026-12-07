@@ -16,7 +16,8 @@ Not yet run end to end on the owner's real laptop.
   Windows Sandbox and the Job Object handle, closing MCP servers' process trees, and the new password box are written
   for Windows first but were not run on Windows or on the owner's laptop. GitHub's Windows run can't start while the
   repo is private.
-- One undo list for everything (7.3 item 5, F19) is not built yet; undo still covers the same kinds as before.
+- One undo list (7.3 item 5, F19) was built on 7 Dec for memory, cancelled reminders and automations, Features, allow rules and own agents. Still no undo for removing a skill, deleting a chat or task, moving a calendar event, overwriting an export or restoring over Documents (`docs/m7/REVIEW_QUEUE.md` Q19).
+- Linux: a program that starts its own session after STOP ALL began is ended only when Prometheus's terminal started it; a sandbox run, git, an MCP app server or Cloudroom's runner can still escape (Q18). Not run on Windows or the laptop.
 - The record can show a changed or removed entry, but not entries cut off the *end*, and a restored backup replaces
   it (someone with the database file could also rewrite every fingerprint). A copy of the newest fingerprint kept
   somewhere else would close this.
@@ -302,6 +303,14 @@ Three bugs fixed (bug log 155-157). Answers to the questions below, and what is 
 - A password changed in another program does not end a browser session that is already open (up to 12 hours); it stops remembered devices at once.
 - Device names come from the browser's own words (e.g. "Chrome on Windows"), so two devices can look alike; the "last used" time tells them apart.
 - Not run on your laptop or phone. Over plain http (not https) the cookie is not marked secure.
+
+## Tool rules for each project (M7 7.1) — not done yet
+- Automations, standing goals, watched folders, the phone and other apps' requests make chats outside any project, so only the usual rules apply to them. Choosing a project for them would be a new feature (after M10).
+- "Always allow" answers are still shared by every project, and the browser's rule still has no site. Tools that already asked before still ask in their own way.
+- Full list: `docs/risks/m7_7_1_permissions.md`.
+
+## Has my password leaked? (M7 7.7) — leftover
+- A password typed into the chat (instead of the Security page button) can still be saved or sent on, and the check can run while everything is stopped (`docs/m7/REVIEW_QUEUE.md` Q24, Q25). Full list: `docs/risks/m7_7_7_leak_check.md`.
 
 ## Suggested order
 1. First real run on the laptop, the cloud copy and the phone (29, 30)

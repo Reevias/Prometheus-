@@ -40,11 +40,11 @@ def _words(text: str) -> list[str]:
     return [w for w in re.findall(r"[^\W_]+", text.lower()) if w not in SMALL]
 
 
-def _matching(store, phrase: str) -> list:
+def _matching(store, phrase: str, project_id: int | None = None) -> list:
     words = _words(phrase)
     if not words:
         return []
-    return [m for m in store.memories() if all(w in m.text.lower() for w in words)]
+    return [m for m in store.memories(project_id) if all(w in m.text.lower() for w in words)]
 
 
 def _undoable(store, summary: str, added: list, removed: list) -> None:
@@ -58,10 +58,13 @@ def handle(store, chat_id: int, text: str) -> tuple[str, str] | None:
     t = (text or "").strip()
     if not t or len(t) > 1500:
         return None
+    from prometheus.memory.layers import project_of
+
+    pid = project_of(store, chat_id)     # M8 8.1: a project chat sees and changes its project's memory and general
     m = CHANGE.match(t)
     if m:
         old, new = _clean(m.group("old")), _clean(m.group("new"))
-        hits = _matching(store, old)
+        hits = _matching(store, old, pid)
         if not hits:
             return f"I don't have anything about “{old}” in memory. Say “remember …” to add it.", ""
         if SECRET.search(new):
@@ -72,15 +75,15 @@ def handle(store, chat_id: int, text: str) -> tuple[str, str] | None:
             if updated == hit.text:
                 updated = new
             store.delete_memory(hit.id)
-            removed.append({"text": hit.text, "source": hit.source})
-            added.append(store.add_memory(updated[:MAX_LEN], source=hit.source or "chat"))
+            removed.append({"text": hit.text, "source": hit.source, "project_id": hit.project_id})
+            added.append(store.add_memory(updated[:MAX_LEN], source=hit.source or "chat", project_id=hit.project_id))
             changed.append(updated[:MAX_LEN])
         _undoable(store, f"changed in memory: {old[:60]} → {new[:60]}", added, removed)
         return "Updated in memory: " + "; ".join(f"“{c}”" for c in changed) + ".", ""
     m = SHOW.match(t)
     if m:
         about = _clean(m.group("about") or m.group("about2") or "")
-        items = _matching(store, about) if about else store.memories()
+        items = _matching(store, about, pid) if about else store.memories(pid)
         if not items:
             return ("I don't have anything about that in memory yet." if about else
                     "My memory is empty so far. Say “remember …” to add something."), ""
@@ -107,10 +110,10 @@ def handle(store, chat_id: int, text: str) -> tuple[str, str] | None:
             return "That looks like a password or a key. I don't keep those in memory.", rest
         what = what[0].upper() + what[1:]
         what = what[:MAX_LEN]
-        if any(x.text.lower() == what.lower() for x in store.memories()):
+        if any(x.text.lower() == what.lower() for x in store.memories(pid)):
             return f"I already have that in memory: “{what}”.", rest
         title = dict(store.chats()).get(chat_id, "chat")
-        _undoable(store, f"saved to memory: {what[:80]}", [store.add_memory(what, source=f"chat: {title}")], [])
+        _undoable(store, f"saved to memory: {what[:80]}", [store.add_memory(what, source=f"chat: {title}", project_id=pid)], [])
         return f"Saved to memory: “{what}”. (Say “forget {what[:40]}” to remove it.)", rest
     m = FORGET.match(t)
     if m:
@@ -118,7 +121,7 @@ def handle(store, chat_id: int, text: str) -> tuple[str, str] | None:
         from_memory = bool(re.search(r"from (?:your |the |my )?memor(?:y|ies)\W*$", t, re.I))
         if what.lower() in ("it", "that", "this", "everything", "all") or (FORGET_NEEDS_MEMORY.match(t) and not from_memory):
             return None
-        hits = _matching(store, what)
+        hits = _matching(store, what, pid)
         if not hits:
             return None if not from_memory else (f"I don't have anything about “{what}” in memory.", "")
         if len(hits) > 5:
@@ -127,6 +130,6 @@ def handle(store, chat_id: int, text: str) -> tuple[str, str] | None:
         for hit in hits:
             store.delete_memory(hit.id)
         _undoable(store, f"forgot: {hits[0].text[:80]}" + (f" and {len(hits) - 1} more" if len(hits) > 1 else ""),
-                  [], [{"text": h.text, "source": h.source} for h in hits])
+                  [], [{"text": h.text, "source": h.source, "project_id": h.project_id} for h in hits])
         return "Forgotten: " + "; ".join(f"“{h.text}”" for h in hits) + ".", ""
     return None

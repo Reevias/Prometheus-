@@ -178,6 +178,10 @@ class Watchers:
                                                                    f"Doing your goal: {goal}", "watcher")
                 from prometheus.agents.base import untrusted
 
+                try:                                       # M7 F4: a watched folder's goal is recorded when it starts
+                    self.services.store.audit("watcher", "watcher_goal_started", {"folder": folder.name, "files": len(new)})
+                except Exception:
+                    pass
                 self.services.start_task(chat, f"{goal}\n" + untrusted("\n".join(paths), "names of the new files"))
             elif not goal:
                 self.said.discard(f"folder:{key}")

@@ -80,6 +80,12 @@ class ToolsAgent(Agent):
                                         use_windows_sandbox=use_ws, files=files,
                                         extra={"inputs.json": json.dumps(args)})
                 TOOLS.count_run(name)
+                try:                                           # M7 F6: every run is recorded (never the inputs' words)
+                    ctx.store.audit("tools", "own_tool_run", {"name": name, "sha": digest(tool["code"])[:16],
+                                                              "task": ctx.task_id, "input_names": sorted(map(str, args))[:20]
+                                                              if isinstance(args, dict) else []})
+                except Exception:
+                    pass
                 for f in result.files:
                     ctx.store.add_output(ctx.task_id, str(f), "created")
                 return StepResult("done" if result.ok else "failed", f"Tool '{name}': " + result.describe(),

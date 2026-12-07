@@ -93,6 +93,7 @@ class Note:
     text: str
     created: float
     source: str = ""
+    project_id: int = 0
 
 
 @dataclass
@@ -167,6 +168,7 @@ def chat_uid_for(title: str, created: float) -> str:
 class Store:
     def __init__(self, path: Path):
         path.parent.mkdir(parents=True, exist_ok=True)
+        self.path = Path(path)
         self._lock = threading.RLock()
         self._db = sqlite3.connect(str(path), check_same_thread=False)
         self.listeners = []    # called with (chat_id) after an answer is saved, e.g. the chat archive
@@ -175,6 +177,7 @@ class Store:
         self._db.row_factory = sqlite3.Row
         with self._lock:
             self._db.execute("PRAGMA journal_mode=WAL")
+            self._backup_before_layers()
             self._db.executescript(SCHEMA)
             columns = {r["name"] for r in self._db.execute("PRAGMA table_info(messages)")}
             if "model" not in columns:  # databases made before v1.1
@@ -223,9 +226,41 @@ class Store:
             columns = {r["name"] for r in self._db.execute("PRAGMA table_info(memories)")}
             if "source" not in columns:  # databases made before v1.2
                 self._db.execute("ALTER TABLE memories ADD COLUMN source TEXT NOT NULL DEFAULT ''")
+            # M8 8.1: memory is kept per project (0 = general). Everything saved before M8 is general.
+            for table in ("memories", "documents", "chats"):
+                if "project_id" not in {r["name"] for r in self._db.execute(f"PRAGMA table_info({table})")}:
+                    self._db.execute(f"ALTER TABLE {table} ADD COLUMN project_id INTEGER NOT NULL DEFAULT 0")
             if self._db.execute("PRAGMA user_version").fetchone()[0] < INDEX_VERSION:
                 self._rebuild_index()
             self._db.commit()
+
+    def _backup_before_layers(self) -> None:
+        """M8 8.1: before the one-time move to project layers, copy the whole database once (memory.db.before-m8).
+        A new, empty database needs no copy."""
+        cols = {r["name"] for r in self._db.execute("PRAGMA table_info(memories)")}
+        if not cols or "project_id" in cols:
+            return
+        target = self.path.with_name(self.path.name + ".before-m8")
+        if target.exists():
+            return
+        dst = sqlite3.connect(str(target))
+        try:
+            self._db.backup(dst)
+        finally:
+            dst.close()
+
+    def project_of(self, kind: str, ref_id: int) -> int:
+        """The project (0 = general) a saved item belongs to (M8 8.1)."""
+        sql = {"memory": "SELECT project_id FROM memories WHERE id = ?",
+               "chat_note": "SELECT c.project_id FROM chat_notes n JOIN chats c ON c.id = n.chat_id WHERE n.id = ?",
+               "message": "SELECT c.project_id FROM messages m JOIN chats c ON c.id = m.chat_id WHERE m.id = ?",
+               "agent_note": "SELECT c.project_id FROM agent_notes a JOIN tasks t ON t.id = a.task_id "
+                             "JOIN chats c ON c.id = t.chat_id WHERE a.id = ?",
+               "chunk": "SELECT d.project_id FROM chunks c JOIN documents d ON d.id = c.doc_id WHERE c.id = ?"}.get(kind)
+        if sql is None:
+            return 0
+        rows = self._rows(sql, (ref_id,))
+        return int(rows[0][0] or 0) if rows else 0
 
     def _rebuild_index(self) -> None:
         """Recreate the search index (new word-form matching) and refill it from the real tables."""
@@ -663,15 +698,19 @@ class Store:
         self._write("DELETE FROM chat_notes WHERE id = ?", (note_id,))
         self._unindex("chat_note", note_id)
 
-    def add_memory(self, text: str, source: str = "") -> int:
-        mid = self._write("INSERT INTO memories (text, created, source) VALUES (?, ?, ?)",
-                          (text, time.time(), source))
+    def add_memory(self, text: str, source: str = "", project_id: int = 0) -> int:
+        mid = self._write("INSERT INTO memories (text, created, source, project_id) VALUES (?, ?, ?, ?)",
+                          (text, time.time(), source, int(project_id or 0)))
         self._index("memory", mid, text)
         return mid
 
-    def memories(self) -> list[Note]:
-        return [Note(r["id"], r["text"], r["created"], r["source"])
-                for r in self._rows("SELECT * FROM memories ORDER BY id")]
+    def memories(self, project_id: int | None = None) -> list[Note]:
+        """Every memory, or (M8 8.1) only those a project may see: its own and general ones."""
+        if project_id is None:
+            rows = self._rows("SELECT * FROM memories ORDER BY id")
+        else:
+            rows = self._rows("SELECT * FROM memories WHERE project_id IN (0, ?) ORDER BY id", (int(project_id),))
+        return [Note(r["id"], r["text"], r["created"], r["source"], int(r["project_id"] or 0)) for r in rows]
 
     def update_memory(self, memory_id: int, text: str) -> bool:
         with self._lock:
@@ -971,8 +1010,10 @@ class Store:
         return (rows[0]["text"], rows[0]["source"] or "", rows[0]["created"]) if rows else None
 
     def recall(self, query: str, limit: int = 8,
-               kinds: tuple[str, ...] = ("memory", "chat_note", "agent_note")) -> list[Recalled]:
-        """Best matches for a request: word forms and partial words match, better and newer matches rank first."""
+               kinds: tuple[str, ...] = ("memory", "chat_note", "agent_note"),
+               project_id: int | None = None) -> list[Recalled]:
+        """Best matches for a request: word forms and partial words match, better and newer matches rank first.
+        With `project_id` (M8 8.1), only that project's memory and general memory (0) are used; None: everything."""
         terms = self._terms(query)
         if not terms:
             return []
@@ -990,6 +1031,8 @@ class Store:
         for r in rows:
             if hidden and self._chat_of(r["kind"], int(r["ref_id"])) in hidden:
                 continue                      # a left-out chat: its notes and messages are kept but never used
+            if project_id is not None and self.project_of(r["kind"], int(r["ref_id"])) not in (0, int(project_id)):
+                continue                      # another project's memory (M8 8.1)
             found = self._lookup(r["kind"], int(r["ref_id"]))
             if found is None:
                 continue
@@ -1026,14 +1069,17 @@ class Store:
         return [SearchHit(r["kind"], int(r["ref_id"]), r["snip"]) for r in rows]
 
     # -- documents: long text split into chunks ------------------------------------
-    def add_document(self, key: str, title: str, source: str, text: str, private: bool) -> int:
+    def add_document(self, key: str, title: str, source: str, text: str, private: bool, project_id: int = 0) -> int:
         """Save a long text (a web page, a file) as searchable chunks. Saving the same text again does nothing."""
         from prometheus.memory.chunking import MAX_DOC_CHARS, chunk_text, text_hash
 
         text = (text or "")[:MAX_DOC_CHARS]
         digest, now = text_hash(text), time.time()
-        old = self._rows("SELECT id, hash, private FROM documents WHERE key = ?", (key,))
+        project_id = int(project_id or 0)
+        old = self._rows("SELECT id, hash, private, project_id FROM documents WHERE key = ?", (key,))
         if old and old[0]["hash"] == digest and bool(old[0]["private"]) == bool(private):
+            if int(old[0]["project_id"]) != project_id:
+                self._write("UPDATE documents SET project_id = ? WHERE id = ?", (project_id, int(old[0]["id"])))
             return int(old[0]["id"])
         parents = chunk_text(text)
         children: list[tuple[int, str]] = []
@@ -1042,13 +1088,13 @@ class Store:
                 doc_id = int(old[0]["id"])
                 self._drop_chunks(doc_id)
                 self._db.execute("UPDATE documents SET title = ?, source = ?, private = ?, hash = ?, chars = ?, "
-                                 "updated = ? WHERE id = ?", (title, source, int(private), digest, len(text), now,
-                                                              doc_id))
+                                 "updated = ?, project_id = ? WHERE id = ?",
+                                 (title, source, int(private), digest, len(text), now, project_id, doc_id))
             else:
                 doc_id = self._db.execute(
-                    "INSERT INTO documents (key, title, source, private, hash, chars, created, updated) "
-                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                    (key, title, source, int(private), digest, len(text), now, now)).lastrowid
+                    "INSERT INTO documents (key, title, source, private, hash, chars, created, updated, project_id) "
+                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    (key, title, source, int(private), digest, len(text), now, now, project_id)).lastrowid
             seq = 0
             for parent in parents:
                 pid = self._db.execute("INSERT INTO chunks (doc_id, parent_id, seq, text, start, end) "
@@ -1154,7 +1200,7 @@ class Store:
 
     def search_chunks(self, query: str, limit: int = 4, include_private: bool = False,
                       doc_ids: list[int] | None = None, chats: bool | None = None,
-                      exclude_doc_ids: list[int] | tuple = ()) -> list[ChunkHit]:
+                      exclude_doc_ids: list[int] | tuple = (), project_id: int | None = None) -> list[ChunkHit]:
         """Best passages for a question. Word search and (when available) meaning search are merged by rank;
         each hit carries the small chunk that matched and the bigger parent chunk around it.
         chats=True searches only saved chats, False only pages and files, None both."""
@@ -1165,6 +1211,8 @@ class Store:
             where += " AND d.key LIKE 'chat:%'" if chats else " AND d.key NOT LIKE 'chat:%'"
         if exclude_doc_ids:
             where += f" AND d.id NOT IN ({','.join(str(int(i)) for i in exclude_doc_ids)})"
+        if project_id is not None:            # M8 8.1: this project's documents and general ones only
+            where += f" AND d.project_id IN (0, {int(project_id)})"
         if doc_ids is not None:
             if not doc_ids:
                 return []

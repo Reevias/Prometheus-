@@ -191,6 +191,7 @@ class JobsAgent(Agent):
         name = re.sub(r"[^\w .-]", "", str(inputs.get("name") or "PDF details")).strip() or "PDF details"
         from prometheus.agents.files import Files
 
+        ctx.use(self.name, "move_files")          # M7 F7: making a file goes through the one check point too
         made = Files()._create({"path": f"Documents/Prometheus sheets/{name}.xlsx", "content": table}, ctx)
         if made.status != "done":
             return made

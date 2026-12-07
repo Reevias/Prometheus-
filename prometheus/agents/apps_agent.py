@@ -15,7 +15,7 @@ class AppsAgent(Agent):
     description = ("Other apps the owner connected (listed under 'Connected apps' when there are any). Actions: "
                    "tools (app = which app: lists what it can do), call (app, tool, arguments = JSON object). Tools "
                    "that change something are asked in the chat first.")
-    tools = {"read_files"}
+    tools = {"read_files", "mcp_write"}
     required_inputs = ("action",)
 
     def run(self, goal: str, inputs: dict, ctx: AgentContext) -> StepResult:
@@ -40,7 +40,12 @@ class AppsAgent(Agent):
                 return StepResult("failed", "The tool's arguments must be a JSON object.")
             payload = {"app": conn.name, "tool": tool, "arguments": arguments}
             if conn.read_only(tool):
+                try:                                       # M7 F5: a read is recorded too (never the arguments' words)
+                    ctx.store.audit("apps", "mcp_read", {"app": conn.name, "tool": tool, "task": ctx.task_id})
+                except Exception:
+                    pass
                 return StepResult("done", untrusted(conn.call(tool, arguments), f"{conn.name}/{tool}"))
+            ctx.use(self.name, "mcp_write")               # M7 F1: a change in another app is its own tool
             shown = json.dumps(arguments)[:200]
             return ctx.ask("mcp_call", f"Let {conn.name} do '{tool}' with {shown}", payload,
                            exact=f"{conn.name}:{tool}", broad=f"{conn.name}:*",

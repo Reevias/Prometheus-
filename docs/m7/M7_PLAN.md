@@ -19,11 +19,12 @@ action is written to a record that can't be quietly changed, and most can be und
 store, not a plain file. Each project has its own tool rules.
 
 ## Progress
-- [~] **7.5 Attack tests (`tests/attacks/` A1–A40)** (built 7 Dec 2026, on the laptop): 40 attack tests added under `tests/attacks/` and catalogued in `docs/m7/ATTACKS.md` (`28 passed, 1 skipped [Windows A27], 11 xfailed(strict=True)` for open holes F1–F8, F22–F24/Q8, F26, F30/R-33). No product code changed.
-- [x] **7.7 Has my password leaked?** (built 7 Dec 2026, on the laptop): `prometheus/safety/pwned.py` hashes on-laptop with SHA-1 and queries `api.pwnedpasswords.com/range/<5>` with `Add-Padding: true`; Security page (`/security` in `prometheus/server.py`) adds password input + button with CSRF, login, rate limit, and `"leak check run"` audit only; chat `"has my password leaked?"` routes via `prometheus/quick.py` to `"Use the button on the Security page"`. Tests: `tests/test_m7_pwned.py`.
-- [x] **7.2 Keys in Windows Credential Manager** (built 6 Dec 2026, Antigravity, on the laptop): `prometheus/safety/keystore.py` uses Windows `CredWriteW`/`CredReadW`/`CredDeleteW`/`CredEnumerateW` through `ctypes` (`Prometheus/<KEY_NAME>`, no new package); `prometheus/config.py` key functions use Windows Credential Manager on Windows laptops and keep `.env`/env on Linux and the cloud copy; one-time move saves, checks read-back, and overwrites `.env` without keys (`migrate_env_to_keystore`); `safety/secrets.py` scans saved Credential Manager keys via `saved_secret_values()`. Real move ran on the owner's laptop for all 11 `.env` keys (0 failures). Tests: `tests/test_m7_keystore.py`. Waiting for Opus's review.
-- [x] **7.6 Remember-me login** (built 4 Dec 2026, Sonnet): items 1–5 done, tests first. Waiting for Opus's review. Details: `CHANGELOG.md`, leftover risks in `docs/missing.md`.
-- [~] **7.3 Safe-stop and record, part 1** (4 Dec 2026, Opus), with the owner's answers of 4 Dec:
+- [~] **7.5 Attack tests (`tests/attacks/` A1–A40)** (built 7 Dec 2026, on the laptop): 40 attack tests added under `tests/attacks/` and catalogued in `docs/m7/ATTACKS.md` (passing fixes vs `xfail(strict=True)` open holes). No product code changed.
+- [x] **7.7 Has my password leaked?** (built 7 Dec 2026, on the laptop): `prometheus/safety/pwned.py` hashes on-laptop with SHA-1 and queries `api.pwnedpasswords.com/range/<5>` with `Add-Padding: true`; Security page (`/security` in `prometheus/server.py`) adds password input + button with CSRF, login, rate limit, and `"leak check run"` audit only; chat `"has my password leaked?"` routes via `prometheus/quick.py` to `"Use the button on the Security page"`. Tests: `tests/test_m7_pwned.py`. Reviewed by Opus 7 Dec: findings Q24 (a password in the chat can still be saved/sent), Q25 (runs while stopped) in `docs/m7/REVIEW_QUEUE.md`.
+- [x] **7.2 Keys in Windows Credential Manager** (built 6 Dec 2026, Antigravity, on the laptop): `prometheus/safety/keystore.py` uses Windows `CredWriteW`/`CredReadW`/`CredDeleteW`/`CredEnumerateW` through `ctypes` (`Prometheus/<KEY_NAME>`, no new package); `prometheus/config.py` key functions use Windows Credential Manager on Windows laptops and keep `.env`/env on Linux and the cloud copy; one-time move saves, checks read-back, and overwrites `.env` without keys (`migrate_env_to_keystore`); `safety/secrets.py` scans saved Credential Manager keys via `saved_secret_values()`. Real move ran on the owner's laptop for all 11 `.env` keys (0 failures). Tests: `tests/test_m7_keystore.py`. Reviewed by Opus 7 Dec: findings Q1–Q6, Q22, Q23 in `docs/m7/REVIEW_QUEUE.md` (for the reviewer).
+- [x] **7.1 Per-project permissions** (built 7 Dec 2026, Sonnet): items 1–5 done, tests first (`tests/test_m7_project_permissions.py`, `tests/test_m7_71_followups.py`, a browser test). F1 partly (the check point enforces off and asks for allowed tools; email send and app changes are their own tools), F7 partly, F4/F5 recorded, F6 recorded; F3 not done. Gaps in `docs/risks/m7_7_1_permissions.md`. GitHub Windows run green on 99ee784 (laptop NOT VERIFIED). Waiting for Opus's enforcement review.
+- [x] **7.6 Remember-me login** (built 4 Dec 2026, Sonnet): items 1–5 done, tests first. Reviewed by Opus 7 Dec: findings Q7, Q20, Q21 in `docs/m7/REVIEW_QUEUE.md` (for the reviewer); a stolen device cookie works anywhere for 30 days (not tied to the browser), written in `docs/risks/M7_7.6_remember_me.md`. Details: `CHANGELOG.md`, leftover risks in `docs/missing.md`.
+- [x] **7.3 Safe-stop, record and undo** (done 7 Dec 2026, Opus; GitHub Windows runs green on 0ac7dd0 and 5b7e205; laptop NOT VERIFIED; leftovers handed to the reviewer as Q18 and Q19). Part 1 (4 Dec 2026), with the owner's answers of 4 Dec:
   - Stop: F11–F16 fixed (Cloudroom, every program Prometheus starts, approved bulk work, nightly jobs, uploads,
     buttons while stopped, standing goals). Tests: `tests/test_m7_stop_reaches_everything.py`.
   - Record: each entry holds a fingerprint of itself and of the one before (a changed or removed entry shows on the
@@ -42,8 +43,8 @@ store, not a plain file. Each project has its own tool rules.
     ended just after a stop says so (F20); Linux: setsid() children ended through a mark every terminal program
     inherits, plus a memory cap (F21, terminal only: Q18); focus clock and PC-control stop hook (R-15, R-16). Tests:
     `tests/test_m7_stop_part2.py`, `tests/test_m7_linux_cleanup.py`.
-  - Not done yet: undo for skills, chats, tasks, calendar moves, exports (Q19); the mark for sandbox/git/MCP (Q18);
-    Windows CI and laptop checks (NOT VERIFIED).
+  - Handed to the reviewer (not part of 7.3 any more): undo for skills, chats, tasks, calendar moves, exports (Q19);
+    the Linux mark for sandbox/git/MCP (Q18). The laptop check is Antigravity's round 4.
 - [x] **Bugs from the 7.0 findings** (4 Dec 2026, Opus): F23 (outside text marked), F24 (login header), F28 (webhook,
   except moving its token into the key store, which waits for 7.2), F30 (photo sort, model price check, sandbox
   handle). `docs/bugs.md` 238–255. Updates stay automatic (owner's choice, F22): written in the threat model.
@@ -53,7 +54,7 @@ store, not a plain file. Each project has its own tool rules.
 | # | Step | What "done" means | Tests that must fail first |
 |---|---|---|---|
 | [x] 7.0 | **Map of every action** | A list of every way Prometheus can act (each tool, agent, route, runtime, phone and PC action, automation) with: who can start it, whether it asks, how it is stopped, how it is undone. Written in `docs/security/ACTION_MAP.md`. | — |
-| 7.1 | **Per-project permissions** | Each project has a tool list (allowed / asks / off), starting from today's rules. Enforced in code where tools are called, not in the prompt. Covers M3 tool scopes, M5 own agents, M6 runtimes. | A tool turned off for project A is refused there and still works in project B; a model asking for it gets "not allowed". |
+| [x] 7.1 | **Per-project permissions** | Each project has a tool list (allowed / asks / off), starting from today's rules. Enforced in code where tools are called, not in the prompt. Covers M3 tool scopes, M5 own agents, M6 runtimes. | A tool turned off for project A is refused there and still works in project B; a model asking for it gets "not allowed". |
 | [x] 7.2 | **Keys in Windows Credential Manager** | On Windows every key is stored in Credential Manager (Windows' own API through `ctypes`, no new package). Moved from `.env`, read back, then the `.env` copy wiped. Linux and the cloud copy keep environment settings. | After moving, `.env` holds no keys; every key still works; a failed move leaves the key in `.env` and says so. |
 | 7.3 | **Safe-stop, audit log, undo** | STOP ALL stops every agent, job, graph, runtime (laptop and Cloudroom), PC control, phone control, voice, automations and watchers; nothing new starts and no approval can be given until Resume. A record of every action (append-only, each entry linked to the one before so a change shows), kept 90 days. One undo list for everything that can be undone. | Stop mid-action for each kind → stopped within 2 seconds, no child programs left; an edited record entry is detected; undo works for each undoable kind. |
 | [x] 7.4 | **Threat model** | `docs/security/THREAT_MODEL.md` rewritten for M1–M6: each threat → the control in code → the test that proves it → leftover risk. Includes signed updates (still no key: written as a risk), Linux process clean-up from M1, and the Render and phone links. | — |
@@ -77,6 +78,11 @@ Each builder does the items in order, a failing test first each time.
 4. Write `docs/security/ACTION_MAP.md`; list the gaps at the end of this plan under "7.0 findings".
 
 ### 7.1 Per-project permissions (builder: Sonnet · enforcement review: Opus)
+**Opus enforcement review (7 Dec 2026, of `0e177ba`, `c2ed760`):** turning a tool off per project is enforced at
+the one check point and recorded; a project rule can't loosen today's rule (checked in `ProjectRules.set`); rule
+changes are recorded. Findings for the reviewer: Q26 (global "asks" still relies on each agent), Q27 (two uses in
+one step), Q28 (yes without a step reusable), Q29 (fails open), Q30 (side doors not shown) in
+`docs/m7/REVIEW_QUEUE.md`.
 1. Store per project: each tool allowed / asks / off; a new project copies today's rules (`safety/permissions.py`).
 2. One check at the single place where tools are run (the M3 tool runner and the M6 runtime), used by every agent,
    own agent (M5.4), automation and the phone. The project's rule can only make a tool stricter, never looser than
