@@ -373,6 +373,10 @@ class AsyncTerminal:
         timeout = min(max(0.1, timeout), MAX_TIMEOUT)
 
         env = build_isolated_environment(env_overrides=env_overrides)
+        tag = None
+        if sys.platform != "win32":
+            tag = _limits.new_tag()
+            env[_limits.TAG_VAR] = tag          # Linux: everything it starts carries this, even after setsid() (F21)
 
         creationflags = 0
         if sys.platform == "win32":
@@ -400,6 +404,9 @@ class AsyncTerminal:
         # POSIX: the command leads its own process group (start_new_session), recorded now so it is never
         # re-derived from a pid that may have been reused after the command exited.
         pgid = proc.pid if sys.platform != "win32" else None
+        if sys.platform != "win32":
+            _limits.cap_memory_posix(proc.pid, cap)   # Linux has no Job Object: a per-process cap instead (F21)
+        created = _limits._created(proc.pid)
 
         async def stop_all() -> None:
             """Kill the command and everything it started, then reap it."""
@@ -413,16 +420,8 @@ class AsyncTerminal:
                         pass
                 job.close()          # kill-on-close ends the rest of the tree
             else:
-                if pgid is not None and pgid != os.getpgrp():
-                    try:
-                        os.killpg(pgid, signal.SIGKILL)   # also reaches children left after the leader exited
-                    except (ProcessLookupError, PermissionError):
-                        pass
-                elif proc.returncode is None:
-                    try:
-                        proc.kill()
-                    except Exception:
-                        pass
+                # the group, everything below the command and everything carrying its mark (F21: setsid escapes)
+                _limits.end_tree_posix(proc.pid, pgid, tag, created if proc.returncode is None else None)
             if proc.returncode is None:
                 try:
                     await asyncio.wait_for(proc.wait(), timeout=2.0)
@@ -558,7 +557,7 @@ class AsyncTerminal:
         if cancel_event is not None:
             tasks.append(asyncio.create_task(wait_cancel()))
 
-        program = _limits.track(proc.pid, pgid, job)   # a child agent's program: Stop all / cancel can end it
+        program = _limits.track(proc.pid, pgid, job, tag=tag)   # a child agent's program: Stop all / cancel can end it
         try:
             done, pending = await asyncio.wait(
                 tasks,
@@ -594,11 +593,8 @@ class AsyncTerminal:
             # also runs when the caller cancels this coroutine: never leave the command running
             if proc.returncode is None:
                 await stop_all()
-            elif sys.platform != "win32" and pgid is not None and pgid != os.getpgrp():
-                try:
-                    os.killpg(pgid, signal.SIGKILL)   # leftovers of a finished command
-                except (ProcessLookupError, PermissionError):
-                    pass
+            elif sys.platform != "win32":
+                _limits.end_tree_posix(proc.pid, pgid, tag)   # leftovers of a finished command, setsid ones too
             job.close()
             _limits.untrack(program)
             reader_task_out.cancel()
