@@ -30,6 +30,7 @@ than deleting it. A new risk gets the next free number (R-1, R-2, …).
 | [m6_laptop_check.md](m6_laptop_check.md) | M6 laptop check gaps | 6 |
 | [m7_7_2_keystore.md](m7_7_2_keystore.md) | M7 step 7.2 (Windows Credential Manager) | 9 |
 | [m7_7_7_leak_check.md](m7_7_7_leak_check.md) | M7 step 7.7 (Has my password leaked?) | 5 |
+| [m7_7_5_attacks.md](m7_7_5_attacks.md) | M7 step 7.5 (Attack suite A1–A40) | 4 |
 
 **The three biggest today:** R-1 (updates run unsigned code with no yes, your choice), R-2 (asking isn't checked in
 one place, so a missed `ask` in one agent means no ask), R-25 (nothing in M7 has run on Windows yet).
