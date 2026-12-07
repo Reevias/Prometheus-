@@ -112,6 +112,9 @@ class ChatArchive:
             return
         with self._lock:
             title = self.store.chat_title(chat_id)
+            from prometheus.memory.layers import project_of
+
+            pid = project_of(self.store, chat_id)       # M8 8.1: a project chat's parts stay in its project
             runs = self.split(chat_id)
             prefix = f"chat:{chat_id}:"
             old_keys = self.store.document_keys(prefix)
@@ -122,7 +125,7 @@ class ChatArchive:
                 keep.add(key)
                 doc_id = self.store.add_document(key, f"{topic} · {title}", f"chat: {title}",
                                                  self.segment_text(topic, title, msgs),
-                                                 private=any(m.private for m in msgs))
+                                                 private=any(m.private for m in msgs), project_id=pid)
                 segments.append((topic, msgs[0].id, msgs[-1].id, doc_id, msgs[0].created))
             for key, doc_id in old_keys.items():
                 if key not in keep:

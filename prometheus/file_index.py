@@ -37,6 +37,7 @@ def is_night(now: float) -> bool:
 class FileIndex:
     TABLE, SUFFIXES, MAX_BYTES, MAIN, KV = "file_index", SUFFIXES, MAX_BYTES, MAIN, "file_index_status"
     FEATURE = "file_search"          # Settings → Features switch for the nightly reading
+    PROJECT_FOLDERS = True           # M8 8.1: a project's linked folder is read too, its files kept in that project
 
     def __init__(self, store, policy, extra_roots=(), clock=time.time, pause: float = PAUSE):
         self.store, self.policy, self.clock, self.pause = store, policy, clock, pause
@@ -54,7 +55,35 @@ class FileIndex:
         out = [home / name for name in self.MAIN if (home / name).is_dir()]
         out += [p for p in home.glob("OneDrive - *") if p.is_dir()]
         out += [r for r in self.extra_roots if r.is_dir()]
+        for folder in self.project_folders():
+            if not any(folder == p or p in folder.parents for p in out):
+                out.append(folder)               # not inside a folder already read: read it too
         return out
+
+    def project_folders(self) -> dict[Path, int]:
+        """Folders linked to a project (Projects page), not in the bin: folder -> project id."""
+        if not self.PROJECT_FOLDERS:
+            return {}
+        try:
+            rows = self.store._rows("SELECT id, folder FROM projects WHERE trashed = 0 AND folder != ''")
+        except Exception:                        # noqa: BLE001 - no projects table yet
+            return {}
+        out = {}
+        for r in rows:
+            p = Path(r["folder"])
+            if p.is_dir() and not self.policy.is_blocked(p):
+                out[p] = int(r["id"])
+        return out
+
+    @staticmethod
+    def _project_for(path: Path, folders: dict[Path, int]) -> int:
+        best, pid = -1, 0
+        for folder, fid in folders.items():
+            if folder == path.parent or folder in path.parents:
+                depth = len(folder.parts)
+                if depth > best:
+                    best, pid = depth, fid
+        return pid
 
     def files(self):
         for start in self.places():
@@ -100,10 +129,17 @@ class FileIndex:
     def _run(self, budget_seconds: float, only_at_night: bool) -> dict:
         end = time.monotonic() + budget_seconds
         known, seen, read, skipped = self.known(), set(), 0, 0
+        folders = self.project_folders()
         for path, st in self.files():
             key = str(path)
+            if key in seen:
+                continue
             seen.add(key)
+            pid = self._project_for(path, folders)
             if known.get(key) == (st.st_mtime, st.st_size):
+                # a folder linked or unlinked since the file was read: its memory moves with it
+                self.store._write("UPDATE documents SET project_id = ? WHERE key = ? AND project_id != ?",
+                                  (pid, f"file:{path}", pid))
                 continue
             if self._stop.is_set() or time.monotonic() > end or (only_at_night and not is_night(self.clock())):
                 skipped += 1
@@ -116,7 +152,8 @@ class FileIndex:
                 text = ""
             doc_id = None
             if text.strip():
-                doc_id = self.store.add_document(f"file:{path}", path.name, key, text, private=True)
+                doc_id = self.store.add_document(f"file:{path}", path.name, key, text, private=True,
+                                                 project_id=pid)
             with self.store._lock:
                 self.store._db.execute(f"INSERT OR REPLACE INTO {self.TABLE} (path, mtime, size, doc_id, read) "
                                        "VALUES (?, ?, ?, ?, ?)", (key, st.st_mtime, st.st_size, doc_id, self.clock()))
