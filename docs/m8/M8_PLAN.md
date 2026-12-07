@@ -52,6 +52,18 @@ Each builder does the items in order, a failing test first each time.
    facts, notes, code), each with its right answers. No real personal data.
 5. Opus: score today's search on it (how often the right answer is in the top 5) and write the baseline here.
 
+**8.0 progress (Opus, 7 Dec 2026; the owner said to start M8 straight away, without waiting for M7's audit):**
+- [x] Test set: `tests/memory_bench/` (45 made-up items: 20 facts, 10 chat notes, 15 notes/code files; 100
+  questions, half with the answer's own words, half said another way). No real personal data (checked by a test).
+- [x] Baseline, today's search (words only, no embedding model), on Linux: **top-5 74%** (same words 100%, said
+  another way 48%). `tests/test_m8_bench.py` fails if search ever scores lower. Run: `python -m tests.memory_bench.bench`.
+- [ ] Licences: candidates `BAAI/bge-small-en-v1.5` (small, English), `sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2`
+  and `intfloat/multilingual-e5-small` (several languages, for translate), all through `fastembed` (0.9.1 on PyPI).
+  **NOT VERIFIED**: this cloud machine can't reach Hugging Face, so the licences weren't read from the model cards;
+  Antigravity checks them on the laptop with the speed and RAM numbers (item 2). `fastembed` isn't installed in the
+  test machine either (it is optional, used for photos).
+- [ ] Choice of model: waits for item 2's numbers.
+
 ### 8.1 Memory layers (builder: Opus)
 1. Map today's memory tables (`memory/store.py`, `facts.py`, `archive.py`, `file_index.py`) to the five layers.
 2. Add `project_id` (0 = general) where missing; a safe, one-time move of old data to general, with a backup first.
