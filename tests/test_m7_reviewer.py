@@ -106,3 +106,17 @@ def test_q3_saving_and_deleting_a_key_is_recorded_by_name_only(app_client):
         sorted(r["action"] for r in rows[:2]) == ["key_removed", "key_stored"]
     text = json.dumps(rows)
     assert "OPENROUTER_API_KEY" in text and "sk-or-secret-value-999" not in text
+
+
+# -- Q4: tests on Windows use Credential Manager, each under its own prefix -------------------------------------------
+@pytest.mark.skipif(__import__("sys").platform != "win32", reason="Credential Manager exists only on Windows")
+def test_q4_windows_tests_use_their_own_credential_manager_prefix(tmp_home):
+    from prometheus import config
+    from prometheus.safety import keystore
+
+    assert keystore.TARGET_PREFIX.startswith("PrometheusTest-") and keystore.TARGET_PREFIX != "Prometheus/"
+    assert config._use_keystore() is True
+    config.set_secret("OPENROUTER_API_KEY", "sk-or-q4-test-value")
+    assert keystore.read("OPENROUTER_API_KEY") == "sk-or-q4-test-value"
+    assert "OPENROUTER_API_KEY" not in (config.data_dir() / ".env").read_text(encoding="utf-8") \
+        if (config.data_dir() / ".env").exists() else True

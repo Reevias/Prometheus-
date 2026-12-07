@@ -16,6 +16,29 @@ def tmp_home(tmp_path, monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def isolated_keystore(monkeypatch):
+    """M7 review Q4: on Windows the tests use Windows Credential Manager like the real app, each under its own
+    prefix (PrometheusTest-<random>/), so the owner's real keys are never read or touched, and every key a test saved
+    is deleted afterwards. Elsewhere (no Credential Manager) nothing changes."""
+    import secrets
+
+    from prometheus.safety import keystore
+
+    if not keystore.available():
+        yield
+        return
+    prefix = f"PrometheusTest-{secrets.token_hex(6)}/"
+    monkeypatch.setattr(keystore, "TARGET_PREFIX", prefix)
+    monkeypatch.setenv("PROMETHEUS_TEST_KEYSTORE", "1")
+    yield
+    try:
+        for name in keystore.list_names(prefix=prefix):
+            keystore.delete(name, prefix=prefix)
+    except OSError:
+        pass
+
+
+@pytest.fixture(autouse=True)
 def fixed_free_memory(monkeypatch):
     """M5 audit: the job limits read the machine's real free RAM, so on the 8 GB laptop (0.3 GB free) tests behaved
     differently and one hung. Every test gets its own limits with a fixed, roomy 4 GB reading; tests about the

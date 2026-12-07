@@ -63,7 +63,12 @@ def test_backup_to_drive_and_restore(app_client, tmp_path):
     new_data.mkdir()
     out = backup.restore(pbak, code, new_data, new_home)
     assert "Restored" in out and (new_data / "memory.db").exists()
-    assert "sk-or-test-key-123" in (new_data / ".env").read_text()          # keys came back
+    from prometheus.config import _use_keystore
+
+    if _use_keystore():                                                      # Windows: Credential Manager (M7 Q2)
+        assert get_secret("OPENROUTER_API_KEY") == "sk-or-test-key-123"
+    else:
+        assert "sk-or-test-key-123" in (new_data / ".env").read_text()      # keys came back
     assert (new_home / "Documents" / "Prometheus Study" / "Quiz.pdf").exists()
     import sqlite3
 
