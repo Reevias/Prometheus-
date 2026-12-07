@@ -1,0 +1,28 @@
+# Risks
+
+Every known risk in Prometheus that is **still open**, in plain words, one file per area. Started 7 Dec 2026 (Opus)
+from the M7 7.0 findings (`docs/m7/M7_PLAN.md`), the threat model (`docs/security/THREAT_MODEL.md`) and
+`docs/missing.md`.
+
+Each risk says:
+- **How bad:** High (someone could run code, take keys or act as you), Medium (private data could leak, or an
+  action could happen without a clear yes), Low (annoying or misleading, nothing taken).
+- **What could happen**, in one or two sentences.
+- **What protects you today.**
+- **What would close it**, and **who decides**: a planned M7 step, a bug fix, or the owner's choice.
+
+When a risk is closed, move it to the "Closed" list at the end of its file with the date and the commit, rather
+than deleting it. A new risk gets the next free number (R-1, R-2, …).
+
+| File | Area | Open |
+|---|---|---|
+| [updates.md](updates.md) | Self-update | 1 |
+| [asking-and-permissions.md](asking-and-permissions.md) | When Prometheus asks before acting | 9 |
+| [stop-record-undo.md](stop-record-undo.md) | STOP ALL, the activity record, undo | 6 |
+| [login-and-remote.md](login-and-remote.md) | Login, phone, cloud copy, webhook | 7 |
+| [ai-and-outside-text.md](ai-and-outside-text.md) | Tricks hidden in text, voice, learning | 6 |
+| [money-and-models.md](money-and-models.md) | Paid AI and the $1 / $4 line | 3 |
+| [not-verified.md](not-verified.md) | Things never run on Windows or the laptop | 4 |
+
+**The three biggest today:** R-1 (updates run unsigned code with no yes, your choice), R-2 (asking isn't checked in
+one place, so a missed `ask` in one agent means no ask), R-25 (nothing in M7 has run on Windows yet).

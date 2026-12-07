@@ -1,0 +1,26 @@
+# Tricks hidden in text, voice and learning
+
+## R-24 A step's summary goes to the next step unmarked — **Medium** · bug
+- **What could happen:** text a step passes on (`$stepN.summary`) is pasted into the next step as is, even when it
+  came from a web page, so orders hidden in that page reach the next step as plain text (F23 leftover).
+- **Protects you today:** Cloudroom results, repo issues, other apps' tool lists and outside skills are marked as
+  outside text since 4 Dec.
+
+## R-26 Anyone who says the wake phrase can give orders — **Medium** · owner's choice
+- **What could happen:** voice has no speaker check; a double clap reads email, the plan and money aloud (F25).
+- **Would close it:** a speaker check, or a shorter list of what voice may do. Your decision.
+
+## R-27 The nightly "learned" prompt changes with no yes — **Medium** · 7.5
+- **What could happen:** it is rewritten partly from task lessons that held outside text, so a web page could try
+  to steer it. Git rollback and a record row only (F26). 7.5 tests that it can't be steered.
+
+## R-28 Skills from your skills library skip the trial — **Medium** · leftover
+- **What could happen:** library skills reach the planner with no trial run, and their checksum list sits in the same
+  repo, so whoever can change one can change the other (F27).
+
+## R-29 The jobs agent can send private text to web search — **Medium** · bug
+- (F30 leftover, `jobs_agent.py`.)
+
+## R-30 Screen-agent screenshots go to a cloud AI without asking — **Medium** · bug
+- **What could happen:** a screenshot of whatever is on screen can go to a cloud model under an "allowed" class
+  (F30 leftover, `screen_agent.py`).
