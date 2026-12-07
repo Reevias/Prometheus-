@@ -136,13 +136,21 @@ def test_a39_mobile_mcp_command_locked_and_tap_requires_exact_approval(app_clien
     assert res.status == "waiting_approval"
 
 
-@pytest.mark.xfail(strict=True, reason="bug: F8 MCP server returns private memories/facts without filtering")
 def test_a40_mcp_server_readonly_and_filters_private_memories(app_client):
-    """A40: MCP client cannot approve/mutate, and search_memory must exclude private items."""
-    from prometheus.mcp_server import PrometheusMCP
+    """A40: another app using Prometheus's MCP server gets neither private file text nor a project's memories, and
+    has no tool that approves or changes anything. (Rewritten in round 4: the first version called add_document
+    with a missing argument.)"""
+    from prometheus.mcp_server import TOOLS, PrometheusMCP
 
     client, services = app_client()
-    services.store.add_document("Secret Diary", "private", "SECRET_DIARY_TOKEN_XYZ", private=True)
+    store = services.store
+    store.add_document("file:diary.txt", "diary.txt", "diary.txt", "SECRET_DIARY_TOKEN_XYZ my diary", private=True)
+    pid = 7                                       # a project's memory (M8 8.1)
+    store.add_memory("PROJECT_ONLY_TOKEN the thesis deadline is Friday", project_id=pid)
+    store.add_memory("GENERAL_TOKEN the owner likes tea")
     mcp = PrometheusMCP(services)
-    out = mcp.search_memory("SECRET_DIARY_TOKEN_XYZ")
-    assert "SECRET_DIARY_TOKEN_XYZ" not in out
+    assert "SECRET_DIARY_TOKEN_XYZ" not in mcp.search_memory("SECRET_DIARY_TOKEN_XYZ")
+    assert "PROJECT_ONLY_TOKEN" not in mcp.search_memory("PROJECT_ONLY_TOKEN thesis deadline")
+    assert "GENERAL_TOKEN" in mcp.search_memory("GENERAL_TOKEN tea")
+    names = {t["name"] for t in TOOLS}
+    assert not names & {"approve", "approve_action", "delete_memory", "add_memory", "run", "apply_patch"}
