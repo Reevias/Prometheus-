@@ -9,7 +9,7 @@ through it. Code: `safety/permissions.py` (`ProjectRules`), `agents/base.py`, `o
 `email_agent.py`, `apps_agent.py`, `web/pages_v3.py`, `templates/v3/project.html`. Tests:
 `tests/test_m7_project_permissions.py`, `tests/test_m7_71_followups.py`, `tests/test_m7_project_permissions_browser.py`.
 Run here (Linux): all new tests pass; 6 old tests fail on this machine before and after (no internet or browser).
-GitHub Windows run: see the report. Not run on the owner's laptop: NOT VERIFIED.
+GitHub run 47887759754 on commit 99ee784 (all 6 jobs green, including windows-latest on Python 3.14 and 3.15 and the Windows click-through; that is GitHub's machine, not the owner's laptop). Not run on the owner's laptop: NOT VERIFIED.
 
 | # | Gap or shortcut | Where | What would fix it | Status |
 |---|---|---|---|---|
@@ -26,4 +26,4 @@ GitHub Windows run: see the report. Not run on the owner's laptop: NOT VERIFIED.
 | 11 | **A project turned off in the page does not stop a task already running.** The next tool call in that task is refused; the step already inside a tool finishes. | `agents/base.py` | STOP ALL is the way to end a running task at once. | Accepted |
 | 12 | **The rules table is created on first use** (`project_tool_rules`), with no migration test on an old database. | `safety/permissions.py` `ProjectRules._ensure` | A test that opens a v2 database and reads the page. | Open |
 | 13 | **Own agents' tool list on the project page** shows only the 20 listed tools; an own agent's tools are the same names, so they are covered. The page text hasn't been reviewed by the owner. | `templates/v3/project.html` | Owner's read-through. | Open |
-| 14 | **Not run on Windows or the owner's laptop.** Windows CI is the only Windows evidence. | all | Laptop check of the project page and a refused tool. | NOT VERIFIED |
+| 14 | **Not run on the owner's laptop.** GitHub's `windows-latest` is the only Windows evidence (green for 7.1). | all | Laptop check of the project page and a refused tool. | NOT VERIFIED |
