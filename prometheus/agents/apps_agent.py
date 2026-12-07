@@ -9,8 +9,13 @@ from prometheus.connectors.mcp_client import MCPError, looks_like_change
 MANAGER = None          # set by the app (one ConnectionManager for everything)
 def read_only(conn, tool: str) -> bool:
     """Read-only only when the server says so AND the tool's name doesn't say it changes something."""
-    t = next((t for t in (getattr(conn, "tools", None) or []) if t.get("name") == tool), {})
-    return bool((t.get("annotations") or {}).get("readOnlyHint")) and not looks_like_change(tool)
+    check = getattr(conn, "read_only", None)
+    if callable(check):
+        labelled = check(tool)
+    else:
+        t = next((t for t in (getattr(conn, "tools", None) or []) if t.get("name") == tool), {})
+        labelled = (t.get("annotations") or {}).get("readOnlyHint")
+    return bool(labelled) and not looks_like_change(tool)
 
 
 @register
