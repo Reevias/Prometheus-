@@ -22,6 +22,13 @@ class KillSwitch:
         if callable(handler):
             self._on_stop.append(handler)
 
+    def off_stop(self, handler) -> None:
+        """Take a hook off the list again (a PC-control session that has ended, R-16)."""
+        try:
+            self._on_stop.remove(handler)
+        except ValueError:
+            pass
+
     def trigger(self, reason: str) -> None:
         self.reason = reason
         self._event.set()

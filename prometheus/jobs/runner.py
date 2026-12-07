@@ -142,7 +142,10 @@ class JobRunner:
             if job.payload.get("graph"):
                 return
             if (job.error or "").startswith("Stopped by user"):
-                self.store.finish(job_id, CANCELLED, error=job.error)
+                # still not "done" (M5 rule: a stopped step is never called done), but say what really happened (F20)
+                how = ("its work ended anyway just after the stop, so some of it may have happened"
+                       if exc is None else f"it ended with an error after the stop: {str(exc)[:160]}")
+                self.store.finish(job_id, CANCELLED, error=f"{job.error} ({how})")
             else:
                 self.store.finish(job_id, FAILED if exc is not None else DONE,
                                   error=str(exc) if exc is not None else None)

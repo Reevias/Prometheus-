@@ -81,6 +81,8 @@ class PCController:
                     abort_active_ps()
 
             killswitch.on_stop(_on_stop)
+            if hasattr(killswitch, "off_stop"):       # the hook goes when this controller goes (R-16)
+                weakref.finalize(self, killswitch.off_stop, _on_stop)
 
     def abort(self, _reason: str = "") -> None:
         self._abort_flag.set()
