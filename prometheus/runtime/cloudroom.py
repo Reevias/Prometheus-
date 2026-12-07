@@ -41,10 +41,15 @@ GIVE_UP_AFTER = 600                # seconds without any contact before a moved 
 
 def _other_secrets() -> list[str]:
     """The owner's other keys, only to make sure none of them goes up (they are compared, never sent)."""
+    from prometheus.config import SecretsUnreadable
+
     try:
         from prometheus.safety.secrets import known_secret_values
 
         return [v for v in known_secret_values() if isinstance(v, str) and len(v) >= 8]
+    except SecretsUnreadable as e:                         # can't check for keys: nothing goes up (review Q6)
+        raise RuntimeRefused("Your keys can't be checked right now (Windows Credential Manager didn't answer), so "
+                             "nothing was sent to Cloudroom. Try again in a moment.") from e
     except Exception:                                      # noqa: BLE001
         return []
 

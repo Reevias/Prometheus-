@@ -17,12 +17,6 @@ Everything below was observed directly in [keystore.py](file:///C:/Users/saive/p
 - **Why:** Windows caps `CredentialBlobSize` at `2560` bytes (`CRED_MAX_CREDENTIAL_BLOB_SIZE`), while Prometheus allows keys up to `2000` ASCII characters (`_KEY_VALUE` in [config.py](file:///C:/Users/saive/prometheus-m5/prometheus/config.py#L216)). Encoding in UTF-16LE would fail on keys longer than `1280` characters, so UTF-8 was chosen to fit all `2000`-char keys.
 - **Why it isn't clean / risk:** Windows' Control Panel Credential Manager UI expects UTF-16LE for generic credential passwords. Opening and saving/editing a `Prometheus/*` entry by hand in Windows Control Panel will corrupt how Prometheus decodes it. Keys must only be changed inside Prometheus or via `config.set_secret`.
 
-### 4. `saved_secret_values()` and `get_secret()` silently swallow `OSError`
-- **Where:** [config.py](file:///C:/Users/saive/prometheus-m5/prometheus/config.py#L286-L289) and [config.py](file:///C:/Users/saive/prometheus-m5/prometheus/config.py#L389-L392).
-- **Risk:** If Windows Credential Manager ever raises an OS error (for example `ERROR_ACCESS_DENIED` or locked session store) during `CredEnumerateW` or `CredReadW`:
-  - `get_secret()` silently falls back to `.env`/`os.environ` (returns `None` if `.env` was cleared) without telling the owner why.
-  - Worse, `saved_secret_values()` catches `OSError` with `pass` — meaning if `CredEnumerateW` fails, [secrets.py](file:///C:/Users/saive/prometheus-m5/prometheus/safety/secrets.py#L40-L47)'s `find_secrets()` secretly loses awareness of stored keys until the next call succeeds (only built-in regex patterns like `sk-ant-...` would still match).
-
 ## Operational Risks on This Laptop Right Now
 
 ### 6. Your Start Menu app (`C:\Users\saive\Prometheus-`) cannot see your 11 API keys right now
@@ -56,3 +50,10 @@ Everything below was observed directly in [keystore.py](file:///C:/Users/saive/p
 - **Where:** [keystore.py](file:///C:/Users/saive/prometheus-m5/prometheus/safety/keystore.py#L11) (`TARGET_PREFIX = "Prometheus/"`) and [config.py](file:///C:/Users/saive/prometheus-m5/prometheus/config.py#L220-L238).
 - **Risk:** If you run a second isolated test/staging server on Windows with `PROMETHEUS_HOME=<temp_folder>` (outside `pytest`) and call `set_secret` or `delete_secret`, it reads/overwrites/deletes your real `Prometheus/<KEY_NAME>` keys in Windows Credential Manager because `TARGET_PREFIX` is global per Windows account, not scoped by `data_dir()`.
 - **Closed 8 Dec 2026 (Q5, reviewer): another data folder gets `Prometheus-<hash>/`; the usual one keeps `Prometheus/`.**
+
+### 4. `saved_secret_values()` and `get_secret()` silently swallow `OSError`
+- **Where:** [config.py](file:///C:/Users/saive/prometheus-m5/prometheus/config.py#L286-L289) and [config.py](file:///C:/Users/saive/prometheus-m5/prometheus/config.py#L389-L392).
+- **Risk:** If Windows Credential Manager ever raises an OS error (for example `ERROR_ACCESS_DENIED` or locked session store) during `CredEnumerateW` or `CredReadW`:
+  - `get_secret()` silently falls back to `.env`/`os.environ` (returns `None` if `.env` was cleared) without telling the owner why.
+  - Worse, `saved_secret_values()` catches `OSError` with `pass` — meaning if `CredEnumerateW` fails, [secrets.py](file:///C:/Users/saive/prometheus-m5/prometheus/safety/secrets.py#L40-L47)'s `find_secrets()` secretly loses awareness of stored keys until the next call succeeds (only built-in regex patterns like `sk-ant-...` would still match).
+- **Closed 8 Dec 2026 (Q6, reviewer, the scanner part): the last good list is used, and with none outgoing text and Cloudroom uploads are refused; `get_secret`'s fallback is Q23.**

@@ -395,16 +395,31 @@ def migrate_env_to_keystore() -> dict:
     return {"moved": moved, "failed": failed, "kept_env": bool(remaining), "message": msg}
 
 
+class SecretsUnreadable(OSError):
+    """Credential Manager couldn't be listed and there is no earlier list: outgoing text can't be checked."""
+
+
+_LAST_KEYSTORE_VALUES: list[str] | None = None      # the last good list from Credential Manager (memory only)
+
+
 def saved_secret_values() -> list[str]:
-    """Every secret value Prometheus holds: Credential Manager (on Windows), <data>/.env, and env. Never log it."""
+    """Every secret value Prometheus holds: Credential Manager (on Windows), <data>/.env, and env. Never log it.
+    If Credential Manager can't be listed for a moment, the last good list is used; with none, SecretsUnreadable
+    is raised so the caller refuses instead of letting a key out unchecked (review Q6)."""
+    global _LAST_KEYSTORE_VALUES
     values: list[str] = []
     if _use_keystore():
         from prometheus.safety import keystore
 
         try:
-            values.extend(keystore.read_all().values())
-        except OSError:
-            pass
+            got = [v for v in keystore.read_all().values() if v]
+            _LAST_KEYSTORE_VALUES = list(got)
+        except OSError as e:
+            if _LAST_KEYSTORE_VALUES is None:
+                raise SecretsUnreadable("Windows Credential Manager didn't answer, so the text can't be checked "
+                                        "for keys.") from e
+            got = list(_LAST_KEYSTORE_VALUES)
+        values.extend(got)
     values.extend(_read_env_file().values())
     values.extend(os.environ.get(name) or "" for name in KEY_NAMES)
     return [v for v in dict.fromkeys(values) if v]

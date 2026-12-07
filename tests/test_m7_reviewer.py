@@ -145,3 +145,34 @@ def test_q5_another_data_folder_gets_its_own_key_names(tmp_path, monkeypatch):
     monkeypatch.delenv("PROMETHEUS_HOME")
     assert keystore.current_prefix() == "Prometheus/"
 
+
+
+# -- Q6: a Credential Manager hiccup never makes the secret scanner forget the keys ----------------------------------
+def test_q6_the_scanner_keeps_the_last_good_list_or_refuses(fake_keystore, monkeypatch):
+    from prometheus import config
+    from prometheus.safety import keystore
+    from prometheus.safety.secrets import secret_problem
+
+    fake_keystore["OPENROUTER_API_KEY"] = "sk-or-very-secret-12345"
+    monkeypatch.setattr(config, "_LAST_KEYSTORE_VALUES", None)
+    assert secret_problem("my key is sk-or-very-secret-12345")             # a good read first
+    monkeypatch.setattr(keystore, "read_all", lambda prefix=None: (_ for _ in ()).throw(OSError("busy")))
+    assert secret_problem("my key is sk-or-very-secret-12345")             # still caught from the last good list
+    monkeypatch.setattr(config, "_LAST_KEYSTORE_VALUES", None)             # never a good read
+    said = secret_problem("just a normal sentence")
+    assert said and "Credential Manager" in said
+
+
+def test_q6_nothing_goes_to_cloudroom_when_the_keys_cant_be_checked(monkeypatch):
+    import pytest
+
+    from prometheus.config import SecretsUnreadable
+    from prometheus.runtime import cloudroom
+    from prometheus.safety import secrets
+
+    def unreadable():
+        raise SecretsUnreadable("Credential Manager didn't answer")
+
+    monkeypatch.setattr(secrets, "known_secret_values", unreadable)
+    with pytest.raises(cloudroom.RuntimeRefused):
+        cloudroom._other_secrets()

@@ -6,6 +6,7 @@
 - Earlier M8 steps (8.1 project memory layers, 8.4 one search over facts, notes and files, 8.6 guessed memories) are described in `docs/m8/M8_PLAN.md`.
 
 ## Prometheus 3.0, M7 (on the prometheus-v3 branch, not released yet)
+- **Keys can't slip out during a Windows hiccup (M7 review Q6):** if Windows Credential Manager doesn't answer for a moment, Prometheus keeps checking against the keys it saw last; if it never saw them, it refuses to send the text rather than risk a key.
 - **Your keys stay yours (M7 review Q5):** a second copy of Prometheus started with another data folder now keeps its own keys in Credential Manager and can't touch yours.
 - **Key changes are recorded (M7 review Q3):** every key you save or remove now shows in the activity record by its name (never the key itself).
 - **Backups keep your keys (M7 review Q2):** since your keys moved into Windows Credential Manager, backups now carry them again, sealed with your backup's own lock; restoring on a new PC puts them back.
