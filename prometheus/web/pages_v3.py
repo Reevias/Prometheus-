@@ -1948,7 +1948,7 @@ def register_builder_pages(app: FastAPI, services, shell) -> None:
                 rid = auto.add_rule(store, name, event, action, text, folder, ask)
             except ValueError as e:
                 return bad(str(e))
-            store.audit("user", "add_automation", {"rule": rid, "event": event})
+            store.audit("user", "add_automation", {"rule": rid, "event": event, "ask_first": bool(ask)})
             return {"ok": True, "message": f"Made “{auto.rule(store, rid)['name']}”: it waits for {auto.EVENTS[event].lower()}."}
         try:
             if when == "once":
@@ -1969,7 +1969,7 @@ def register_builder_pages(app: FastAPI, services, shell) -> None:
         rid = store.add_reminder(auto.chat_id(store), text, due, rep, "goal" if action == "do" else "reminder")
         if ask:
             store._write("UPDATE reminders SET ask_first = 1 WHERE id = ?", (rid,))
-        store.audit("user", "add_automation", {"id": rid, "kind": "timed"})
+        store.audit("user", "add_automation", {"id": rid, "kind": "timed", "ask_first": bool(ask)})
         return {"ok": True, "message": f"Made it: next {describe(due)}."}
 
     @app.post("/api/v3/automations/rules/{rule_id}/switch")
@@ -1983,6 +1983,7 @@ def register_builder_pages(app: FastAPI, services, shell) -> None:
     def api_rule_ask(rule_id: int, on: str = Form("")):
         if not auto.set_rule(store, rule_id, ask_first=1 if on else 0):
             return bad("It's gone.", 404)
+        store.audit("user", "automation_ask_first", {"rule": rule_id, "on": bool(on)})      # M7 F4
         return {"ok": True, "message": "It asks you before each run." if on else "It runs by itself; risky steps still ask."}
 
     @app.post("/api/v3/automations/rules/{rule_id}/edit")
@@ -2016,6 +2017,7 @@ def register_builder_pages(app: FastAPI, services, shell) -> None:
         if rows[0]["kind"] != "goal":
             return bad("Only goals can ask first; a reminder just rings.", 409)
         store._write("UPDATE reminders SET ask_first = ? WHERE id = ?", (1 if on else 0, reminder_id))
+        store.audit("user", "automation_ask_first", {"goal": reminder_id, "on": bool(on)})   # M7 F4
         return {"ok": True, "message": "It asks you before each run." if on else "It runs by itself; risky steps still ask."}
 
 
