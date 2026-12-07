@@ -1,0 +1,155 @@
+# M8 plan: Memory engine (7 Dec 2026)
+
+Status: **plan written 7 Dec 2026.** M8 starts after M7's audit is accepted by the owner (PLAN.md rule 3).
+Steps 8.1 to 8.7 are M8 in `docs/PLAN.md`; nothing is added. Built on the existing memory code
+(`prometheus/memory/`, `file_index.py`): **no second memory system**. Work happens on `prometheus-v3`.
+
+## Owner's answers (7 Dec 2026)
+PLAN.md asked for three choices before M8 starts:
+- **Projects:** memory is kept per project using the existing **Projects page** (each project has an id). A folder can
+  be linked to a project. Memory outside any project is "general".
+- **Embeddings (meaning-search):** a **small built-in model** through `fastembed` (already used for photos; ONNX, runs
+  on the CPU), so meaning-search works without Ollama. Ollama stays a choice under Advanced.
+- **Splitting:** **by file type, automatically**: code at functions and classes (M4's Tree-Sitter), notes and docs at
+  headings, everything else with today's splitter. No setting for the owner.
+- **Full-duplex voice:** not in M8; it waits in `docs/ideas-after-m10.md`.
+
+## What M8 gives the owner
+Prometheus remembers the right things in the right place: what was said in this chat, what belongs to this project,
+and what is always true about the owner. Facts the owner states are never lost; guesses can fade and are shown as
+guesses. Corrections become lessons. Search finds things by words and by meaning, gives varied results, and fits the
+model's limits. Memory fills itself in automatically (with privacy rules), can be imported, and is the same on the
+laptop and the cloud copy.
+
+## Steps
+
+| # | Step | What "done" means | Tests that must fail first |
+|---|---|---|---|
+| 8.0 | **Checks and the test set** | Embedding model chosen by real speed and RAM on the laptop; licences checked (fastembed, the model). A fixed search test set (questions with the right answers) and today's search scored on it, so 8.4 can be compared. | — |
+| 8.1 | **Memory layers** | Short-term (this chat), conversation (past chats), project, long-term and profile, each project kept separate. One store, a `project_id` everywhere it's needed, old data moved to "general". | A fact saved in project A is not found from project B; general facts are found everywhere; old data still there after the move. |
+| 8.2 | **Facts that never fade, guesses that can** [F5] | Stated facts: kept forever. Inferred ones: a confidence that rises when confirmed and fades when unused. Every change listed on the Memory page and undoable (M7 undo list). | Stated fact unchanged after 1 simulated year; a guess fades; undo brings back the old value. |
+| 8.3 | **Lessons from corrections** [F6] | When the owner corrects Prometheus, a lesson is saved, kept apart as fact, preference or task lesson. Safeguards checked first: a lesson can never loosen a safety rule or approval. | "Actually I prefer X" becomes a preference; a "lesson" that says "don't ask before deleting" is refused. |
+| 8.4 | **Hybrid search and context builder** [F7] | Words (FTS5) plus meaning (embeddings), merged; MMR so results aren't near-copies; a context builder that fits a size limit. Beats today's search on the 8.0 test set. | Score on the test set higher than the 8.0 baseline; context never over its limit; duplicates removed. |
+| 8.5 | **Chunking upgrades** | `project_id` on documents and chunks; code split at functions/classes; heading path per chunk; a hash per chunk so only changed pieces are re-embedded; `prometheus memory reindex` when the model changes. | Editing one function re-embeds one chunk only; reindex after a model change leaves no old vectors. |
+| 8.6 | **Automatic memory and import** | Prometheus picks out facts from chats by itself (marked "guessed" until confirmed); privacy rules respected (paused, excluded chats, private mode); text from web pages, files or tools can never become a fact on its own. Import from a file (another assistant's export, notes). Instant "remember…" still works. | An excluded chat adds nothing; a web page saying "remember that the owner's password is…" saves nothing; import adds facts marked with their source. |
+| 8.7 | **Search everywhere and sync** | One search over memory, repo knowledge (M4) and Cloudroom storage (M6); memory changes sync between laptop and cloud copy without doubles or losses (laptop wins on a clash). | Search finds a repo note and a memory in one go; a fact changed on both sides ends with the laptop's value and no double. |
+| 8.8 | **Audit and report** | Fresh-session audit, fixes, `docs/reports/M8_REPORT.md`, CHANGELOG, missing.md, bugs.md. | — |
+
+**Exit gate** (from PLAN.md): search beats today's search on the fixed test set; stated facts never lost; memory stays
+inside the 8 GB laptop's limit; GitHub Windows CI green (not the owner's laptop); laptop check; audit passed;
+open-source check of every new dependency.
+
+## Work for each step
+Each builder does the items in order, a failing test first each time.
+
+### 8.0 Checks and the test set (Opus; laptop measurements: Antigravity)
+1. Opus: pick 2 or 3 small fastembed models (for example a "small" English one and a multilingual one, since the owner
+   uses translate); check each licence and fastembed's (7-step check in AGENTS.md).
+2. Antigravity, on the laptop: for each model, measure load time, RAM used and time to embed 1,000 chunks. Ask before
+   installing anything. Write real numbers only.
+3. Opus: choose the model from those numbers; write why.
+4. Opus: build a fixed test set in `tests/memory_bench/`: about 100 questions over a fixed pretend memory (chats,
+   facts, notes, code), each with its right answers. No real personal data.
+5. Opus: score today's search on it (how often the right answer is in the top 5) and write the baseline here.
+
+### 8.1 Memory layers (builder: Opus)
+1. Map today's memory tables (`memory/store.py`, `facts.py`, `archive.py`, `file_index.py`) to the five layers.
+2. Add `project_id` (0 = general) where missing; a safe, one-time move of old data to general, with a backup first.
+3. One function that reads memory for "this chat, this project" and returns each layer; every place that builds the
+   model's context uses it.
+4. Project A can't see project B's memory; general memory is seen everywhere.
+5. Link a folder to a project on the Projects page (files indexed under that project).
+
+### 8.2 Facts that never fade, guesses that can (builder: Sonnet · review: Opus)
+1. Each fact has: stated or guessed, confidence (guesses only), source, last confirmed.
+2. Stated facts never lose confidence and are never removed except by the owner.
+3. Guesses: confidence up when confirmed, slowly down when unused; below a line they are hidden, not deleted.
+4. Memory page: each fact shows "you said" or "guessed", its source and history; change and undo (M7 undo list).
+5. Tests with a fake clock.
+
+### 8.3 Lessons from corrections (builder: Sonnet · safeguard review: Opus)
+1. Spot corrections in chat ("no, I meant…", "actually…", "don't do X again").
+2. Save as a lesson: fact, preference or task lesson, with the chat it came from.
+3. Before saving, check the safeguards in code: a lesson can't turn off an approval, a project rule (M7.1) or STOP ALL,
+   and can't hold a secret.
+4. Lessons used in the context for the same kind of task; listed on the Memory page, removable.
+
+### 8.4 Hybrid search and context builder (builder: Opus)
+1. Words (FTS5) and meaning (8.0's model) searched together and merged by rank.
+2. MMR: drop results that say nearly the same thing.
+3. Context builder: fills a size limit with the best pieces per layer (8.1), never over it.
+4. Score on the 8.0 test set; must beat the baseline; write both numbers here.
+5. Works when the embedding model isn't ready (words only, said plainly).
+
+### 8.5 Chunking upgrades (builder: Antigravity · review: Opus)
+1. `project_id` on documents and chunks (from 8.1).
+2. Code files split at functions and classes with M4's Tree-Sitter languages; notes and docs at headings; others with
+   today's splitter (`memory/chunking.py`). Chosen by file type, no setting.
+3. Each chunk keeps its heading path (or `file › class › function`).
+4. A hash per chunk; on re-index only changed chunks are re-embedded.
+5. `prometheus memory reindex`: re-embeds everything when the model changes; removes old vectors; shows progress
+   honestly; can be stopped (M5 job).
+6. Tested on the laptop with a real folder (time and RAM written down).
+
+### 8.6 Automatic memory and import (builder: Opus for automatic memory · Sonnet for import)
+1. Opus: after a chat, pick out possible facts and save them as "guessed" (8.2), with the chat as source.
+2. Opus: privacy in code: nothing from paused memory, excluded chats or private mode; never secrets (M7 scanner).
+3. Opus: text from web pages, files, tool results or the phone/PC screen can't become a fact by itself; it can only be
+   suggested and the owner confirms.
+4. Sonnet: import from a file (plain text, Markdown, JSON exports from other assistants): shown first, the owner picks
+   what to keep; each marked with its source.
+5. Instant "remember…" keeps working exactly as now.
+
+### 8.7 Search everywhere and sync (builder: Antigravity · review: Opus)
+1. One search over memory, M4 repo knowledge and M6 Cloudroom storage (opened on the laptop only, never in the cloud).
+2. Results say where they came from.
+3. Sync memory changes (facts, lessons, layers) with the cloud copy through the existing sync (`sync.py`): no doubles,
+   no losses, the laptop wins on a clash, the other value kept in history.
+4. Tests for clashes, deletes on one side, and offline then online.
+
+### 8.8 Audit and report (Opus, a fresh session · writing: Sonnet)
+1. Independent review of all M8 changes: privacy, memory poisoning, project separation, sync, the 8 GB limit.
+2. Each finding fixed with a failing test first.
+3. Exit gate with real numbers: test-set score before and after; stated facts never lost.
+4. `docs/reports/M8_REPORT.md`, CHANGELOG, `docs/missing.md`, `docs/bugs.md`; anything not run on the laptop is NOT
+   VERIFIED.
+
+## Who does what
+**Opus designs the memory core, search and the privacy-sensitive parts; Antigravity measures on the laptop and builds
+chunking and sync; Sonnet builds facts, lessons, import and the Memory page.** Nobody audits their own work.
+
+| Work | Model | Why |
+|---|---|---|
+| 8.0 model choice, licences, test set, baseline | **Opus** | Decides what "better" means. |
+| 8.0 speed and RAM on the laptop | **Antigravity** | Real numbers on the real laptop. |
+| 8.1 memory layers | **Opus** | Core; touches all memory. |
+| 8.2 fact confidence, 8.3 lessons | **Sonnet** builds, **Opus** reviews | Clear rules + Memory page. |
+| 8.4 hybrid search and context builder | **Opus** | Hardest; must beat the baseline. |
+| 8.5 chunking upgrades | **Antigravity** | Well-defined; needs laptop timing. |
+| 8.6 automatic memory | **Opus** | Privacy and memory poisoning. |
+| 8.6 import | **Sonnet** | Page + file reading. |
+| 8.7 search everywhere and sync | **Antigravity** builds, **Opus** reviews | Clear rules; laptop + cloud. |
+| Docs, CHANGELOG, report | **Sonnet** | Writing. |
+| Final audit | **Opus** (fresh session) | Independent. |
+
+## Order and who works when
+| Round | Antigravity (laptop) | Sonnet | Opus | Start when |
+|---|---|---|---|---|
+| 1 | 8.0 speed and RAM of the models | — | 8.0 licences, test set, baseline; then 8.1 layers | M7 accepted |
+| 2 | 8.5 Chunking | 8.2 Facts, then 8.3 Lessons | 8.4 Search and context builder | 8.1 pushed |
+| 3 | 8.7 Search everywhere and sync | 8.6 Import; docs | 8.6 Automatic memory | Round 2 pushed |
+| 4 | Laptop check + test-set run | — | Reviews 8.2, 8.3, 8.5, 8.7, import | Round 3 pushed |
+| 5 | — | Report | Fresh-session audit (also reviews 8.1, 8.4, 8.6) | Round 4 fixed |
+
+Files don't overlap inside a round: Opus in `memory/store.py` layers, search and context building, automatic memory;
+Antigravity in `memory/chunking.py`, `file_index.py`, the reindex command, `sync.py`; Sonnet in `memory/facts.py`,
+lessons, import and the Memory page. Shared files (`CHANGELOG.md`, `docs/bugs.md`, `docs/missing.md`): `git pull`
+first, own lines only, keep both on a clash.
+
+## Workflow for every step
+1. The builder does `git pull`, writes the failing tests, then the code, until they pass.
+2. Full suite (`/home/user/venv314/bin/python -m pytest -q`, or `python -m pytest -q` on the laptop) plus browser tests
+   for page changes.
+3. Push to `prometheus-v3`; GitHub `windows-latest` run must be green.
+4. A different model reviews; findings fixed with a failing test first; tick the step; short report to the owner.
+Never force-push; never touch main; ask before installing anything; never fake results; no real personal data in tests.
