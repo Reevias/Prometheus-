@@ -63,3 +63,12 @@ or clear `store._m8_vectors`. The cached vectors stay in RAM (about 1.5 KB each:
 - `FastEmbedder` downloads the model files (about 30–120 MB) from Hugging Face the first time, into
   `<data>/models/memory`. Only the model is fetched; no text leaves. Without internet that first time, search stays
   words-only until it works. Not switched on by default yet (waits for 8.0).
+
+## R-M8-14 Reused vectors are matched by text hash only — **Low** · 8.5
+- When a file is saved again, a chunk whose text hash matches an old chunk of the same document keeps the old vector
+  (same model only). Two identical chunks share one vector, which is correct. A hash collision (SHA-256) is not a
+  real concern.
+
+## R-M8-15 A stopped reindex leaves two models' vectors — **Low** · 8.5
+- Old vectors are deleted only after a full run, so a stopped run leaves a mix. Search only uses the current model's
+  vectors, so pieces not yet done are found by words only until the run is finished.

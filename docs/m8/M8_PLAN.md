@@ -140,6 +140,16 @@ Each builder does the items in order, a failing test first each time.
    honestly; can be stopped (M5 job).
 6. Tested on the laptop with a real folder (time and RAM written down).
 
+**8.5 progress (7 Dec, Opus took over the code part so Antigravity can stay on the laptop jobs):** items 1–5 built.
+`chunking.chunk_for(name, text)` picks by file type: code at functions/classes (Tree-Sitter for M4's languages, Python's
+own parser as a fallback; a long class is split per method), Markdown/text notes at headings, everything else with
+today's splitter. `chunks` got `path` and `hash` columns; saving a changed file again reuses the vectors of chunks whose
+hash didn't change, so editing one function gives one new vector. `memory/reindex.py` + `prometheus memory reindex`:
+new vectors for every chunk, fact and chat note after a model change, real progress, Ctrl+C or `should_stop` keeps
+what's done and the old vectors; old-model vectors are removed only after a full run. Tests: `tests/test_m8_chunking.py`
+(11). Not yet: item 6 (laptop time and RAM on a real folder: Antigravity), and reindex as a Tasks-page job with the
+Stop button (only the command line for now). Windows: GitHub windows-latest run to come; laptop NOT VERIFIED.
+
 ### 8.6 Automatic memory and import (builder: Opus for automatic memory · Sonnet for import)
 1. Opus: after a chat, pick out possible facts and save them as "guessed" (8.2), with the chat as source.
 2. Opus: privacy in code: nothing from paused memory, excluded chats or private mode; never secrets (M7 scanner).

@@ -216,6 +216,28 @@ def _shortcut(args) -> int:
     return 0
 
 
+def _memory(args) -> int:
+    """M8 8.5: `prometheus memory reindex`: new vectors for everything after the meaning model changes."""
+    from prometheus.memory import reindex
+    from prometheus.memory.store import Store
+    from prometheus.models.fastembed_embedder import pick
+
+    settings = load_settings()
+    store = Store(data_dir() / "memory.db")
+    store.embedder = pick(settings.embed_model, settings.ollama_url)
+
+    def show(done: int, total: int) -> None:
+        print(f"\r  {done} of {total}", end="", flush=True)
+
+    try:
+        report = reindex.run(store, progress=show)
+    except KeyboardInterrupt:            # Ctrl+C: what was saved stays; running it again carries on
+        print("\nStopped. Run it again to carry on.")
+        return 1
+    print("\n" + report["message"])
+    return 1 if report["stopped"] else 0
+
+
 def _doctor(args) -> int:
     from prometheus.memory.store import Store
     from prometheus.models.router import build_router
@@ -280,11 +302,13 @@ def main(argv: list[str] | None = None) -> int:
     p_restore = sub.add_parser("restore", help="put a backup (.pbak from Google Drive) back on this computer")
     p_restore.add_argument("file")
     p_restore.add_argument("--overwrite", action="store_true", help="replace the memory already here")
+    p_memory = sub.add_parser("memory", help="memory tools: reindex (after changing the meaning model)")
+    p_memory.add_argument("action", choices=["reindex"])
     args = parser.parse_args(argv)
     return {"init": _init, "serve": _serve, "app": _app, "doctor": _doctor, "update": _update, "background": _background,
             "voice-setup": _voice_setup, "autostart": _autostart,
             "shortcut": _shortcut, "mcp": _mcp, "restore": _restore,
-            "cloud-setup": _cloud_setup}[args.command](args)
+            "cloud-setup": _cloud_setup, "memory": _memory}[args.command](args)
 
 
 if __name__ == "__main__":
