@@ -184,7 +184,8 @@ def test_the_features_switch_exists_and_is_off_by_default():
 
 
 # -- item 1: the list of actions ---------------------------------------------------------------------------------------------
-DANGEROUS = {"click", "type", "press_keys", "switch_app"}
+DANGEROUS = {"click", "type", "press_keys", "switch_app",
+             "screenshot", "read_controls", "list_windows", "app_close"}   # M7 round 4 (A36): reads ask on the laptop too
 SAMPLES = {"battery": {}, "wifi_status": {}, "bluetooth": {"want": "status"}, "volume": {"level": 30}, "mute": {},
            "brightness": {"level": 50}, "dark_mode": {"mode": "on"}, "do_not_disturb": {"on": True},
            "apps_running": {}, "app_open": {"name": "calculator"}, "app_close": {"name": "calculator"}, "lock": {},
@@ -213,11 +214,11 @@ def test_every_listed_action_really_runs_after_the_yes(rig, action):
     done = confirm(phone, auth, started).json()
     if action in DANGEROUS:
         assert done["state"] == "waiting_laptop"
-        assert pc["input"] == []
+        assert pc["input"] == [] and pc["read"] == [] and services.laptop.calls == []
         item = next(a for a in services.store.big_approvals() if a.kind == "remote_action")
         services.approvals.resolve(item.id, approved=True)
         done = phone.get(f"/api/remote/requests/{started['id']}", headers=auth).json()
-        assert pc["input"], "the mouse/keyboard action ran only after the laptop's yes"
+        assert pc["input"] or pc["read"] or services.laptop.calls, "the action ran only after the laptop's yes"
     assert done["state"] == "done", done
     assert services.laptop.calls or pc["read"] or pc["input"]
 

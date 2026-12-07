@@ -60,25 +60,34 @@ def test_a35_lan_rejected_and_local_routes_reject_proxied_requests(app_client):
         assert client.post(path, headers=auth, json={}).status_code != 401
 
 
-@pytest.mark.xfail(strict=True, reason="bug: F8 phone key alone can read_controls and screenshot without laptop yes")
 def test_a36_phone_remote_auth_private_link_and_read_requires_laptop_yes(app_client, monkeypatch):
-    """A36: Invalid/revoked/non-private-link phone requests are refused; reads must ask on laptop too."""
-    from prometheus import features
-    from prometheus.remote_control import RemoteControl
+    """A36: a wrong key or a request through a proxy is refused; a paired phone's screenshot, window text, window list
+    or closing an app waits for a yes on the laptop too, and nothing is read before it. (Rewritten in round 4: the
+    first version called functions that don't exist.)"""
+    from fastapi.testclient import TestClient
+
+    from prometheus import remote_control as rc
+    from prometheus.server import create_app
+    from tests.conftest import login
 
     client, services = app_client()
-    services.remote = RemoteControl(services.store, lambda: services.settings)
-    features.set_feature(services.settings, "remote_control", True)
-    # Wrong key refused
-    assert client.get("/api/remote/actions", headers={"Authorization": "Bearer wrong"}).status_code == 401
-    code = services.remote.new_code()
-    dev = services.remote.pair(code, "Phone")
-    hdr = {"Authorization": f"Bearer {dev['key']}"}
-    # Outside private link refused
-    assert client.get("/api/remote/actions", headers={**hdr, "X-Forwarded-For": "203.0.113.5"}).status_code in (401, 403)
-    # Valid key proposing screenshot should require laptop yes (F8: currently needs_laptop_yes=False)
-    res = client.post("/api/remote/run", headers=hdr, json={"action": "screenshot", "params": {}})
-    assert res.json().get("needs_laptop_yes") is True
+    services.settings.remote_control = True
+    services.settings.allow_lan = True
+    read = []
+    monkeypatch.setattr(rc, "PC_READ", lambda payload, killswitch=None: read.append(payload) or "screen")
+    h = {"X-CSRF-Token": login(client)}
+    phone = TestClient(create_app(services), base_url="http://100.64.0.7:8000", client=("100.64.0.7", 50000))
+    assert phone.get("/api/remote/actions", headers={"Authorization": "Bearer wrong"}).status_code == 401
+    code = client.post("/api/v3/remote/pairing-code", headers=h, data={"password": "correct horse battery"}).json()["code"]
+    auth = {"Authorization": f"Bearer {phone.post('/api/remote/pair', json={'code': code, 'name': 'P'}).json()['key']}"}
+    assert phone.get("/api/remote/actions", headers={**auth, "X-Forwarded-For": "203.0.113.5"}).status_code in (401, 403)
+    listed = {a["id"]: a for a in phone.get("/api/remote/actions", headers=auth).json()["actions"]}
+    for action in ("screenshot", "read_controls", "list_windows", "app_close"):
+        assert listed[action]["needs_laptop_yes"] is True, action
+    started = phone.post("/api/remote/run", json={"action": "screenshot", "params": {}}, headers=auth).json()
+    done = phone.post(f"/api/remote/requests/{started['id']}/confirm", json={"confirm": started["confirm"]},
+                      headers=auth).json()
+    assert done["state"] == "waiting_laptop" and read == []
 
 
 def test_a37_cloudroom_unsigned_wrong_old_or_replayed_request_refused(tmp_home):
