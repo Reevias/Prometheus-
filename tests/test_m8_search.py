@@ -114,3 +114,16 @@ def test_search_never_scores_below_todays_baseline():
 
     r = bench.score(bench.m8_search)
     assert r["top5"] >= bench.BASELINE, r["misses"]
+
+
+def test_vectors_are_read_once_and_again_only_after_a_change(tmp_path, monkeypatch):
+    s = _store(tmp_path)
+    s.add_memory("Sam's cat is called Biscuit")
+    s.embedder = FakeEmbedder()
+    msearch.search(s, "my pet")
+    first = s._m8_vectors
+    msearch.search(s, "my pet")
+    assert s._m8_vectors is first                      # nothing changed: the cached vectors are used
+    s.add_memory("Sam sees the dentist every six months")
+    hits = msearch.search(s, "teeth")
+    assert s._m8_vectors is not first and "dentist" in hits[0].text

@@ -124,6 +124,36 @@ def embed_missing(store, limit: int = EMBED_AT_ONCE) -> int:
     return len(todo)
 
 
+def _signature(store, model: str) -> tuple:
+    try:
+        m = tuple(store._rows("SELECT COUNT(*), COALESCE(MAX(rowid), 0) FROM memory_vectors WHERE model = ?",
+                              (model,))[0])
+    except sqlite3.OperationalError:
+        m = (0, 0)
+    c = tuple(store._rows("SELECT COUNT(*), COALESCE(MAX(rowid), 0) FROM chunk_vectors WHERE model = ?", (model,))[0])
+    return (model, m, c)
+
+
+def _all_vectors(store, model: str) -> dict:
+    """Every vector for this model, kept in memory between searches and read again only when vectors were added or
+    removed (reading them all for each search was slow with a big file index on the 8 GB laptop)."""
+    sig = _signature(store, model)
+    cached = getattr(store, "_m8_vectors", None)
+    if cached is not None and cached[0] == sig:
+        return cached[1]
+    vecs: dict[tuple[str, int], array] = {}
+    try:
+        for r in store._rows("SELECT kind, ref_id, vec FROM memory_vectors WHERE model = ?", (model,)):
+            vecs[(r["kind"], int(r["ref_id"]))] = _vec(r["vec"])
+    except sqlite3.OperationalError:
+        pass
+    for r in store._rows("SELECT v.chunk_id, v.vec FROM chunk_vectors v JOIN chunks c ON c.id = v.chunk_id "
+                         "WHERE v.model = ? AND c.parent_id IS NOT NULL", (model,)):
+        vecs[("chunk", int(r["chunk_id"]))] = _vec(r["vec"])
+    store._m8_vectors = (sig, vecs)
+    return vecs
+
+
 def _meaning_ranks(store, query: str) -> tuple[list[tuple[str, int]], dict]:
     embedder = getattr(store, "embedder", None)
     if embedder is None:
@@ -133,15 +163,7 @@ def _meaning_ranks(store, query: str) -> tuple[list[tuple[str, int]], dict]:
         q = embedder.embed([query])[0]
     except Exception:                    # noqa: BLE001
         return [], {}
-    vecs: dict[tuple[str, int], array] = {}
-    try:
-        for r in store._rows("SELECT kind, ref_id, vec FROM memory_vectors WHERE model = ?", (embedder.model,)):
-            vecs[(r["kind"], int(r["ref_id"]))] = _vec(r["vec"])
-    except sqlite3.OperationalError:
-        pass
-    for r in store._rows("SELECT v.chunk_id, v.vec FROM chunk_vectors v JOIN chunks c ON c.id = v.chunk_id "
-                         "WHERE v.model = ? AND c.parent_id IS NOT NULL", (embedder.model,)):
-        vecs[("chunk", int(r["chunk_id"]))] = _vec(r["vec"])
+    vecs = _all_vectors(store, embedder.model)
     scored = sorted(((_cos(q, v), key) for key, v in vecs.items()), reverse=True)
     return [key for sim, key in scored[:MEANING_POOL] if sim > MIN_SIMILARITY], vecs
 

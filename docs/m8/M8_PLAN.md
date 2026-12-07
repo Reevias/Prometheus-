@@ -121,7 +121,14 @@ Each builder does the items in order, a failing test first each time.
   questions need the meaning model: the real before/after number comes from the laptop with 8.0's chosen model
   (Antigravity, 8.0 item 2), then this box is ticked. The built-in model isn't wired in yet: it waits for that
   choice (`store.embedder` is still the optional Ollama one).
-- Tests: `tests/test_m8_search.py` (7). Review needed: M5 in `docs/m8/REVIEW_QUEUE.md`.
+- [x] Built-in meaning model ready to switch on (7 Dec): `models/fastembed_embedder.py` runs one of 8.0's three
+  small models through fastembed on the CPU, loads on first use, frees its RAM after 10 minutes unused, never sends
+  text off the laptop; the app picks it when the model name is `fastembed:<name>` (Ollama names still use Ollama).
+  **The default is not changed yet**: it waits for 8.0's laptop numbers and licence check; then one line in
+  `config.py` (`embed_model`) switches everyone to it.
+- [x] Vectors are kept in memory between searches and read again only after a change (was R-M8-8).
+- Tests: `tests/test_m8_search.py` (8), `tests/test_m8_fastembed.py` (6). Review needed: M5 and M8 in
+  `docs/m8/REVIEW_QUEUE.md`.
 
 ### 8.5 Chunking upgrades (builder: Antigravity · review: Opus)
 1. `project_id` on documents and chunks (from 8.1).

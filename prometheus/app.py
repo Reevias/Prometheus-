@@ -321,12 +321,10 @@ def build_services(settings: Settings, providers: dict[str, Provider] | None = N
     runtimes = setup_local(job_store)       # M6 6.1: every job starts through the runtime (the laptop by default)
     job_runner = runtimes.local.runner
     if providers is None and settings.embed_model:
-        try:
-            from prometheus.models.ollama import OllamaEmbedder
+        from prometheus.models.fastembed_embedder import pick
 
-            store.embedder = OllamaEmbedder(settings.embed_model, settings.ollama_url)
-        except ValueError:   # Ollama is not on this laptop: never send file text elsewhere to embed it
-            store.embedder = None
+        # a built-in fastembed model ("fastembed:<name>", M8) or a local Ollama one; never anything off the laptop
+        store.embedder = pick(settings.embed_model, settings.ollama_url)
     sweep_wifi_profiles()
     from prometheus.memory.archive import ChatArchive, default_folder
 
