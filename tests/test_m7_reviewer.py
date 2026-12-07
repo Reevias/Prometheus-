@@ -92,3 +92,17 @@ def test_q2_a_restored_backup_brings_the_keys_back_and_never_holds_them_plain(ap
     assert fake_keystore.get("OPENROUTER_API_KEY") == "sk-or-test-key-123"
     assert "key" in out.lower()
 
+
+
+# -- Q3: saving or deleting a key is recorded, name only -------------------------------------------------------------
+def test_q3_saving_and_deleting_a_key_is_recorded_by_name_only(app_client):
+    from prometheus.config import delete_secret, set_secret
+
+    _, services = app_client()
+    set_secret("OPENROUTER_API_KEY", "sk-or-secret-value-999")
+    delete_secret("OPENROUTER_API_KEY")
+    rows = [r for r in services.store.audit_log(200) if r["action"] in ("key_stored", "key_removed")]
+    assert [r["action"] for r in rows][-2:] == ["key_stored", "key_removed"] or \
+        sorted(r["action"] for r in rows[:2]) == ["key_removed", "key_stored"]
+    text = json.dumps(rows)
+    assert "OPENROUTER_API_KEY" in text and "sk-or-secret-value-999" not in text

@@ -215,6 +215,19 @@ for _p in load_catalog():
 _SECRETS_LOCK = threading.RLock()
 _KEY_VALUE = re.compile(r"^[\x21-\x7e]{4,2000}$")   # plain printable characters only, no spaces or line breaks
 _ENV_MOVED_HEADER = "# Keys were moved to Windows Credential Manager.\n"
+# Set by the app (build_services): record(action, key_name). Every save or delete of a key goes into the activity
+# record, by NAME only, never the value (review Q3). config.py itself has no store.
+KEY_RECORDER = None
+
+
+def _record_key(action: str, name: str) -> None:
+    rec = KEY_RECORDER
+    if rec is None:
+        return
+    try:
+        rec(action, name)
+    except Exception:          # noqa: BLE001 - recording never blocks saving or deleting a key
+        pass
 
 
 def _use_keystore() -> bool:
@@ -320,10 +333,11 @@ def set_secret(name: str, value: str) -> None:
             values = _read_env_file()
             if values.pop(name, None) is not None:
                 _write_env_file(values, header=_ENV_MOVED_HEADER)
-            return
-        values = _read_env_file()
-        values[name] = value
-        _write_env_file(values)
+        else:
+            values = _read_env_file()
+            values[name] = value
+            _write_env_file(values)
+    _record_key("key_stored", name)
 
 
 def delete_secret(name: str) -> None:
@@ -345,6 +359,7 @@ def delete_secret(name: str) -> None:
                 winreg.DeleteValue(key, name)
         except OSError:
             pass                                  # it wasn't there
+    _record_key("key_removed", name)
 
 
 def migrate_env_to_keystore() -> dict:

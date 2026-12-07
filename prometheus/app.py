@@ -305,7 +305,11 @@ def build_services(settings: Settings, providers: dict[str, Provider] | None = N
     store.prune_audit()                 # the record is kept for 90 days (M7 7.3)
     # keys still in .env (a new install, an update, a restored backup) move into Windows Credential Manager once;
     # the function itself does nothing on the cloud copy, without Credential Manager, or under tests (review Q1)
+    from prometheus import config as _config
     from prometheus.config import migrate_env_to_keystore
+
+    # every save or delete of a key is recorded by name only (review Q3)
+    _config.KEY_RECORDER = lambda action, name: store.audit("user", action, {"key": str(name)})
 
     try:
         keys_moved = migrate_env_to_keystore()
