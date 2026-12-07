@@ -107,7 +107,7 @@ def perform(services, item: dict) -> str:
         for mid in data.get("added", []):
             store.delete_memory(int(mid))
         for m in data.get("removed", []):
-            store.add_memory(str(m["text"]), source=str(m.get("source") or ""))
+            store.add_memory(str(m["text"]), source=str(m.get("source") or ""), project_id=int(m.get("project_id") or 0))
     elif kind == "reminder_cancel":
         store._write("UPDATE reminders SET state = 'waiting' WHERE id = ? AND state = 'cancelled'", (int(data["id"]),))
     elif kind == "feature":

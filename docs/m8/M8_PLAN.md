@@ -72,6 +72,22 @@ Each builder does the items in order, a failing test first each time.
 4. Project A can't see project B's memory; general memory is seen everywhere.
 5. Link a folder to a project on the Projects page (files indexed under that project).
 
+**8.1 progress (Opus, 7 Dec 2026):**
+- [x] Map: short-term = this chat's messages; conversation = chat notes and saved chat parts; project = memories and
+  documents with the chat's project id; long-term = memories and documents with project id 0; profile = facts
+  (always general). One store (`memory.db`).
+- [x] `project_id` (0 = general) on `memories`, `documents`, `chats`; everything older is general; a copy of the
+  database (`memory.db.before-m8`) is made once before the change.
+- [x] `memory/layers.py` `read()` gives each layer for "this chat, this project"; the AI's context
+  (`planner._context`), saved chat parts, "remember/forget/change", the AI's own "remember", undo all use the chat's
+  project.
+- [x] Project A can't see project B's memory, notes, chat parts or files; general is seen everywhere; a chat outside a
+  project (or in one in the bin) sees general only.
+- [x] A project's folder (set on the Projects page) is read with the other folders and its files are kept in that
+  project; linking a folder later moves its already-read files.
+- Tests: `tests/test_m8_layers.py` (13). Risks: `docs/risks/m8_8_1_layers.md`. Review needed: M4 in
+  `docs/m8/REVIEW_QUEUE.md`. Windows: NOT VERIFIED until GitHub's Windows run; laptop NOT VERIFIED.
+
 ### 8.2 Facts that never fade, guesses that can (builder: Sonnet · review: Opus)
 1. Each fact has: stated or guessed, confidence (guesses only), source, last confirmed.
 2. Stated facts never lose confidence and are never removed except by the owner.

@@ -19,7 +19,7 @@ action is written to a record that can't be quietly changed, and most can be und
 store, not a plain file. Each project has its own tool rules.
 
 ## Progress
-- [x] **7.7 Has my password leaked?** (built 7 Dec 2026, on the laptop): `prometheus/safety/pwned.py` hashes on-laptop with SHA-1 and queries `api.pwnedpasswords.com/range/<5>` with `Add-Padding: true`; Security page (`/security` in `prometheus/server.py`) adds password input + button with CSRF, login, rate limit, and `"leak check run"` audit only; chat `"has my password leaked?"` routes via `prometheus/quick.py` to `"Use the button on the Security page"`. Tests: `tests/test_m7_pwned.py`.
+- [x] **7.7 Has my password leaked?** (built 7 Dec 2026, on the laptop): `prometheus/safety/pwned.py` hashes on-laptop with SHA-1 and queries `api.pwnedpasswords.com/range/<5>` with `Add-Padding: true`; Security page (`/security` in `prometheus/server.py`) adds password input + button with CSRF, login, rate limit, and `"leak check run"` audit only; chat `"has my password leaked?"` routes via `prometheus/quick.py` to `"Use the button on the Security page"`. Tests: `tests/test_m7_pwned.py`. Reviewed by Opus 7 Dec: findings Q24 (a password in the chat can still be saved/sent), Q25 (runs while stopped) in `docs/m7/REVIEW_QUEUE.md`.
 - [x] **7.2 Keys in Windows Credential Manager** (built 6 Dec 2026, Antigravity, on the laptop): `prometheus/safety/keystore.py` uses Windows `CredWriteW`/`CredReadW`/`CredDeleteW`/`CredEnumerateW` through `ctypes` (`Prometheus/<KEY_NAME>`, no new package); `prometheus/config.py` key functions use Windows Credential Manager on Windows laptops and keep `.env`/env on Linux and the cloud copy; one-time move saves, checks read-back, and overwrites `.env` without keys (`migrate_env_to_keystore`); `safety/secrets.py` scans saved Credential Manager keys via `saved_secret_values()`. Real move ran on the owner's laptop for all 11 `.env` keys (0 failures). Tests: `tests/test_m7_keystore.py`. Reviewed by Opus 7 Dec: findings Q1–Q6, Q22, Q23 in `docs/m7/REVIEW_QUEUE.md` (for the reviewer).
 - [x] **7.6 Remember-me login** (built 4 Dec 2026, Sonnet): items 1–5 done, tests first. Reviewed by Opus 7 Dec: findings Q7, Q20, Q21 in `docs/m7/REVIEW_QUEUE.md` (for the reviewer); a stolen device cookie works anywhere for 30 days (not tied to the browser), written in `docs/risks/M7_7.6_remember_me.md`. Details: `CHANGELOG.md`, leftover risks in `docs/missing.md`.
 - [x] **7.3 Safe-stop, record and undo** (done 7 Dec 2026, Opus; GitHub Windows runs green on 0ac7dd0 and 5b7e205; laptop NOT VERIFIED; leftovers handed to the reviewer as Q18 and Q19). Part 1 (4 Dec 2026), with the owner's answers of 4 Dec:
@@ -76,6 +76,11 @@ Each builder does the items in order, a failing test first each time.
 4. Write `docs/security/ACTION_MAP.md`; list the gaps at the end of this plan under "7.0 findings".
 
 ### 7.1 Per-project permissions (builder: Sonnet · enforcement review: Opus)
+**Opus enforcement review (7 Dec 2026, of `0e177ba`, `c2ed760`):** turning a tool off per project is enforced at
+the one check point and recorded; a project rule can't loosen today's rule (checked in `ProjectRules.set`); rule
+changes are recorded. Findings for the reviewer: Q26 (global "asks" still relies on each agent), Q27 (two uses in
+one step), Q28 (yes without a step reusable), Q29 (fails open), Q30 (side doors not shown) in
+`docs/m7/REVIEW_QUEUE.md`.
 1. Store per project: each tool allowed / asks / off; a new project copies today's rules (`safety/permissions.py`).
 2. One check at the single place where tools are run (the M3 tool runner and the M6 runtime), used by every agent,
    own agent (M5.4), automation and the phone. The project's rule can only make a tool stricter, never looser than

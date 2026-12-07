@@ -427,13 +427,16 @@ class Orchestrator:
         if not ASKED_TO_REMEMBER.search(user_text or ""):
             return
         facts = [f for f in facts if not SECRETISH.search(f)]
-        known = {m.text.lower() for m in self.store.memories()}
+        from prometheus.memory.layers import project_of
+
+        pid = project_of(self.store, chat_id)        # M8 8.1: saved into the chat's project (0 = general)
+        known = {m.text.lower() for m in self.store.memories(pid)}
         title = dict(self.store.chats()).get(chat_id, "chat")
         saved = 0
         for fact in facts:
             fact = " ".join(fact.split())[:300]
             if fact and fact.lower() not in known and saved < MAX_REMEMBER:
-                self.store.add_memory(fact, source=f"chat: {title}")
+                self.store.add_memory(fact, source=f"chat: {title}", project_id=pid)
                 known.add(fact.lower())
                 saved += 1
 
@@ -466,8 +469,10 @@ class Orchestrator:
             recent = self.store.messages(chat_id)[-HISTORY_TURNS:]
             first_recent = recent[0].id if recent else 0
             skip = [s["doc_id"] for s in self.store.segments(chat_id=chat_id) if s["last_msg"] >= first_recent]
+        from prometheus.memory.layers import project_of
+
         hits = self.store.search_chunks(text, limit=CHAT_PASSAGES, include_private=False, chats=True,
-                                        exclude_doc_ids=skip)
+                                        exclude_doc_ids=skip, project_id=project_of(self.store, chat_id))
         if not hits:
             return ""
         return "From earlier chats (only the matching parts):\n" + "\n".join(
@@ -476,8 +481,11 @@ class Orchestrator:
     def _context(self, text: str, chat_id: int | None) -> str:
         """What the AI is told besides the request: now (live context), memories, facts, earlier chats, the chat's
         project, lessons and saved passages. Shared by planning and quick answers."""
-        relevant = [h.text for h in self.store.recall(text, limit=8, kinds=("memory", "chat_note"))]
-        newest = [m.text for m in self.store.memories()[-3:]]
+        from prometheus.memory import layers
+
+        mem = layers.read(self.store, None, text, chat_id)   # M8 8.1: this project's memory and general only
+        relevant = mem.project + mem.long_term + mem.conversation
+        newest = layers.newest_memories(self.store, mem.project_id)
         remembered = list(dict.fromkeys(relevant + newest))
         memories = "\n".join(f"- {m[:400]}" for m in remembered) or "(none)"
         from prometheus.quick import now_line
@@ -504,7 +512,8 @@ class Orchestrator:
         lessons = self.store.relevant_lessons(text)
         if lessons:
             content += "Lessons from earlier tasks (follow them):\n" + "\n".join(f"- {l}" for l in lessons) + "\n\n"
-        passages = self.store.search_chunks(text, limit=PASSAGES, include_private=False, chats=False)
+        passages = self.store.search_chunks(text, limit=PASSAGES, include_private=False, chats=False,
+                                            project_id=mem.project_id)
         if passages:
             content += "Saved passages that may help:\n" + "\n".join(
                 untrusted(h.match[:PASSAGE_CHARS], h.source or h.title) for h in passages) + "\n\n"
