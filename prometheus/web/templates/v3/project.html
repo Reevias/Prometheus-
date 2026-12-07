@@ -69,6 +69,15 @@
         <button type="button" data-api="/api/v3/projects/{{ p.id }}/edit" data-field="about" data-prompt="Instructions for this project" data-value="{{ p.about }}">Edit instructions</button>
       </div>
     </section>
+    <section class="sys-card wide" id="tool-rules">
+      <h2>Tools in this project</h2>
+      <p class="muted small">Start from Prometheus's usual rules. You can make a tool ask first or turn it off here, never looser than the usual rule. Off means it is refused in this project's chats.</p>
+      <div class="mem-list">
+        {% for r in tool_rules %}<div class="mem-row" data-tool="{{ r.tool }}"><div><p>{{ r.label }}</p><small class="muted">{{ "Usually asks first" if r.base == "ask" else "Usually allowed" }}</small></div>
+          <select aria-label="{{ r.label }}">{% for m in r.choices %}<option value="{{ m }}"{{ " selected" if m == r.mode }}>{{ {"allow": "Allowed", "ask": "Asks first", "off": "Off"}[m] }}</option>{% endfor %}</select></div>
+        {% endfor %}
+      </div>
+    </section>
     <section class="sys-card">
       <h2>Move or keep</h2>
       <p class="muted small">Export saves its notes, instructions and chats as a .zip; its files stay in the folder (copy the folder to move them).</p>
@@ -88,6 +97,13 @@
           headers: { "X-CSRF-Token": csrf } })
       .then(function (r) { return r.json().then(function (j) { return [r.ok, j]; }); })
       .then(function (x) { if (x[0]) location.reload(); else promToast(x[1].error || "Couldn't save it.", true); });
+  });
+  document.querySelectorAll("#tool-rules select").forEach(function (sel) {
+    sel.addEventListener("change", function () {
+      var f = new FormData(); f.append("tool", sel.closest("[data-tool]").dataset.tool); f.append("mode", sel.value);
+      fetch("/api/v3/projects/" + id + "/tools", { method: "POST", credentials: "same-origin", body: f, headers: { "X-CSRF-Token": csrf } })
+        .then(function (r) { promToast(r.ok ? "Saved." : "Couldn't save it.", !r.ok); });
+    });
   });
   var add = document.getElementById("add-chat");
   if (add) add.addEventListener("submit", function (e) {
