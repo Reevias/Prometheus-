@@ -22,7 +22,7 @@ store, not a plain file. Each project has its own tool rules.
 - [x] **7.7 Has my password leaked?** (built 7 Dec 2026, on the laptop): `prometheus/safety/pwned.py` hashes on-laptop with SHA-1 and queries `api.pwnedpasswords.com/range/<5>` with `Add-Padding: true`; Security page (`/security` in `prometheus/server.py`) adds password input + button with CSRF, login, rate limit, and `"leak check run"` audit only; chat `"has my password leaked?"` routes via `prometheus/quick.py` to `"Use the button on the Security page"`. Tests: `tests/test_m7_pwned.py`.
 - [x] **7.2 Keys in Windows Credential Manager** (built 6 Dec 2026, Antigravity, on the laptop): `prometheus/safety/keystore.py` uses Windows `CredWriteW`/`CredReadW`/`CredDeleteW`/`CredEnumerateW` through `ctypes` (`Prometheus/<KEY_NAME>`, no new package); `prometheus/config.py` key functions use Windows Credential Manager on Windows laptops and keep `.env`/env on Linux and the cloud copy; one-time move saves, checks read-back, and overwrites `.env` without keys (`migrate_env_to_keystore`); `safety/secrets.py` scans saved Credential Manager keys via `saved_secret_values()`. Real move ran on the owner's laptop for all 11 `.env` keys (0 failures). Tests: `tests/test_m7_keystore.py`. Waiting for Opus's review.
 - [x] **7.6 Remember-me login** (built 4 Dec 2026, Sonnet): items 1–5 done, tests first. Waiting for Opus's review. Details: `CHANGELOG.md`, leftover risks in `docs/missing.md`.
-- [~] **7.3 Safe-stop and record, part 1** (4 Dec 2026, Opus), with the owner's answers of 4 Dec:
+- [x] **7.3 Safe-stop, record and undo** (done 7 Dec 2026, Opus; GitHub Windows runs green on 0ac7dd0 and 5b7e205; laptop NOT VERIFIED; leftovers handed to the reviewer as Q18 and Q19). Part 1 (4 Dec 2026), with the owner's answers of 4 Dec:
   - Stop: F11–F16 fixed (Cloudroom, every program Prometheus starts, approved bulk work, nightly jobs, uploads,
     buttons while stopped, standing goals). Tests: `tests/test_m7_stop_reaches_everything.py`.
   - Record: each entry holds a fingerprint of itself and of the one before (a changed or removed entry shows on the
@@ -41,8 +41,8 @@ store, not a plain file. Each project has its own tool rules.
     ended just after a stop says so (F20); Linux: setsid() children ended through a mark every terminal program
     inherits, plus a memory cap (F21, terminal only: Q18); focus clock and PC-control stop hook (R-15, R-16). Tests:
     `tests/test_m7_stop_part2.py`, `tests/test_m7_linux_cleanup.py`.
-  - Not done yet: undo for skills, chats, tasks, calendar moves, exports (Q19); the mark for sandbox/git/MCP (Q18);
-    Windows CI and laptop checks (NOT VERIFIED).
+  - Handed to the reviewer (not part of 7.3 any more): undo for skills, chats, tasks, calendar moves, exports (Q19);
+    the Linux mark for sandbox/git/MCP (Q18). The laptop check is Antigravity's round 4.
 - [x] **Bugs from the 7.0 findings** (4 Dec 2026, Opus): F23 (outside text marked), F24 (login header), F28 (webhook,
   except moving its token into the key store, which waits for 7.2), F30 (photo sort, model price check, sandbox
   handle). `docs/bugs.md` 238–255. Updates stay automatic (owner's choice, F22): written in the threat model.
