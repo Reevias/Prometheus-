@@ -303,6 +303,17 @@ def build_services(settings: Settings, providers: dict[str, Provider] | None = N
     home = Path(home or Path.home())
     store = Store(data / "memory.db")
     store.prune_audit()                 # the record is kept for 90 days (M7 7.3)
+    # keys still in .env (a new install, an update, a restored backup) move into Windows Credential Manager once;
+    # the function itself does nothing on the cloud copy, without Credential Manager, or under tests (review Q1)
+    from prometheus.config import migrate_env_to_keystore
+
+    try:
+        keys_moved = migrate_env_to_keystore()
+    except Exception:                    # noqa: BLE001 - a failed move leaves the keys where they were
+        keys_moved = {}
+    if keys_moved.get("moved") or keys_moved.get("failed"):
+        store.audit("system", "keys_moved", {"moved": list(keys_moved.get("moved") or []),
+                                             "failed": [f.get("name", "") for f in keys_moved.get("failed") or []]})
     store.mark_interrupted()
     from prometheus.jobs.store import JobStore
 
@@ -467,6 +478,8 @@ def build_services(settings: Settings, providers: dict[str, Provider] | None = N
     orchestrator.task_budget = max(0.01, min(float(settings.task_budget_usd), 10.0))
     services = Services(settings, home, store, policy, journal, files, permissions, approvals, budget, killswitch,
                         router, orchestrator, patcher, prompts, skills)
+    if keys_moved.get("moved") or keys_moved.get("failed"):
+        services.notify("update", str(keys_moved.get("message", "")))       # said once: next time nothing moves
     from prometheus import own_agents as _own
 
     _own.install(orchestrator.registry, permissions, settings, set(REGISTRY))     # the owner's own agents (M5 5.4)

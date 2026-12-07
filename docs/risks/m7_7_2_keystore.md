@@ -27,12 +27,6 @@ Everything below was observed directly in [keystore.py](file:///C:/Users/saive/p
   - `get_secret()` silently falls back to `.env`/`os.environ` (returns `None` if `.env` was cleared) without telling the owner why.
   - Worse, `saved_secret_values()` catches `OSError` with `pass` — meaning if `CredEnumerateW` fails, [secrets.py](file:///C:/Users/saive/prometheus-m5/prometheus/safety/secrets.py#L40-L47)'s `find_secrets()` secretly loses awareness of stored keys until the next call succeeds (only built-in regex patterns like `sk-ant-...` would still match).
 
-### 5. `migrate_env_to_keystore()` is never triggered automatically on app start
-- **Where:** `app.py` / `cli.py` (untouched per build boundaries).
-- **Risk:** On a fresh update or after restoring an older encrypted M6 backup (which writes `.env` back into `data_dir()`), Prometheus does not automatically run `migrate_env_to_keystore()`. Plaintext `.env` keys will remain on disk until someone calls `migrate_env_to_keystore()` explicitly (`get_secret()` will keep reading `.env` silently as fallback).
-
----
-
 ## Operational Risks on This Laptop Right Now
 
 ### 6. Your Start Menu app (`C:\Users\saive\Prometheus-`) cannot see your 11 API keys right now
@@ -51,3 +45,12 @@ Everything below was observed directly in [keystore.py](file:///C:/Users/saive/p
 - **AI/MCP/GitHub runtime from the laptop:** We verified all 11 moved keys via SHA-256 digest read-back (`config.get_secret`, `keystore.read`, `config.saved_secret_values`) and ran the full `pytest` suite (`2249 passed`), **but** did not launch the desktop UI from `prometheus-m5` afterward to send a live AI chat, GitHub request, or voice request using the Credential Manager keys.
 - **Keys longer than `2560` bytes / non-ASCII keys:** Rejected cleanly by [keystore.py](file:///C:/Users/saive/prometheus-m5/prometheus/safety/keystore.py#L89-L90) in mocked unit tests; not hit by any of the 11 laptop keys.
 - **No direct key-change audit row:** `config.set_secret` / `delete_secret` / `migrate_env_to_keystore` do not write entries into SQLite `audit_log`.
+
+## Closed
+
+### 5. `migrate_env_to_keystore()` is never triggered automatically on app start
+- **Where:** `app.py` / `cli.py` (untouched per build boundaries).
+- **Risk:** On a fresh update or after restoring an older encrypted M6 backup (which writes `.env` back into `data_dir()`), Prometheus does not automatically run `migrate_env_to_keystore()`. Plaintext `.env` keys will remain on disk until someone calls `migrate_env_to_keystore()` explicitly (`get_secret()` will keep reading `.env` silently as fallback).
+
+---
+- **Closed 8 Dec 2026 (Q1, reviewer): runs once at start, recorded by name, said once.**

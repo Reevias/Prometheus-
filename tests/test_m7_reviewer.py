@@ -1,0 +1,93 @@
+"""M7 reviewer fixes (docs/m7/REVIEW_QUEUE.md). Each test failed before its fix."""
+from __future__ import annotations
+
+import json
+
+import pytest
+
+
+@pytest.fixture
+def fake_keystore(monkeypatch):
+    """Windows Credential Manager in memory (the real one only exists on Windows)."""
+    from prometheus import config
+    from prometheus.safety import keystore
+
+    vault: dict[str, str] = {}
+    monkeypatch.setattr(config, "_use_keystore", lambda: True)
+    monkeypatch.setattr(keystore, "available", lambda: True)
+    monkeypatch.setattr(keystore, "save", lambda name, value, prefix=None: vault.__setitem__(name, value))
+    monkeypatch.setattr(keystore, "read", lambda name, prefix=None: vault.get(name))
+    monkeypatch.setattr(keystore, "delete", lambda name, prefix=None: vault.pop(name, None) is not None)
+    monkeypatch.setattr(keystore, "read_all", lambda prefix=None: dict(vault))
+    monkeypatch.setattr(keystore, "list_names", lambda prefix=None: sorted(vault))
+    return vault
+
+
+# -- Q1: the move out of .env runs by itself, once ------------------------------------------------------------------
+def test_q1_keys_leave_dot_env_by_themselves_at_start(app_client, tmp_home, fake_keystore):
+    tmp_home.data.mkdir(parents=True, exist_ok=True)
+    (tmp_home.data / ".env").write_text("GITHUB_TOKEN=ghp_abcdefghijklmnopqrstuvwxyz0123456789\n", encoding="utf-8")
+    _, services = app_client()
+    assert fake_keystore.get("GITHUB_TOKEN") == "ghp_abcdefghijklmnopqrstuvwxyz0123456789"
+    assert "ghp_" not in (tmp_home.data / ".env").read_text(encoding="utf-8")
+    rows = [r for r in services.store.audit_log(200) if r["action"] == "keys_moved"]
+    assert len(rows) == 1 and "GITHUB_TOKEN" in json.dumps(rows[0]) and "ghp_" not in json.dumps(rows[0])
+    notes = services.store.kv_get("notifications", [])
+    assert any("Moved 1 key" in n["text"] for n in notes)
+    app_client()                                                       # the next start: nothing more to move
+    assert len([r for r in services.store.audit_log(200) if r["action"] == "keys_moved"]) == 1
+
+
+# -- Q2: backups carry the keys (sealed) once they live in Credential Manager ------------------------------------------
+def test_q2_a_restored_backup_brings_the_keys_back_and_never_holds_them_plain(app_client, tmp_path, fake_keystore,
+                                                                               monkeypatch):
+    import io
+    import zipfile
+
+    import httpx
+
+    from prometheus import backup
+    from prometheus.connectors.google import Google
+
+    _, services = app_client()
+    from prometheus.config import set_secret
+
+    set_secret("OPENROUTER_API_KEY", "sk-or-test-key-123")
+    code = backup.set_up()
+    uploads = {}
+
+    def drive(request):
+        if request.method == "POST" and request.url.path == "/drive/v3/files":
+            return httpx.Response(200, json={"id": "folder1"})
+        if request.url.path.startswith("/upload/drive/v3/files"):
+            return httpx.Response(200, headers={"Location": "https://www.googleapis.com/upload/session/1"})
+        if request.url.path == "/upload/session/1":
+            uploads["data"] = uploads.get("data", b"") + request.content
+            return httpx.Response(200, json={"id": "file1"})
+        if request.method == "GET":
+            return httpx.Response(200, json={"files": []})
+        return httpx.Response(204)
+
+    plain_zips = []
+    real_build = backup.build_zip
+
+    def spy(*a, **k):
+        out = real_build(*a, **k)
+        plain_zips.append(a[3].read_bytes() if len(a) > 3 else k["out"].read_bytes())
+        return out
+
+    monkeypatch.setattr(backup, "build_zip", spy)
+    g = Google(httpx.Client(transport=httpx.MockTransport(drive)))
+    g._access, g._until = "t", 9e18
+    backup.run(services, google=g)
+    assert plain_zips and b"sk-or-test-key-123" not in plain_zips[0]          # not even in the temporary zip
+    with zipfile.ZipFile(io.BytesIO(plain_zips[0])) as z:
+        assert "keys.sealed" in z.namelist()
+    pbak = tmp_path / "latest.pbak"
+    pbak.write_bytes(uploads["data"])
+    fake_keystore.clear()                                                    # a new PC: Credential Manager is empty
+    new_data, new_home = tmp_path / "newdata", tmp_path / "newhome"
+    new_data.mkdir()
+    out = backup.restore(pbak, code, new_data, new_home)
+    assert fake_keystore.get("OPENROUTER_API_KEY") == "sk-or-test-key-123"
+    assert "key" in out.lower()
