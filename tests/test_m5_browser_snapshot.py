@@ -70,8 +70,12 @@ def test_snapshot_never_shows_a_typed_password(session, make_ctx):
 def test_type_select_click_by_id(session, make_ctx):
     ctx, agent = make_ctx(), ba.BrowserAgent()
     tree = snap(agent, ctx).summary
-    assert agent.run("x", {"action": "type", "ref": ref_of(tree, "textbox", "Search"), "text": "pens"}, ctx).status == "done"
-    assert agent.run("x", {"action": "select", "ref": ref_of(tree, "combobox", "Colour"), "text": "blue"}, ctx).status == "done"
+    ctx.approvals.register("browser_type", ba.type_handler)
+    # typing and choosing ask first (M7 round 4, A2), then happen after the yes
+    assert agent.run("x", {"action": "type", "ref": ref_of(tree, "textbox", "Search"), "text": "pens"}, ctx).status == "waiting_approval"
+    ctx.approvals.resolve(ctx.store.asks_for_chat(ctx.chat_id())[0].id, approved=True)
+    assert agent.run("x", {"action": "select", "ref": ref_of(tree, "combobox", "Colour"), "text": "blue"}, ctx).status == "waiting_approval"
+    ctx.approvals.resolve(ctx.store.asks_for_chat(ctx.chat_id())[0].id, approved=True)
     assert session.run(lambda p: p.eval_on_selector("select", "e => e.value")) == "blue"
     assert agent.run("x", {"action": "click", "ref": ref_of(tree, "button", "Go")}, ctx).status == "done"
     assert session.read()["title"] == "Searched pens"

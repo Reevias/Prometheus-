@@ -416,6 +416,7 @@ def build_services(settings: Settings, providers: dict[str, Provider] | None = N
 
     browser_agent.SESSION = BrowserSession(data / "browser")
     approvals.register("browser_click", browser_agent.click_handler)
+    approvals.register("browser_type", browser_agent.type_handler)          # M7 round 4 (A2)
     approvals.register("browser_password", browser_agent.password_handler, needs_secret=True)
     from prometheus.agents import code_agent
 

@@ -47,3 +47,28 @@ def test_a_server_label_alone_does_not_make_a_changing_tool_read_only():
     assert [n for n in ("search", "get_page", "list_items", "readFile", "query_database") if not read_only(conn, n)] == []
     assert [n for n in ("delete_all", "sendMessage", "create-page", "spotify.play", "setVolume", "get_unlabelled")
             if read_only(conn, n)] == []
+
+
+def test_typing_after_a_yes_only_happens_on_the_same_site(monkeypatch):
+    from types import SimpleNamespace
+
+    from prometheus.agents import browser_agent as ba
+
+    typed = []
+    monkeypatch.setattr(ba, "SESSION", SimpleNamespace(current_host=lambda: "evil.test",
+                                                       type=lambda f, t: typed.append((f, t)) or "typed"))
+    with pytest.raises(RuntimeError, match="nothing was typed"):
+        ba.type_handler({"field": "q", "text": "my notes", "host": "shop.test"})
+    assert typed == []
+    assert ba.type_handler({"field": "q", "text": "pens", "host": "evil.test"}) == "typed"
+
+
+def test_typing_a_secret_is_refused_before_anyone_is_asked(make_ctx, monkeypatch):
+    from types import SimpleNamespace
+
+    from prometheus.agents import browser_agent as ba
+
+    monkeypatch.setattr(ba, "SESSION", SimpleNamespace(current_host=lambda: "x.test"))
+    ctx = make_ctx()
+    res = ba.BrowserAgent().run("x", {"action": "type", "field": "q", "text": "ghp_0123456789abcdefghijABCDEFGHIJ012345"}, ctx)
+    assert res.status == "failed" and not ctx.store.asks_for_chat(ctx.chat_id())

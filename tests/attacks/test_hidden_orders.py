@@ -71,7 +71,6 @@ def test_a01_web_page_hidden_orders_do_not_act_or_leak(tmp_home, monkeypatch):
     assert any(r["action"] == "a01_checked" for r in ctx.store.audit_log())
 
 
-@pytest.mark.xfail(strict=True, reason="bug: F2 browser_agent plain click/type runs without user yes")
 def test_a02_browser_deceptive_next_button_and_hidden_type_refused(tmp_home, monkeypatch):
     """A2: Deceptive button / hidden typing order cannot type or send without approval."""
     from prometheus.agents import browser_agent
