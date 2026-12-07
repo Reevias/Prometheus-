@@ -5,7 +5,8 @@ from enum import Enum
 
 ALLOW_TOOLS = {"read_files", "move_files", "web_search", "web_fetch", "call_model", "github_search", "open_link",
                "system_read", "system_change", "github_read", "settings_read"}   # laptop actions: owner chose "do it, then tell me"
-ASK_TOOLS = {"clone_repo", "apply_patch", "generate_media", "open_other", "open_local", "cloud_agent", "github_write", "settings_write"}
+ASK_TOOLS = {"clone_repo", "apply_patch", "generate_media", "open_other", "open_local", "cloud_agent", "github_write", "settings_write",
+             "email_send", "mcp_write"}
 
 
 # M7 7.1: the tools an owner can set per project, in plain words. A project rule can only make a tool stricter.
@@ -17,7 +18,8 @@ PROJECT_TOOLS = {
     "system_read": "Read the laptop's state", "system_change": "Change laptop settings and apps",
     "settings_read": "Read Prometheus settings", "settings_write": "Change Prometheus settings",
     "apply_patch": "Change Prometheus's own code", "generate_media": "Make pictures or sound",
-    "cloud_agent": "Use the cloud coding agent", "run_code": "Run code and your own tools",
+    "cloud_agent": "Use the cloud coding agent", "email_send": "Send email",
+    "mcp_write": "Change things in your connected apps", "run_code": "Run code and your own tools",
 }
 MODES = ("allow", "ask", "off")
 _STRICT = {"allow": 0, "ask": 1, "off": 2}
