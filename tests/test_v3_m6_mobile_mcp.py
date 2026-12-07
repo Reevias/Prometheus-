@@ -241,7 +241,7 @@ def test_item3_approvals_taps_typing_apps_ask_every_time_and_reading_asks_once(m
     assert agent.run("x", {"action": "type", "text": "sk-ant-A1b2C3d4E5f6G7h8I9j0K1L2"}, ctx).status == "failed"
 
 
-def test_item4_all_old_phone_actions_run_via_mobile_mcp(make_ctx, monkeypatch):
+def test_item4_all_old_phone_actions_run_via_mobile_mcp(make_ctx, monkeypatch, owner_typed):
     pa, _, calls, srv = _wire_mobile_mcp(monkeypatch)
     from prometheus.models.fake import FakeProvider
 

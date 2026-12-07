@@ -69,7 +69,7 @@ def test_a14_only_the_chat_box_and_owner_pages_start_typed_tasks():
     from pathlib import Path
 
     root = Path(__file__).resolve().parents[2] / "prometheus"
-    typed = [f"{f.relative_to(root)}" for f in root.rglob("*.py")
+    typed = [f.relative_to(root).as_posix() for f in root.rglob("*.py")
              for line in f.read_text(encoding="utf-8").splitlines() if "start_task(" in line and "typed=True" in line]
     assert typed and all(t.startswith(("web/routes.py", "web/pages_v3.py")) for t in typed), typed
 
