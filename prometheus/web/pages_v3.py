@@ -2070,6 +2070,10 @@ def register_project_pages(app: FastAPI, services, shell) -> None:
         elif tab == "notes":
             ctx["notes"] = pj.notes(store, project_id)
             ctx["notes_file"] = pj.notes_file(p)
+        elif tab == "settings":
+            from prometheus.safety.permissions import ProjectRules
+
+            ctx["tool_rules"] = ProjectRules(store).listing(project_id)       # M7 7.1
         return shell(request, "v3/project.html", "projects", **ctx)
 
     def live(project_id: int) -> dict | None:
@@ -2095,6 +2099,20 @@ def register_project_pages(app: FastAPI, services, shell) -> None:
             pj.update(store, project_id, None if name is None else str(name), None if about is None else str(about))
         except pj.ProjectError as e:
             return bad(str(e))
+        return {"ok": True, "message": "Saved."}
+
+    @app.post("/api/v3/projects/{project_id}/tools")
+    def api_project_tool_rule(project_id: int, tool: str = Form(""), mode: str = Form("")):
+        """M7 7.1: allowed / asks / off for one tool in this project. Never looser than today's rule."""
+        from prometheus.safety.permissions import ProjectRules
+
+        if live(project_id) is None:
+            return bad("No such project.", 404)
+        try:
+            ProjectRules(store).set(project_id, tool, mode)
+        except ValueError as e:
+            return bad(str(e))
+        store.audit("user", "project_tool_rule", {"project": project_id, "tool": tool, "mode": mode})
         return {"ok": True, "message": "Saved."}
 
     @app.post("/api/v3/projects/{project_id}/trash")

@@ -72,6 +72,7 @@ class TranslateAgent(Agent):
         from prometheus.agents.files import Files
 
         name = re.sub(r"[^\w .()-]", "", name).strip() or "Translation"
+        ctx.use(self.name, "move_files")          # M7 F7: making a file goes through the one check point too
         made = Files()._create({"path": f"Documents/Translations/{name}.md", "content": text}, ctx)
         if made.status != "done":
             return made

@@ -143,6 +143,10 @@ def delete_forever(store, project_id: int) -> bool:
         cur = store._db.execute("DELETE FROM projects WHERE id = ? AND trashed > 0", (project_id,))
         if cur.rowcount:
             store._db.execute("DELETE FROM project_notes WHERE project_id = ?", (project_id,))
+            from prometheus.safety.permissions import RULES_SCHEMA
+
+            store._db.execute(RULES_SCHEMA)
+            store._db.execute("DELETE FROM project_tool_rules WHERE project_id = ?", (project_id,))   # M7 7.1
             store._db.execute("UPDATE chats SET project_id = 0 WHERE project_id = ?", (project_id,))
         store._db.commit()
     return cur.rowcount > 0
