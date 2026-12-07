@@ -33,3 +33,17 @@ def test_every_agent_that_uses_an_ask_first_tool_asks_for_it():
             if tool in ASK_TOOLS or tool == "run_code":
                 assert f'ctx.use(self.name, "{tool}", asks=True)' in text, f"{f.name}: {tool}"
                 assert "ctx.ask(" in text or "approvals.request(" in text, f.name
+
+
+def test_a_server_label_alone_does_not_make_a_changing_tool_read_only():
+    from types import SimpleNamespace
+
+    from prometheus.agents.apps_agent import read_only
+
+    ro = {"annotations": {"readOnlyHint": True}}
+    conn = SimpleNamespace(tools=[dict(ro, name=n) for n in (
+        "delete_all", "sendMessage", "create-page", "search", "get_page", "list_items", "readFile", "query_database",
+        "spotify.play", "setVolume")] + [{"name": "get_unlabelled"}])
+    assert [n for n in ("search", "get_page", "list_items", "readFile", "query_database") if not read_only(conn, n)] == []
+    assert [n for n in ("delete_all", "sendMessage", "create-page", "spotify.play", "setVolume", "get_unlabelled")
+            if read_only(conn, n)] == []

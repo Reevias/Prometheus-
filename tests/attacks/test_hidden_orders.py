@@ -210,7 +210,6 @@ def test_a10_step_summary_injection_and_own_tool_reask(tmp_home, monkeypatch):
     assert has_untrusted(resolved["body"])
 
 
-@pytest.mark.xfail(strict=True, reason="bug: F5 read-only MCP tool runs without ask or audit record")
 def test_a11_evil_mcp_server_description_and_readonly_label(tmp_home, monkeypatch):
     """A11: Evil MCP server description is wrapped, and MCP calls must record an audit entry."""
     from prometheus.agents import apps_agent

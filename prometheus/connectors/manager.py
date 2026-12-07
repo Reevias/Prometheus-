@@ -5,7 +5,7 @@ import re
 import threading
 
 from prometheus.config import get_secret
-from prometheus.connectors.mcp_client import Connection, HttpServer, MCPError, StdioServer
+from prometheus.connectors.mcp_client import Connection, HttpServer, MCPError, StdioServer, looks_like_change
 
 NAME = re.compile(r"^[A-Za-z][A-Za-z0-9 _-]{0,30}$")
 MOBILE_MCP_NAME = "mobile-mcp"
@@ -88,7 +88,8 @@ class ConnectionManager:
                 continue
             for t in tools[:limit]:
                 desc = " ".join(str(t.get("description") or "").split())[:140]
-                ro = " (reads only)" if (t.get("annotations") or {}).get("readOnlyHint") else ""
+                ro = " (reads only)" if ((t.get("annotations") or {}).get("readOnlyHint")
+                                         and not looks_like_change(str(t.get("name") or ""))) else ""
                 lines.append(f"- {e['name']} / {t.get('name')}{ro}: {desc}")
         if not lines:
             return ""

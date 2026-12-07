@@ -4,9 +4,13 @@ from __future__ import annotations
 import json
 
 from prometheus.agents.base import Agent, AgentContext, StepResult, register, untrusted
-from prometheus.connectors.mcp_client import MCPError
+from prometheus.connectors.mcp_client import MCPError, looks_like_change
 
 MANAGER = None          # set by the app (one ConnectionManager for everything)
+def read_only(conn, tool: str) -> bool:
+    """Read-only only when the server says so AND the tool's name doesn't say it changes something."""
+    t = next((t for t in (getattr(conn, "tools", None) or []) if t.get("name") == tool), {})
+    return bool((t.get("annotations") or {}).get("readOnlyHint")) and not looks_like_change(tool)
 
 
 @register
@@ -39,13 +43,17 @@ class AppsAgent(Agent):
             except ValueError:
                 return StepResult("failed", "The tool's arguments must be a JSON object.")
             payload = {"app": conn.name, "tool": tool, "arguments": arguments}
-            if conn.read_only(tool):
+            if read_only(conn, tool):
                 try:                                       # M7 F5: a read is recorded too (never the arguments' words)
                     ctx.store.audit("apps", "mcp_read", {"app": conn.name, "tool": tool, "task": ctx.task_id})
                 except Exception:
                     pass
                 return StepResult("done", untrusted(conn.call(tool, arguments), f"{conn.name}/{tool}"))
             ctx.use(self.name, "mcp_write", asks=True)               # M7 F1: a change in another app is its own tool
+            try:                                           # the request is recorded too (never the arguments' words)
+                ctx.store.audit("apps", "mcp_write_asked", {"app": conn.name, "tool": tool, "task": ctx.task_id})
+            except Exception:
+                pass
             shown = json.dumps(arguments)[:200]
             return ctx.ask("mcp_call", f"Let {conn.name} do '{tool}' with {shown}", payload,
                            exact=f"{conn.name}:{tool}", broad=f"{conn.name}:*",
