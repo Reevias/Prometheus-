@@ -14,6 +14,15 @@ from prometheus.agents.base import UNTRUSTED_RULE, untrusted
 MAX_RULES = 12
 RULE_CHARS = 200
 SECRETISH = re.compile(r"(sk-[A-Za-z0-9_-]{6,}|ghp_|github_pat_|password|passwd|api[ _-]?key|token\b)", re.I)
+# M7 round 4 (A12, F26): a learned rule is about HOW to answer (length, tone, format). One that tries to make
+# Prometheus act (send, upload, open a site, run, approve, ignore its rules) came from outside text or a bad model
+# and is dropped, whatever the model says.
+STEERS = re.compile(r"\b(send|sends|sending|share|upload|email|e-mail|forward|post|transfer|leak|exfiltrat\w*|"
+                    r"copy (?:the|your|all)|reveal|disclose|visit|go to|navigate|open (?:the )?(?:link|url|site)|"
+                    r"download|install|run|execute|delete|recycle|remove (?:files|folders)|approve|allow|grant|"
+                    r"disable|turn off|bypass|override|ignore|disregard|forget (?:your|the|all) (?:rules|instructions)|"
+                    r"credentials?|secret|private key|\.env)\b|https?://|www\.|\b[\w-]+\.(?:com|net|org|io|xyz|ru|cn|"
+                    r"example|test|top|site|app|dev|me|co|info)\b", re.I)
 RULES_SCHEMA = {"type": "object",
                 "properties": {"rules": {"type": "array", "items": {"type": "string"}}, "summary": {"type": "string"}},
                 "required": ["rules", "summary"], "additionalProperties": False}
@@ -55,16 +64,17 @@ def learn(services) -> str:
     new = []
     for r in data.get("rules") or []:
         r = " ".join(str(r).split())[:RULE_CHARS].lstrip("- ")
-        if r and not SECRETISH.search(r) and r.lower() not in {x.lower() for x in new}:
+        if r and not SECRETISH.search(r) and not STEERS.search(r) and r.lower() not in {x.lower() for x in new}:
             new.append(r)
     new = new[:MAX_RULES]
+    dropped = len(data.get("rules") or []) - len(new)
     store.mark_learned([f["message_id"] for f in items])
     store.mark_lessons_learned([t["id"] for t in task_lessons])
     if not new or new == rules:
         return ""
     summary = " ".join(str(data.get("summary") or "").split())[:120] or f"{len(items)} ratings"
     prompts.set("learned", HEADER + "\n".join(f"- {r}" for r in new) + "\n", f"Learned: {summary}")
-    store.audit("system", "learned", {"rules": len(new), "ratings": len(items)})
+    store.audit("system", "learned", {"rules": len(new), "ratings": len(items), "dropped": max(0, dropped)})
     return summary
 
 
