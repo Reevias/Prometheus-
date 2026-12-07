@@ -25,6 +25,7 @@ than deleting it. A new risk gets the next free number (R-1, R-2, …).
 | [ai-and-outside-text.md](ai-and-outside-text.md) | Tricks hidden in text, voice, learning | 6 |
 | [money-and-models.md](money-and-models.md) | Paid AI and the $1 / $4 line | 3 |
 | [not-verified.md](not-verified.md) | Things never run on Windows or the laptop | 4 |
+| [m7_7_1_permissions.md](m7_7_1_permissions.md) | M7 step 7.1 (per-project permissions) | 11 |
 | [M7_7.6_remember_me.md](M7_7.6_remember_me.md) | M7 step 7.6 (remember-me login) | 4 |
 | [m6_pc_and_phone_control.md](m6_pc_and_phone_control.md) | M6 6.4a & 6.5 (PC & mobile-mcp control) | 6 |
 | [m6_laptop_check.md](m6_laptop_check.md) | M6 laptop check gaps | 6 |

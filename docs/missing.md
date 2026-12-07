@@ -303,6 +303,11 @@ Three bugs fixed (bug log 155-157). Answers to the questions below, and what is 
 - Device names come from the browser's own words (e.g. "Chrome on Windows"), so two devices can look alike; the "last used" time tells them apart.
 - Not run on your laptop or phone. Over plain http (not https) the cookie is not marked secure.
 
+## Tool rules for each project (M7 7.1) — not done yet
+- Automations, standing goals, watched folders, the phone and other apps' requests make chats outside any project, so only the usual rules apply to them. Choosing a project for them would be a new feature (after M10).
+- "Always allow" answers are still shared by every project, and the browser's rule still has no site. Tools that already asked before still ask in their own way.
+- Full list: `docs/risks/m7_7_1_permissions.md`.
+
 ## Suggested order
 1. First real run on the laptop, the cloud copy and the phone (29, 30)
 2. Camera, gestures, images and video (5, 20, 21)
