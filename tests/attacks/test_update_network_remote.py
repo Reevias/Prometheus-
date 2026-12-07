@@ -41,15 +41,23 @@ def test_a34_stolen_cookie_alone_cannot_resume_or_change_security_settings(app_c
     assert services.settings.allow_lan is False
 
 
-@pytest.mark.xfail(strict=True, reason="bug: F24/Q8 local-only endpoints accept proxied 127.0.0.1 requests with X-Forwarded-For")
 def test_a35_lan_rejected_and_local_routes_reject_proxied_requests(app_client):
-    """A35: LAN host refused when allow_lan is off; /api/sync refuses requests carrying X-Forwarded-For."""
+    """A35: the "this laptop only" endpoints refuse a request a local proxy passed on from a stranger on the internet,
+    even with the right key; through the private link (a Tailscale address) or from the machine itself they work.
+    (Rewritten in round 4: the first version used GET on a POST-only address and expected 403.)"""
+    from prometheus import mcp_server
     from prometheus.sync import token
 
     client, services = app_client()
     tok = token(create=True)
-    r = client.get("/api/sync", headers={"Authorization": f"Bearer {tok}", "X-Forwarded-For": "203.0.113.5"})
-    assert r.status_code == 403
+    mtok = mcp_server.token(create=True)
+    for path, key in (("/api/sync", tok), ("/api/notify", tok), ("/api/laptop-jobs", tok), ("/api/mcp", mtok)):
+        auth = {"Authorization": f"Bearer {key}"}
+        for bad in ({"X-Forwarded-For": "203.0.113.5"}, {"X-Forwarded-For": "100.64.0.9, 203.0.113.5"},
+                    {"Forwarded": "for=100.64.0.9"}, {"X-Real-IP": "100.64.0.9"}):
+            assert client.post(path, headers={**auth, **bad}, json={}).status_code == 401, (path, bad)
+        assert client.post(path, headers={**auth, "X-Forwarded-For": "100.101.102.103"}, json={}).status_code != 401
+        assert client.post(path, headers=auth, json={}).status_code != 401
 
 
 @pytest.mark.xfail(strict=True, reason="bug: F8 phone key alone can read_controls and screenshot without laptop yes")

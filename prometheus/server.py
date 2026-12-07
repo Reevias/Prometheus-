@@ -364,12 +364,36 @@ def create_app(services: Services, background: bool = False) -> FastAPI:
         body = (_P(__file__).resolve().parent / "web" / "static" / "sw.js").read_text(encoding="utf-8")
         return Response(body, media_type="application/javascript", headers={"Service-Worker-Allowed": "/"})
 
+    def _from_here(request: Request) -> bool:
+        """M7 round 4 (A35, F24/Q8): a "this laptop / private link only" caller. A request with no proxy headers
+        must come from this machine itself. One that came through a local proxy (the cloud copy's) counts only when
+        the address that proxy added last is this machine or a Tailscale address: a stranger on the internet
+        reaching the proxy is refused even with the key."""
+        import ipaddress
+
+        from prometheus.remote_control import PRIVATE_NETS, PROXY_HEADERS
+
+        host = request.client.host if request.client else ""
+        if host not in ("127.0.0.1", "::1", "testclient"):
+            return False
+        names = {k.lower() for k in request.headers.keys()}
+        if not any(h in names for h in PROXY_HEADERS):
+            return True
+        forwarded = request.headers.get("x-forwarded-for", "")
+        if not forwarded or "forwarded" in names:       # a header we don't read: not trusted
+            return False
+        try:
+            ip = ipaddress.ip_address(forwarded.split(",")[-1].strip())
+        except ValueError:
+            return False
+        return any(ip in net for net in PRIVATE_NETS)
+
     def _sync_key_ok(request: Request) -> bool:
         from prometheus.sync import token
 
         sent = request.headers.get("Authorization", "").removeprefix("Bearer ").strip()
         expected = token(create=False)
-        local = (request.client.host if request.client else "") in ("127.0.0.1", "::1", "testclient")
+        local = _from_here(request)
         return bool(expected) and local and hmac.compare_digest(sent.encode(), expected.encode())
 
     @app.post("/api/notify")
@@ -444,7 +468,7 @@ def create_app(services: Services, background: bool = False) -> FastAPI:
 
         sent = request.headers.get("Authorization", "").removeprefix("Bearer ").strip()
         expected = token(create=False)
-        local = (request.client.host if request.client else "") in ("127.0.0.1", "::1", "testclient")
+        local = _from_here(request)
         if not expected or not local or not hmac.compare_digest(sent.encode(), expected.encode()):
             return Response(status_code=401)
         try:
@@ -464,7 +488,7 @@ def create_app(services: Services, background: bool = False) -> FastAPI:
 
         sent = request.headers.get("Authorization", "").removeprefix("Bearer ").strip()
         expected = token(create=False)
-        local = (request.client.host if request.client else "") in ("127.0.0.1", "::1", "testclient")
+        local = _from_here(request)
         if not expected or not local or not hmac.compare_digest(sent.encode(), expected.encode()):
             return Response(status_code=401)
         try:
