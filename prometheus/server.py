@@ -78,10 +78,25 @@ def _security_page(rows: list[dict], current: str | None) -> str:
             "<h1>Security</h1><p class='muted'>Devices that stay logged in for 30 days. Changing your password "
             "logs all of them out.</p><ul class='device-list'>" + items + "</ul>"
             "<button type='button' onclick=\"promDevice('/security/logout-all', '/login')\">Log out everywhere</button>"
+            "<hr><h2>Has my password leaked?</h2>"
+            "<p class='muted'>Only the first 5 characters of a SHA-1 fingerprint are sent to Have I Been Pwned "
+            "(padded). Your password stays on this laptop and is never saved or logged.</p>"
+            "<form id='pwned-form' onsubmit='return promPwned(this)'>"
+            "<label for='leak-password'>Password to check</label>"
+            "<input id='leak-password' type='password' name='password' autocomplete='off' required>"
+            "<button type='submit'>Check if password leaked</button></form>"
+            "<p id='pwned-result' role='status' class='muted'></p>"
             "<p><a class='muted' href='/'>Back to Prometheus</a></p></section></main>"
-            "<script>function promDevice(url, to){var m=document.cookie.match(/(?:^|; )csrf_token=([^;]+)/);"
-            "fetch(url,{method:'POST',headers:{'X-CSRF-Token':m?decodeURIComponent(m[1]):''}})"
-            ".then(function(){location.href=to||'/security'});}</script></body></html>")
+            "<script>function promCsrf(){var m=document.cookie.match(/(?:^|; )csrf_token=([^;]+)/);"
+            "return m?decodeURIComponent(m[1]):'';}"
+            "function promDevice(url, to){"
+            "fetch(url,{method:'POST',headers:{'X-CSRF-Token':promCsrf()}})"
+            ".then(function(){location.href=to||'/security'});}"
+            "function promPwned(form){var inp=form.password, out=document.getElementById('pwned-result');"
+            "var body=new URLSearchParams({password:inp.value}); inp.value=''; out.textContent='Checking...';"
+            "fetch('/security/pwned',{method:'POST',headers:{'X-CSRF-Token':promCsrf()},body:body})"
+            ".then(function(r){return r.json().catch(function(){return {message:'Check failed.'};});})"
+            ".then(function(d){out.textContent=d.message||'Check failed.';}); return false;}</script></body></html>")
 
 
 def describe_hook(github_event: str, data: dict) -> tuple[str, str]:
@@ -264,17 +279,16 @@ def create_app(services: Services, background: bool = False) -> FastAPI:
     def login_form():
         return _login_page()
 
-    @app.post("/login")
-    def login(request: Request, password: str = Form(""), remember: str = Form("")):
+    def _client_ip(request: Request) -> str:
         client = request.client.host if request.client else "unknown"
         if client in ("127.0.0.1", "::1"):
-            # behind the cloud copy's proxy every device arrives from 127.0.0.1: count each device on its own, so
-            # one device guessing can't lock the owner out (the proxy sets this header; a local process could fake
-            # it, but a local process can already do more than guess)
-            # the LAST value is the one the proxy itself added; the first ones are whatever the caller sent, so a
-            # guesser could pick a new one every try and never be counted (M7 F24)
             fwd = request.headers.get("x-forwarded-for", "").split(",")[-1].strip()[:64]
             client = fwd or client
+        return client
+
+    @app.post("/login")
+    def login(request: Request, password: str = Form(""), remember: str = Form("")):
+        client = _client_ip(request)
         if not limiter.attempt(client):
             return HTMLResponse(_login_page("Too many tries. Wait 5 minutes."), status_code=429)
         if not services.settings.password_hash or not verify_password(password, services.settings.password_hash):
@@ -325,6 +339,19 @@ def create_app(services: Services, background: bool = False) -> FastAPI:
         sessions.drop_all()
         services.store.audit("user", "logout_everywhere", {})
         return Response(status_code=200)
+
+    @app.post("/security/pwned")
+    def security_pwned(request: Request, password: str = Form("")):
+        from prometheus.safety import pwned
+
+        client_key = "pwned:" + _client_ip(request)
+        if not limiter.attempt(client_key):
+            return JSONResponse({"ok": False, "message": "Too many checks. Wait 5 minutes and try again."}, status_code=429)
+        if not password:
+            return JSONResponse({"ok": False, "message": "Enter a password to check."}, status_code=400)
+        res = pwned.check_password(password)
+        services.store.audit("user", "leak check run", {})
+        return JSONResponse(res)
 
     @app.get("/manifest.webmanifest")
     def manifest():

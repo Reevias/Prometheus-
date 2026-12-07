@@ -186,6 +186,8 @@ def understand(text: str, store=None, now: float | None = None) -> Quick | None:
         return tr
     if not t or len(t) > 120:
         return None
+    if re.search(r"\b(?:has\s+my\s+password|my\s+password|password)\b.*\b(?:leaked|pwned|breached|compromised)\b", low):
+        return Quick(answer="Use the button on the Security page")
     m = TIME.search(low)
     if m and ENDS_OK.match(low[m.end():]):              # "what is the time complexity…" isn't a clock question
         return Quick(answer=f"It's {_clock(now)}.")
