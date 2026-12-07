@@ -18,6 +18,7 @@ MAX_STEPS = 8
 JOB_KINDS = ("chat", "plan", "research", "code", "vision", "summarise")   # what a step may be tagged (M3.4)
 PACKAGE_PROMPTS = Path(__file__).resolve().parent.parent / "prompts"
 REF = re.compile(r"^\$step(\d+)\.(\w+)$")
+TEXT_FIELDS = frozenset({"summary", "text", "content", "answer", "body", "result", "reply", "output"})
 REF_IN_TEXT = re.compile(r"\$step(\d+)\.(\w+)")
 REF_IN_CODE = re.compile(r"(['\"]?)\$step(\d+)\.(\w+)\1")
 
@@ -299,7 +300,13 @@ def resolve_inputs(inputs: dict, results: dict[int, StepResult], private_steps: 
             return results[sid].summary          # the text a step wrote, e.g. to save it in a file
         if sid not in results or field not in results[sid].data:
             raise PlanError(f"Step result {ref} does not exist.")
-        return results[sid].data[field]
+        value = results[sid].data[field]
+        # M7 round 4 (A10, F6): a step that brought in outside text marks its summary; the same words handed on
+        # from its data must keep that mark, so outside text can't lose it on the way to the next step
+        if (isinstance(value, str) and field in TEXT_FIELDS and not has_untrusted(value)
+                and has_untrusted(str(results[sid].summary or ""))):
+            return untrusted(value, f"step {sid}")
+        return value
 
     def as_text(v) -> str:
         return v if isinstance(v, str) else json.dumps(v, ensure_ascii=False)
