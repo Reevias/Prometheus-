@@ -254,7 +254,7 @@ class OwnAgent(Agent):
         if tool not in OWN_TOOLS or tool not in self.tools:
             return f"The tool '{tool}' is not allowed for this agent. Nothing was done.", False
         try:
-            ctx.use(self.name, tool)                  # the one check point: the agent's tools, today's rule, the project's rule
+            ctx.use(self.name, tool, asks=tool == "open_local")   # one check point; open_local only via an approval below
         except ApprovalNeeded as e:
             return StepResult("waiting_approval", str(e))
         except PermissionError as e:

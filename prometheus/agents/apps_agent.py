@@ -45,7 +45,7 @@ class AppsAgent(Agent):
                 except Exception:
                     pass
                 return StepResult("done", untrusted(conn.call(tool, arguments), f"{conn.name}/{tool}"))
-            ctx.use(self.name, "mcp_write")               # M7 F1: a change in another app is its own tool
+            ctx.use(self.name, "mcp_write", asks=True)               # M7 F1: a change in another app is its own tool
             shown = json.dumps(arguments)[:200]
             return ctx.ask("mcp_call", f"Let {conn.name} do '{tool}' with {shown}", payload,
                            exact=f"{conn.name}:{tool}", broad=f"{conn.name}:*",

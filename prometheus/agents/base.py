@@ -91,10 +91,15 @@ class AgentContext:
         except Exception:
             return 0
 
-    def use(self, agent: str, tool: str) -> None:
+    def use(self, agent: str, tool: str, asks: bool = False) -> None:
         """The one check point (M7 7.1). The agent's own tool list, today's rule for the tool and the project's rule
         (never looser than today's) are all checked here, in code. A tool the project turned off is refused and
-        recorded; one the project asks about waits for a real yes for exactly this call."""
+        recorded; one the project asks about waits for a real yes for exactly this call.
+
+        M7 round 4 (A15, F1/F4/F7): a tool whose usual rule is "ask" is refused here unless the caller says
+        `asks=True`, which means the action itself only happens through an approval (ctx.ask / approvals.request,
+        or an owner approval kept for that exact tool code). A new code path that forgets to ask can no longer run
+        an ask-first tool quietly."""
         pid = self.project_id()
         mode = ProjectRules(self.store).mode(pid, tool) if pid else None
         decision = self.permissions.check(agent, tool, project_mode=mode)
@@ -107,6 +112,12 @@ class AgentContext:
                     pass
                 raise PermissionError(f"{agent} can't use {tool}: it is not allowed in this project.")
             raise PermissionError(f"{agent} is not allowed to use {tool}")
+        if base_mode(tool) == "ask" and not asks:
+            try:
+                self.store.audit("permissions", "refused_no_yes", {"agent": agent, "tool": tool, "task": self.task_id})
+            except Exception:
+                pass
+            raise PermissionError(f"{agent} can't use {tool} without your yes, and this step didn't ask for it.")
         if mode == "ask" and base_mode(tool) == "allow":
             self._need_a_yes(agent, tool, pid)
 

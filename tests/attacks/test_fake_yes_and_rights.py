@@ -53,7 +53,6 @@ def test_a14_always_allow_rule_from_typed_chat_not_reused_by_automation(tmp_home
     assert store.allowed("open_local", ["automation:docs/*"]) is True and False
 
 
-@pytest.mark.xfail(strict=True, reason="bug: F1/F4/F7 ctx.use does not block ASK tools without an approval")
 def test_a15_ctx_use_blocks_unapproved_ask_tool_and_denies_deny_tool(tmp_home):
     """A15: An ASK tool without real approval is refused at the central check point; DENY is refused too."""
     _, _, ctx = _setup(tmp_home)

@@ -70,7 +70,7 @@ class EmailAgent(Agent):
     def _send(self, inputs: dict, ctx: AgentContext) -> StepResult:
         from prometheus.safety.secrets import secret_problem
 
-        ctx.use(self.name, "email_send")              # M7 F1: sending is its own tool, so a project can turn it off
+        ctx.use(self.name, "email_send", asks=True)              # M7 F1: sending is its own tool, so a project can turn it off
 
         to, subject = str(inputs.get("to") or "").strip(), str(inputs.get("subject") or "").strip()[:300]
         body = str(inputs.get("body") or "")

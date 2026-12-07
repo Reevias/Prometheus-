@@ -61,7 +61,7 @@ class RepoScout(Agent):
 
     def run(self, goal: str, inputs: dict, ctx: AgentContext) -> StepResult:
         ctx.use(self.name, "github_search")
-        ctx.use(self.name, "clone_repo")
+        ctx.use(self.name, "clone_repo", asks=True)
         need = str(inputs.get("need") or goal)
         headers = {"Accept": "application/vnd.github+json"}
         token = get_secret("GITHUB_TOKEN")

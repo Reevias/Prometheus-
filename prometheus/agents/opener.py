@@ -303,7 +303,7 @@ class Opener(Agent):
             self.launcher(url)
             ctx.store.audit(self.name, "open_link", {"url": url})
             return StepResult("done", f"Opened {url}", {"url": url})
-        ctx.use(self.name, "open_other")
+        ctx.use(self.name, "open_other", asks=True)
         host = (urlsplit(url).hostname or "").lower().removeprefix("www.")
         res = ctx.ask("open_link", f"Open this website: {url}", {"url": url}, exact=url, broad=host,
                       broad_label=f"Any page on {host}", waiting=f"Open {url}? Answer below in the chat.")
@@ -311,7 +311,7 @@ class Opener(Agent):
         return res
 
     def _file(self, ctx: AgentContext, target: str) -> StepResult:
-        ctx.use(self.name, "open_local")
+        ctx.use(self.name, "open_local", asks=True)
         try:
             path = _checked_local(str(resolve_folder(target, ctx.home)), ctx.policy)
         except ValueError as e:
