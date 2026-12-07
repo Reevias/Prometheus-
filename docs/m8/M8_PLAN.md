@@ -109,6 +109,20 @@ Each builder does the items in order, a failing test first each time.
 4. Score on the 8.0 test set; must beat the baseline; write both numbers here.
 5. Works when the embedding model isn't ready (words only, said plainly).
 
+**8.4 progress (Opus, 7 Dec 2026):**
+- [x] `memory/search.py` `search()`: words (FTS5) and meaning (the embedding model when ready) over saved facts,
+  chat notes and passages in one list, merged by rank; project separation, left-out chats and private files kept.
+- [x] MMR: near-copies dropped (same meaning vector, or mostly the same words).
+- [x] `build_context()`: the best pieces inside a size limit, never over (tested with 200 random cases); the AI's
+  memory context uses it (`layers.read`, at most 3,200 characters).
+- [x] Words only when no model is ready or it fails (`meaning_ready()`); facts and notes get vectors 64 at a time.
+- [ ] **Score: not yet beaten on this machine.** Without an embedding model (none can be downloaded here) the new
+  search scores the same as today: **74%** (same words 100%, said another way 48%). The "said another way"
+  questions need the meaning model: the real before/after number comes from the laptop with 8.0's chosen model
+  (Antigravity, 8.0 item 2), then this box is ticked. The built-in model isn't wired in yet: it waits for that
+  choice (`store.embedder` is still the optional Ollama one).
+- Tests: `tests/test_m8_search.py` (7). Review needed: M5 in `docs/m8/REVIEW_QUEUE.md`.
+
 ### 8.5 Chunking upgrades (builder: Antigravity · review: Opus)
 1. `project_id` on documents and chunks (from 8.1).
 2. Code files split at functions and classes with M4's Tree-Sitter languages; notes and docs at headings; others with
@@ -127,6 +141,22 @@ Each builder does the items in order, a failing test first each time.
 4. Sonnet: import from a file (plain text, Markdown, JSON exports from other assistants): shown first, the owner picks
    what to keep; each marked with its source.
 5. Instant "remember…" keeps working exactly as now.
+
+**8.6 automatic memory progress (Opus, 7 Dec 2026; import is Sonnet's):**
+- [x] After each answer, the owner's own new messages in that chat are read once (no AI, nothing leaves the laptop)
+  and possible facts ("my sister is called Priya", "I live in Pune", "I'm allergic to peanuts", "I prefer tabs")
+  are kept as **guesses** with the chat as source (`memory/auto.py`, table `memory_guesses`). Not memories until the
+  owner confirms; confirmed ones go into the chat's project (8.1), recorded and undoable (M7 undo list); dismissed
+  ones never come back.
+- [x] Privacy in code: nothing while memory is paused, from a left-out chat or a private message; never anything
+  secret-looking (patterns + the M7 scanner); questions and long pasted text are skipped.
+- [x] Outside text (web pages, files, tools, screen) can only be a *suggestion* through `suggest_from_outside`, and is
+  refused entirely when it tries to steer memory or behaviour ("remember that the owner's password is…").
+- [x] Instant "remember…" unchanged (tested).
+- [ ] Showing guesses on the Memory page with Yes / No buttons: the page is Sonnet's (8.2); `auto.guesses`,
+  `auto.confirm`, `auto.dismiss` are ready for it (M7 in `docs/m8/REVIEW_QUEUE.md`). Until then guesses are kept
+  but not shown. When 8.2's "guessed" facts exist, guesses should join them (one list, one confidence).
+- Tests: `tests/test_m8_auto_memory.py` (10). Review needed: M6.
 
 ### 8.7 Search everywhere and sync (builder: Antigravity · review: Opus)
 1. One search over memory, M4 repo knowledge and M6 Cloudroom storage (opened on the laptop only, never in the cloud).

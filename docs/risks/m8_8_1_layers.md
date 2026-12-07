@@ -28,3 +28,29 @@
 - A project folder outside Documents/Desktop/Downloads/OneDrive is read only while the project exists; moving the
   project to the bin forgets its files (they can be read again after restoring it). Files are read at night or on
   "Read my files now", so a newly linked folder isn't searchable until then. Not run on Windows (NOT VERIFIED).
+
+## R-M8-7 Search score not proven better yet — **Medium** · 8.4
+- On the cloud machine there's no embedding model, so the new search only matches today's 74%; the exit gate's
+  "beats today's search" isn't met until the laptop run with a real model. Not faked: `docs/m8/M8_PLAN.md` says so.
+
+## R-M8-8 Meaning search reads every vector each time — **Low** · 8.4
+- `search._meaning_ranks` loads all memory and chunk vectors per search (`memory/search.py`). With a big file index
+  (tens of thousands of chunks) this is slow and uses memory on the 8 GB laptop. Fix: keep vectors in a NumPy array
+  cached in memory, or an approximate index, refreshed when vectors change. Measure on the laptop first.
+
+## R-M8-9 MMR by words when there are no vectors — **Low** · 8.4
+- Without vectors, "near-copy" means 70% of the same words: two different facts with mostly the same words
+  ("gym on Monday" / "gym not on Monday") could lose one. Seen as rare; the reviewer may lower `SAME` if it shows up.
+
+## R-M8-10 Automatic memory only understands a few ways of saying things — **Low** · 8.6
+- `memory/auto.py` uses simple English patterns, no AI: "my X is Y", "I live/work/study in/at", "I'm allergic to /
+  from / a…", "I like/prefer/hate…". Other wordings and other languages are missed (not wrong, just not picked up).
+  Using a local AI would find more but costs time on the 8 GB laptop; owner decision later.
+
+## R-M8-11 A pasted message under 300 characters counts as the owner's words — **Low** · 8.6
+- A short piece of a web page pasted into the chat that says "I live in …" becomes a guess. It is only a guess (needs a
+  yes), never a memory on its own. Fix if it matters: skip messages containing quote marks or links.
+
+## R-M8-12 Guesses aren't shown yet — **Low** · 8.6
+- Until the Memory page shows them (M7 in the M8 queue), guesses pile up in `memory_guesses` unseen. Nothing uses them
+  in the AI's context, so they have no effect yet.
