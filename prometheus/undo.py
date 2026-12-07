@@ -9,7 +9,11 @@ from __future__ import annotations
 import json
 import time
 
-WINDOW = 3600
+WINDOW = 3600            # "undo that" in the chat: the last thing, within an hour
+KEEP_DAYS = 90           # the Activity page's undo list: everything undoable, kept 90 days (M7 7.3, F19)
+# what can't be undone, said plainly on the Activity page
+CANT = {"email": "Sent email can't be unsent.",
+        "recycle": "In the Recycle Bin: restore it from there."}
 SCHEMA = ("CREATE TABLE IF NOT EXISTS undo_log (id INTEGER PRIMARY KEY, created REAL NOT NULL, kind TEXT NOT NULL, "
           "summary TEXT NOT NULL, data TEXT NOT NULL, undone INTEGER NOT NULL DEFAULT 0)")
 SERVICES = None          # set by the app
@@ -24,8 +28,10 @@ def _ready(store) -> None:
 def record(store, kind: str, summary: str, data: dict) -> None:
     try:
         _ready(store)
+        now = time.time()
         store._write("INSERT INTO undo_log (created, kind, summary, data) VALUES (?, ?, ?, ?)",
-                     (time.time(), kind, summary[:300], json.dumps(data)))
+                     (now, kind, summary[:300], json.dumps(data)))
+        store._write("DELETE FROM undo_log WHERE created < ?", (now - KEEP_DAYS * 86400,))
     except Exception:
         pass            # never let the undo record stop the real action
 
@@ -97,9 +103,36 @@ def perform(services, item: dict) -> str:
         live = services.router.providers.get(data.get("provider", ""))
         if live is not None and data.get("provider"):
             live.model = data["old"]
+    elif kind == "memory":                       # forget / change / remember by command (M7 F19)
+        for mid in data.get("added", []):
+            store.delete_memory(int(mid))
+        for m in data.get("removed", []):
+            store.add_memory(str(m["text"]), source=str(m.get("source") or ""))
+    elif kind == "reminder_cancel":
+        store._write("UPDATE reminders SET state = 'waiting' WHERE id = ? AND state = 'cancelled'", (int(data["id"]),))
+    elif kind == "feature":
+        from prometheus.config import save_settings
+        from prometheus.features import BY_KEY, set_on
+
+        if data["key"] not in BY_KEY:
+            return "That switch doesn't exist any more."
+        set_on(services.settings, data["key"], bool(data["old"]))
+        save_settings(services.settings)
+    elif kind == "allow_rule":
+        store.add_allow_rule(str(data["kind"]), str(data["key"]), str(data.get("label") or ""))
+    elif kind == "own_agent":
+        from prometheus import own_agents
+        from prometheus.config import save_settings
+
+        if any(s.get("name") == data["spec"].get("name") for s in own_agents.specs(services.settings)):
+            return "An own agent with that name exists again, so nothing was changed."
+        services.settings.own_agent_specs = own_agents.specs(services.settings) + [data["spec"]]
+        save_settings(services.settings)
+        own_agents.unmark_removed(data["spec"].get("name"))
     else:
         return "I don't know how to undo that."
     store._write("UPDATE undo_log SET undone = 1 WHERE id = ?", (item["id"],))
+    store.audit("user", "undo", {"kind": kind, "what": rows[0]["summary"][:120]})
     return f"Undone: {rows[0]['summary']}."
 
 
