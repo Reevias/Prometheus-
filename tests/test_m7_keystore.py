@@ -56,7 +56,8 @@ def test_windows_keystore_roundtrip_and_names():
 
     prefix = f"PrometheusTest-{uuid.uuid4().hex[:12]}/"
     assert keystore.available() is True
-    assert keystore.TARGET_PREFIX == "Prometheus/"
+    # the shared test setup gives every test its own prefix (review Q4); the app's own default is "Prometheus/"
+    assert keystore.TARGET_PREFIX.startswith("PrometheusTest-")
     key_name = "OPENROUTER_API_KEY"
     secret = "sk-or-v1-test-" + uuid.uuid4().hex
     try:

@@ -12,10 +12,6 @@ Everything below was observed directly in [keystore.py](file:///C:/Users/saive/p
 - **Why it isn't clean:** Any test run inside `pytest` silently tests `.env` instead of Windows Credential Manager unless `PROMETHEUS_TEST_KEYSTORE=1` is set.
 - **Proper fix:** Add an `autouse` fixture in `tests/conftest.py` that points `keystore.TARGET_PREFIX` to a unique temporary prefix (`PrometheusTest-<id>/`) for every test and updates the 3 legacy `.env` assertions.
 
-### 2. Custom `PROMETHEUS_HOME` outside `pytest` shares the real `Prometheus/` keys
-- **Where:** [keystore.py](file:///C:/Users/saive/prometheus-m5/prometheus/safety/keystore.py#L11) (`TARGET_PREFIX = "Prometheus/"`) and [config.py](file:///C:/Users/saive/prometheus-m5/prometheus/config.py#L220-L238).
-- **Risk:** If you run a second isolated test/staging server on Windows with `PROMETHEUS_HOME=<temp_folder>` (outside `pytest`) and call `set_secret` or `delete_secret`, it reads/overwrites/deletes your real `Prometheus/<KEY_NAME>` keys in Windows Credential Manager because `TARGET_PREFIX` is global per Windows account, not scoped by `data_dir()`.
-
 ### 3. UTF-8 stored in `CredentialBlob` breaks viewing/editing in Windows Control Panel GUI
 - **Where:** [keystore.py](file:///C:/Users/saive/prometheus-m5/prometheus/safety/keystore.py#L88-L90) and `_decode_blob` ([keystore.py](file:///C:/Users/saive/prometheus-m5/prometheus/safety/keystore.py#L76-L80)).
 - **Why:** Windows caps `CredentialBlobSize` at `2560` bytes (`CRED_MAX_CREDENTIAL_BLOB_SIZE`), while Prometheus allows keys up to `2000` ASCII characters (`_KEY_VALUE` in [config.py](file:///C:/Users/saive/prometheus-m5/prometheus/config.py#L216)). Encoding in UTF-16LE would fail on keys longer than `1280` characters, so UTF-8 was chosen to fit all `2000`-char keys.
@@ -55,3 +51,8 @@ Everything below was observed directly in [keystore.py](file:///C:/Users/saive/p
 - **Where:** [backup.py](file:///C:/Users/saive/prometheus-m5/prometheus/backup.py#L92-L118).
 - **Risk:** `build_zip()` only backs up files under `data_dir()`. Now that `.env` holds only a comment line and the real keys live in Windows Credential Manager (outside `data_dir()`), any backup created after `2026-12-06` will **not** include your API keys, tokens, or `BACKUP_KEY` if restored onto another Windows PC. (Older M6 encrypted backups still contain the sealed old `.env`.)
 - **Closed 8 Dec 2026 (Q2, reviewer): the keys go into the backup sealed with the backup key and come back on restore.**
+
+### 2. Custom `PROMETHEUS_HOME` outside `pytest` shares the real `Prometheus/` keys
+- **Where:** [keystore.py](file:///C:/Users/saive/prometheus-m5/prometheus/safety/keystore.py#L11) (`TARGET_PREFIX = "Prometheus/"`) and [config.py](file:///C:/Users/saive/prometheus-m5/prometheus/config.py#L220-L238).
+- **Risk:** If you run a second isolated test/staging server on Windows with `PROMETHEUS_HOME=<temp_folder>` (outside `pytest`) and call `set_secret` or `delete_secret`, it reads/overwrites/deletes your real `Prometheus/<KEY_NAME>` keys in Windows Credential Manager because `TARGET_PREFIX` is global per Windows account, not scoped by `data_dir()`.
+- **Closed 8 Dec 2026 (Q5, reviewer): another data folder gets `Prometheus-<hash>/`; the usual one keeps `Prometheus/`.**

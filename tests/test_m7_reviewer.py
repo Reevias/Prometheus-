@@ -120,3 +120,28 @@ def test_q4_windows_tests_use_their_own_credential_manager_prefix(tmp_home):
     assert keystore.read("OPENROUTER_API_KEY") == "sk-or-q4-test-value"
     assert "OPENROUTER_API_KEY" not in (config.data_dir() / ".env").read_text(encoding="utf-8") \
         if (config.data_dir() / ".env").exists() else True
+
+
+# -- Q5: another data folder never shares the owner's keys -----------------------------------------------------------
+def test_q5_another_data_folder_gets_its_own_key_names(tmp_path, monkeypatch):
+    import os
+    import sys
+
+    from prometheus.safety import keystore
+
+    monkeypatch.setattr(keystore, "TARGET_PREFIX", "Prometheus/")          # the real default (not the tests' one)
+    monkeypatch.setenv("PROMETHEUS_HOME", str(tmp_path / "a"))
+    a = keystore.current_prefix()
+    monkeypatch.setenv("PROMETHEUS_HOME", str(tmp_path / "b"))
+    b = keystore.current_prefix()
+    assert a != "Prometheus/" and b != "Prometheus/" and a != b and a.startswith("Prometheus-")
+    assert keystore._target("GITHUB_TOKEN", None) == b + "GITHUB_TOKEN"
+    if sys.platform == "win32" and os.environ.get("LOCALAPPDATA"):
+        default = os.path.join(os.environ["LOCALAPPDATA"], "Prometheus")
+    else:
+        default = os.path.join(os.path.expanduser("~"), ".local", "share", "prometheus")
+    monkeypatch.setenv("PROMETHEUS_HOME", default)                          # the usual folder, set by hand
+    assert keystore.current_prefix() == "Prometheus/"
+    monkeypatch.delenv("PROMETHEUS_HOME")
+    assert keystore.current_prefix() == "Prometheus/"
+

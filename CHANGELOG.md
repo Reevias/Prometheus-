@@ -6,6 +6,7 @@
 - Earlier M8 steps (8.1 project memory layers, 8.4 one search over facts, notes and files, 8.6 guessed memories) are described in `docs/m8/M8_PLAN.md`.
 
 ## Prometheus 3.0, M7 (on the prometheus-v3 branch, not released yet)
+- **Your keys stay yours (M7 review Q5):** a second copy of Prometheus started with another data folder now keeps its own keys in Credential Manager and can't touch yours.
 - **Key changes are recorded (M7 review Q3):** every key you save or remove now shows in the activity record by its name (never the key itself).
 - **Backups keep your keys (M7 review Q2):** since your keys moved into Windows Credential Manager, backups now carry them again, sealed with your backup's own lock; restoring on a new PC puts them back.
 - **Keys move by themselves (M7 review Q1):** keys still in the `.env` file now move into Windows Credential Manager the first time Prometheus starts (not on the cloud copy); you get one notice saying how many moved.
