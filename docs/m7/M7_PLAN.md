@@ -76,6 +76,11 @@ Each builder does the items in order, a failing test first each time.
 4. Write `docs/security/ACTION_MAP.md`; list the gaps at the end of this plan under "7.0 findings".
 
 ### 7.1 Per-project permissions (builder: Sonnet · enforcement review: Opus)
+**Opus enforcement review (7 Dec 2026, of `0e177ba`, `c2ed760`):** turning a tool off per project is enforced at
+the one check point and recorded; a project rule can't loosen today's rule (checked in `ProjectRules.set`); rule
+changes are recorded. Findings for the reviewer: Q26 (global "asks" still relies on each agent), Q27 (two uses in
+one step), Q28 (yes without a step reusable), Q29 (fails open), Q30 (side doors not shown) in
+`docs/m7/REVIEW_QUEUE.md`.
 1. Store per project: each tool allowed / asks / off; a new project copies today's rules (`safety/permissions.py`).
 2. One check at the single place where tools are run (the M3 tool runner and the M6 runtime), used by every agent,
    own agent (M5.4), automation and the phone. The project's rule can only make a tool stricter, never looser than
