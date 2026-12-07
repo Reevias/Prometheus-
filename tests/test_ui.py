@@ -33,7 +33,7 @@ def test_send_message_runs_task_and_shows_answer(app_client):
             return TaskOutcome(1, "done", "Sorted 3 files.")
 
     services.orchestrator = FakeOrchestrator()
-    services.start_task = lambda chat_id, text: services.orchestrator.run(chat_id, text)
+    services.start_task = lambda chat_id, text, **kw: services.orchestrator.run(chat_id, text)
     chat = services.store.create_chat("Main")
     resp = client.post("/api/v3/send", data={"text": "sort my Downloads", "chat_id": str(chat)}, headers=h)
     assert resp.status_code == 200 and resp.json()["chat_id"] == chat

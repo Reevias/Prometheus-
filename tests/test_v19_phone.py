@@ -49,7 +49,7 @@ def test_upload_from_the_phone(app_client):
     ua = {"user-agent": "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 Mobile Safari/537.36"}
     chat = services.store.create_chat("c")
     asked = []
-    services.start_task = lambda c, t, read_only=False: asked.append(t)
+    services.start_task = lambda c, t, read_only=False, typed=False: asked.append(t)
     photo = [("files", ("receipt.jpg", PNG, "image/jpeg"))]
     assert client.post("/api/v3/send", data={"text": "", "chat_id": str(chat)}, files=photo,
                        headers=ua).status_code == 403                                   # needs CSRF
