@@ -140,10 +140,14 @@ class Services:
             report_progress("")
         return ok
 
-    def start_task(self, chat_id: int, text: str, read_only: bool = False) -> threading.Thread:
-        """Run a task in the background so the browser can keep polling. read_only: only reading steps run."""
+    def start_task(self, chat_id: int, text: str, read_only: bool = False, typed: bool = False) -> threading.Thread:
+        """Run a task in the background so the browser can keep polling. read_only: only reading steps run.
+        typed: the owner typed this request themselves (only then are remembered "always" rules used: M7 A14)."""
         def work():
             from prometheus.jobs import limits
+            from prometheus.safety.approvals import OWNER_TYPED
+
+            OWNER_TYPED.set(bool(typed))
 
             started, outcome = time.monotonic(), None
             self.running[chat_id] = True

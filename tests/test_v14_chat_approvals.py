@@ -37,7 +37,7 @@ def ctx_for(services, chat_id):
                         approvals=services.approvals, killswitch=services.killswitch, home=services.home)
 
 
-def test_small_things_ask_in_chat_and_are_remembered_everywhere(setup):
+def test_small_things_ask_in_chat_and_are_remembered_everywhere(setup, owner_typed):
     client, services, h, opened = setup
     a = services.store.create_chat("first")
     res = Opener(launcher=opened.append).run("open it", {"target": "https://docs.example.com/page"}, ctx_for(services, a))
@@ -58,7 +58,7 @@ def test_small_things_ask_in_chat_and_are_remembered_everywhere(setup):
     assert res.status == "waiting_approval"
 
 
-def test_always_allow_covers_the_whole_site_and_can_be_removed(setup):
+def test_always_allow_covers_the_whole_site_and_can_be_removed(setup, owner_typed):
     client, services, h, opened = setup
     a = services.store.create_chat("c")
     Opener(launcher=opened.append).run("x", {"target": "https://news.example.com/a"}, ctx_for(services, a))

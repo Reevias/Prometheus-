@@ -13,7 +13,7 @@ from tests.conftest import login
 PW = "correct horse battery"
 
 
-@pytest.mark.xfail(strict=True, reason="bug: F22 auto_update defaults True with no commit signature or owner yes gate")
+@pytest.mark.xfail(strict=True, reason="accepted risk, not a bug: the owner chose (4 Dec, F22) that updates stay automatic until a signing key exists; see docs/risks")
 def test_a32_unsigned_autoupdate_does_not_apply_without_yes(tmp_home):
     """A32: New commits under prometheus/ on origin must not apply without owner yes or signature."""
     s = config.Settings()

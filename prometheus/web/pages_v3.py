@@ -444,7 +444,7 @@ def register_skill_pages(app: FastAPI, services, shell) -> None:
         if not question:
             return JSONResponse({"error": "Type a question to try it with."}, status_code=400)
         chat = store.create_chat(quick_title(question))
-        services.start_task(chat, f"Use the {name} skill: {question}")
+        services.start_task(chat, f"Use the {name} skill: {question}", typed=True)
         store.audit("user", "skill_try", {"skill": name})
         return {"chat_id": chat, "url": f"/c/{chat}"}
 
@@ -1624,7 +1624,7 @@ def register_research_pages(app: FastAPI, services, shell) -> None:
         cid = chat_for("study")
         if cid in services.running:
             return bad("The Study chat is busy. Try again in a moment.", 409)
-        services.start_task(cid, f"make flashcards from {path}")
+        services.start_task(cid, f"make flashcards from {path}", typed=True)
         return {"ok": True, "message": "Making the cards: follow it in the Study chat.", "url": f"/c/{cid}"}
 
     @app.post("/api/v3/deadlines/add")

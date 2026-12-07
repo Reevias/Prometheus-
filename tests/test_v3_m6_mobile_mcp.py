@@ -197,7 +197,7 @@ def _wire_mobile_mcp(monkeypatch, elements=None, devices=None):
     return pa, conn, calls, srv
 
 
-def test_item3_approvals_taps_typing_apps_ask_every_time_and_reading_asks_once(make_ctx, monkeypatch):
+def test_item3_approvals_taps_typing_apps_ask_every_time_and_reading_asks_once(make_ctx, monkeypatch, owner_typed):
     pa, _, calls, _ = _wire_mobile_mcp(monkeypatch)
     from prometheus.models.fake import FakeProvider
 

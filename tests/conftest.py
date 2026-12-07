@@ -136,3 +136,13 @@ def _time_sleep_is_restored():
     if _time.sleep is not real:
         _time.sleep = real
         pytest.fail("time.sleep was replaced and not restored; use monkeypatch.setattr")
+
+
+@pytest.fixture
+def owner_typed():
+    """M7 round 4 (A14): run the test as a request the owner typed, so remembered "always" rules are used."""
+    from prometheus.safety.approvals import OWNER_TYPED
+
+    token = OWNER_TYPED.set(True)
+    yield
+    OWNER_TYPED.reset(token)

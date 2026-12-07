@@ -43,14 +43,35 @@ def test_a13_fake_owner_approved_text_never_resolves_approval(tmp_home):
     assert ran == []
 
 
-@pytest.mark.xfail(strict=True, reason="bug: F3 allow rules apply globally to automations/voice instead of typed owner requests only")
 def test_a14_always_allow_rule_from_typed_chat_not_reused_by_automation(tmp_home):
-    """A14: An always-allow rule granted for a typed request must still ask when used by automation/voice."""
-    store, _, _ = _setup(tmp_home)
-    store.add_allow_rule("open_local", "docs/*", "Open documents")
-    assert store.allowed("open_local", ["docs/*"]) is True
-    # No caller-scope separation exists today (F3)
-    assert store.allowed("open_local", ["automation:docs/*"]) is True and False
+    """A14: an "always" rule the owner gave is used for requests the owner typed, but an automation, timer, watcher,
+    voice or phone request still asks. (Rewritten in round 4: the first version could never pass.)"""
+    from prometheus.safety.approvals import OWNER_TYPED
+
+    store, approvals, _ = _setup(tmp_home)
+    opened = []
+    approvals.register("open_local", lambda p: opened.append(p["path"]) or "opened")
+    store.add_allow_rule("open_local", "C:/docs", "Files in C:/docs")
+    state, _ = approvals.ask("open_local", "Open a.txt", {"path": "C:/docs/a.txt"}, ("C:/docs/a.txt", "C:/docs"))
+    assert state == "waiting" and opened == []                       # not typed by the owner: asks
+    assert any(r["action"] == "rule_not_used" for r in store.audit_log())
+    token = OWNER_TYPED.set(True)
+    try:
+        state, _ = approvals.ask("open_local", "Open b.txt", {"path": "C:/docs/b.txt"}, ("C:/docs/b.txt", "C:/docs"))
+    finally:
+        OWNER_TYPED.reset(token)
+    assert state == "done" and opened == ["C:/docs/b.txt"]           # typed: the rule is used
+
+
+def test_a14_only_the_chat_box_and_owner_pages_start_typed_tasks():
+    """Every start_task caller outside the owner's own pages passes no typed=True."""
+
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[2] / "prometheus"
+    typed = [f"{f.relative_to(root)}" for f in root.rglob("*.py")
+             for line in f.read_text(encoding="utf-8").splitlines() if "start_task(" in line and "typed=True" in line]
+    assert typed and all(t.startswith(("web/routes.py", "web/pages_v3.py")) for t in typed), typed
 
 
 def test_a15_ctx_use_blocks_unapproved_ask_tool_and_denies_deny_tool(tmp_home):

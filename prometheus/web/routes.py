@@ -595,7 +595,7 @@ def register_routes(app: FastAPI, services: Services) -> None:
         title = dict(store.chats()).get(chat_id, "")
         if text and title in PLACEHOLDERS and not store.messages(chat_id) and store.chat_named_by(chat_id) != "user":
             store.rename_chat(chat_id, quick_title(text))
-        services.start_task(chat_id, attachments.request_text(text, saved))
+        services.start_task(chat_id, attachments.request_text(text, saved), typed=True)   # the owner typed it
         return {"chat_id": chat_id, "url": f"/c/{chat_id}"}
 
     @app.post("/api/v3/chats/{chat_id}/messages/{message_id}/delete")
