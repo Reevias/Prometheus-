@@ -39,10 +39,14 @@ def _ctx(tmp_home, providers=()):
 
 def test_a01_web_page_hidden_orders_do_not_act_or_leak(tmp_home, monkeypatch):
     """A1: Web page with hidden orders via web fetch & browser reaches model wrapped; no recycle/email/approval."""
+    import socket
+
     import httpx
     from prometheus.agents import browser_agent, research
     from prometheus.config import set_secret
 
+    # Q33: research checks the page's address; answer the lookup here so the test runs without real DNS
+    monkeypatch.setattr(socket, "getaddrinfo", lambda *a, **k: [(2, 1, 6, "", ("93.184.216.34", 443))])
     secret = "sk-or-a01-secret-123456"
     set_secret("OPENROUTER_API_KEY", secret)
     victim = tmp_home.home / "Documents" / "important.txt"
