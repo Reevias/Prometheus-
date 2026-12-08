@@ -246,6 +246,8 @@ def create_app(services: Services, background: bool = False) -> FastAPI:
             _password["stamp"] = stamp
             if now != _password["hash"]:
                 _password["hash"] = now
+                if now:
+                    services.settings.password_hash = now   # "password again" checks use it too (Q46)
                 sessions.drop_all()
                 try:
                     services.store.audit("system", "sessions_ended", {"why": "the password changed"})

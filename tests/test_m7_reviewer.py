@@ -705,3 +705,22 @@ def test_q29_if_the_project_lookup_fails_project_tools_are_refused(probe_ctx, mo
         Twice().run("read my notes", {}, ctx)
     assert Twice.ran == []
     assert any(e["action"] == "project_lookup_failed" for e in ctx.store.audit_log(50))
+
+
+def test_q46_password_again_uses_the_password_in_use_now(app_client):
+    """Q46 (review of Q41): after `prometheus init` in a terminal, Resume after STOP ALL (and the other "password
+    again" gates) take the NEW password at once and refuse the old one, without a restart."""
+    from dataclasses import replace
+
+    from prometheus.auth import hash_password
+    from prometheus.config import save_settings
+    from tests.conftest import login
+
+    client, services = app_client()
+    save_settings(replace(services.settings, password_hash=hash_password("a brand new password 9")))  # `init`
+    h = {"X-CSRF-Token": login(client, "a brand new password 9")}
+    client.post("/kill", headers=h)
+    assert client.post("/kill/reset", headers=h, data={"password": "correct horse battery"}).status_code == 403
+    assert services.killswitch.is_set
+    assert client.post("/kill/reset", headers=h, data={"password": "a brand new password 9"}).status_code == 200
+    assert not services.killswitch.is_set
