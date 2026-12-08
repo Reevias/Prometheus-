@@ -50,8 +50,9 @@ def _other_secrets() -> list[str]:
     except SecretsUnreadable as e:                         # can't check for keys: nothing goes up (review Q6)
         raise RuntimeRefused("Your keys can't be checked right now (Windows Credential Manager didn't answer), so "
                              "nothing was sent to Cloudroom. Try again in a moment.") from e
-    except Exception:                                      # noqa: BLE001
-        return []
+    except Exception as e:                                 # noqa: BLE001 - any other error: refuse too (review Q40)
+        raise RuntimeRefused("Your keys couldn't be checked, so nothing was sent to Cloudroom. Try again in a "
+                             "moment.") from e
 
 
 def _token_from_keys() -> str:

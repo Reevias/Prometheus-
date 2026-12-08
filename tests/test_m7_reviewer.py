@@ -454,3 +454,17 @@ def test_q25_the_leak_check_sends_nothing_while_stopped(app_client, monkeypatch)
     client.post("/kill", headers=h)
     r = client.post("/security/pwned", data={"password": "Tr0ub4dor&3"}, headers=h)
     assert r.status_code == 423 and "Resume" in r.json()["message"] and calls == []
+
+
+def test_q40_cloudroom_sends_nothing_when_the_key_check_fails_any_way(monkeypatch):
+    """Q40 (review of Q6): any error while reading the owner's keys refuses the Cloudroom task (no key check, no
+    send), not only "Credential Manager didn't answer"."""
+    from prometheus.runtime import RuntimeRefused, cloudroom
+    from prometheus.safety import secrets as _secrets
+
+    def broken():
+        raise ValueError("the .env file is damaged")
+
+    monkeypatch.setattr(_secrets, "known_secret_values", broken)
+    with pytest.raises(RuntimeRefused):
+        cloudroom._other_secrets()
