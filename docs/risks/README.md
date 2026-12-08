@@ -33,6 +33,7 @@ than deleting it. A new risk gets the next free number (R-1, R-2, …).
 | [m7_7_2_keystore.md](m7_7_2_keystore.md) | M7 step 7.2 (Windows Credential Manager) | 9 |
 | [m7_7_7_leak_check.md](m7_7_7_leak_check.md) | M7 step 7.7 (Has my password leaked?) | 5 |
 | [m7_7_5_attacks.md](m7_7_5_attacks.md) | M7 step 7.5 (Attack suite A1–A40) | 4 |
+| [m7_laptop_check.md](m7_laptop_check.md) | M7 live laptop check | 4 |
 | [m8_8_1_layers.md](m8_8_1_layers.md) | M8 8.0 test set and 8.1 memory layers | 6 |
 
 **The three biggest today:** R-1 (updates run unsigned code with no yes, your choice), R-2 (asking isn't checked in
