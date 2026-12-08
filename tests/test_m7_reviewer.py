@@ -491,3 +491,20 @@ def test_q24_a_password_typed_in_the_chat_is_never_kept_or_sent_to_an_ai(app_cli
     assert "(hidden: possible password)" in saved
     out = services.orchestrator.run(chat, "what was leaked in the news today?")    # an ordinary question still works
     assert "Security page" not in out.answer
+
+
+def test_q36_a_key_that_can_never_move_is_said_once_not_on_every_start(app_client, monkeypatch):
+    """Q36 (review of Q1): a key that keeps failing to move (too long for Credential Manager, say) is recorded and
+    told once; the next start with the same failure says nothing new, a different failure is told again."""
+    from prometheus import config
+
+    failing = {"moved": [], "failed": [{"name": "CALENDAR_LINKS", "error": "too long"}], "message": "1 key couldn't move"}
+    monkeypatch.setattr(config, "migrate_env_to_keystore", lambda: dict(failing))
+    _, services = app_client()
+    rows = lambda: [r for r in services.store.audit_log(200) if r["action"] == "keys_moved"]   # noqa: E731
+    assert len(rows()) == 1
+    app_client()
+    assert len(rows()) == 1                                         # same failure again: nothing new
+    failing["failed"] = [{"name": "GOOGLE_CLIENT", "error": "too long"}]
+    app_client()
+    assert len(rows()) == 2                                         # a new failure is told

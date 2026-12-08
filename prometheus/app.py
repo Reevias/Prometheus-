@@ -315,9 +315,12 @@ def build_services(settings: Settings, providers: dict[str, Provider] | None = N
         keys_moved = migrate_env_to_keystore()
     except Exception:                    # noqa: BLE001 - a failed move leaves the keys where they were
         keys_moved = {}
+    failed_keys = sorted(f.get("name", "") for f in keys_moved.get("failed") or [])
+    if failed_keys == (store.kv_get("keys_failed_to_move") or []) and not keys_moved.get("moved"):
+        keys_moved = {}                  # the same keys failed last start too: said once, not on every start (Q36)
+    store.kv_set("keys_failed_to_move", failed_keys)
     if keys_moved.get("moved") or keys_moved.get("failed"):
-        store.audit("system", "keys_moved", {"moved": list(keys_moved.get("moved") or []),
-                                             "failed": [f.get("name", "") for f in keys_moved.get("failed") or []]})
+        store.audit("system", "keys_moved", {"moved": list(keys_moved.get("moved") or []), "failed": failed_keys})
     store.mark_interrupted()
     from prometheus.jobs.store import JobStore
 
