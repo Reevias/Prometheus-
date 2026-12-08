@@ -17,6 +17,7 @@ import io
 import json
 import os
 import secrets
+import shutil
 import sqlite3
 import struct
 import tempfile
@@ -394,7 +395,8 @@ def restore(file: Path, code: str, data: Path, home: Path, overwrite: bool = Fal
         decrypt_file(Path(file), plain, code)
         if (data / "memory.db").exists():
             (data / "memory.db").replace(data / "memory.db.before-restore")
-        n, keys = 0, 0
+        n, keys, kept = 0, 0, 0
+        aside = data / "before-restore" / time.strftime("%Y-%m-%d %H-%M-%S")
         with zipfile.ZipFile(plain) as z:
             for item in z.infolist():
                 name = item.filename
@@ -420,8 +422,15 @@ def restore(file: Path, code: str, data: Path, home: Path, overwrite: bool = Fal
                 if base not in target.parents:                 # each file stays inside its own folder
                     raise BackupError("The backup has a file pointing outside its folder; stopped.")
                 target.parent.mkdir(parents=True, exist_ok=True)
+                if not name.startswith("data/") and target.is_file():
+                    # a document of today is kept, not lost, when the backup's copy is written over it (Q19)
+                    keep = aside / name.split("/", 1)[0] / target.relative_to(base)
+                    keep.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copy2(target, keep)
+                    kept += 1
                 with z.open(item) as src, open(target, "wb") as dst:
                     dst.write(src.read())
                 n += 1
     return (f"Restored {n} files" + (f" and {keys} keys" if keys else "")
+            + (f". The {kept} files it wrote over are kept in {aside}" if kept else "")
             + ". Start Prometheus and sign in with your usual password.")

@@ -10,6 +10,7 @@
 - Earlier M8 steps (8.1 project memory layers, 8.4 one search over facts, notes and files, 8.6 guessed memories) are described in `docs/m8/M8_PLAN.md`.
 
 ## Prometheus 3.0, M7 (on the prometheus-v3 branch, not released yet)
+- Undo (System → Activity, or "undo that") now also brings back a deleted chat or task, a removed skill, a moved calendar event's old time and an Anki export you had edited; a backup restore keeps each document it writes over
 - STOP ALL and the end of a git clone or sandbox run now also end programs those started in a session of their own (Linux; on Windows the Job Object already covers them, NOT VERIFIED here)
 - Q31: two flaky Windows checks fixed: the click-through waits for its server, and stopping a program on Windows closes its Job Object first (the whole tree ends at once).
 - Q46: after a password change in a terminal, Resume and the other "password again" checks take the new password at once.

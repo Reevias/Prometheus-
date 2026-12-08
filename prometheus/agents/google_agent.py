@@ -82,7 +82,16 @@ def event_handler(payload: dict) -> str:
     try:
         g = google()
         if payload.get("action") == "move_event":
+            try:
+                was = g.event(str(payload["id"]))         # where it was, so "undo" can move it back (M7 review Q19)
+            except Exception:
+                was = None
             g.move_event(str(payload["id"]), float(payload["start"]), int(payload.get("minutes") or 60))
+            if UNDO_STORE is not None and was:
+                from prometheus import undo
+
+                undo.record(UNDO_STORE, "google_event_move", f"moved a calendar event to {describe(float(payload['start']))}",
+                            {"id": str(payload["id"]), "start": float(was["start"]), "minutes": int(was["minutes"])})
             return f"Moved it to {describe(float(payload['start']))}."
         made = g.add_event(str(payload["title"]), float(payload["start"]), int(payload.get("minutes") or 60),
                            str(payload.get("location") or ""))

@@ -1,12 +1,14 @@
 # STOP ALL, the activity record, undo
 
-## R-11 Undo still misses some things — **Low** · 7.3 item 5 (partly closed 7 Dec)
+## R-11 Undo still misses some things — **Low** · 7.3 item 5 (partly closed 7 and 8 Dec)
 - **Since 7 Dec:** one list on System → Activity, kept 90 days: memory saves/changes/forgets, cancelled reminders and
   automations, Features switches, removed allow rules and removed own agents can be undone, plus the old kinds.
   Things that can't (sent email, recycled files) say why next to the entry.
-- **Still can't be undone:** removing a skill, deleting a chat or task, moving a calendar event, overwriting an
-  export, restoring a backup over Documents, Settings changes outside Features (`web/routes.py`, no `undo.record`
-  call in those routes). A recycled file has to be restored from the Recycle Bin by hand.
+- **Since 8 Dec (review Q19):** deleting a chat or a task, removing a skill (kept aside 90 days in
+  `data/removed-skills`), moving a calendar event and writing over an Anki export can be undone too; a backup restore
+  keeps each document it writes over in `data/before-restore/<time>/`.
+- **Still can't be undone:** Settings changes outside Features. A deleted chat comes back without its saved topic
+  summaries (its messages, search and chat file do come back). A recycled file has to be restored from the Recycle Bin by hand.
 - **Not tested:** undo on Windows (NOT VERIFIED; only Linux tests in `tests/test_m7_stop_part2.py`). Undo of a
   memory "change" re-adds the old text as a new memory with a new id, so links from elsewhere to the old id are lost.
 - **Would close it:** an `undo.record` call (with what is needed to put it back) in each of those routes, and an

@@ -803,6 +803,11 @@ def register_routes(app: FastAPI, services: Services) -> None:
         if chat_id in services.running:
             return Response("Stop the running task first (STOP ALL), then delete the chat.", status_code=409)
         if chat_id in dict(store.chats()):
+            from prometheus import undo
+
+            title = dict(store.chats())[chat_id]
+            undo.record(store, "chat", f"deleted the chat \u201c{title[:80]}\u201d",       # M7 review Q19
+                        {"chat_id": chat_id, "rows": undo.snapshot_chat(store, chat_id)})
             topics = store.delete_chat(chat_id)
             if services.archive:
                 services.archive.forget(chat_id, topics)

@@ -877,3 +877,166 @@ def test_q30_a_tool_turned_off_in_the_project_is_refused_when_started_from_a_sid
     assert len(refused) >= 2 and all(e["detail"]["tool"] == "web_search" for e in refused)
 
 
+# -- Q19: undo for a deleted chat or task, a removed skill, a moved calendar event, an overwritten export, a restore --
+def _undo_row(store, kind):
+    from prometheus import undo
+
+    undo._ready(store)
+    rows = store._rows("SELECT id FROM undo_log WHERE kind = ? AND undone = 0 ORDER BY id DESC LIMIT 1", (kind,))
+    assert rows, f"nothing of kind {kind!r} on the undo list"
+    return {"source": "log", "id": rows[0]["id"]}
+
+
+def test_q19_a_deleted_chat_comes_back_with_its_messages_tasks_and_search(app_client):
+    from prometheus import undo
+    from tests.conftest import login
+
+    client, services = app_client()
+    h = {"X-CSRF-Token": login(client)}
+    store = services.store
+    chat = store.create_chat("Bike plans")
+    store.add_message(chat, "user", "my bike is a blue tandem")
+    store.add_message(chat, "assistant", "noted")
+    tid = store.create_task(chat, "plan a ride")
+    store.add_step(tid, "research", "look it up", {"query": "routes"})
+    store.add_chat_note(chat, "bring water")
+    rid = store.add_reminder(chat, "pump tyres", 9e9)
+    assert client.post(f"/chats/{chat}/delete", headers=h).status_code == 204
+    assert chat not in dict(store.chats())
+    said = undo.perform(services, _undo_row(store, "chat"))
+    assert said.startswith("Undone"), said
+    assert dict(store.chats())[chat] == "Bike plans"
+    assert [m.text for m in store.messages(chat)] == ["my bike is a blue tandem", "noted"]
+    assert store.task(tid)["text"] == "plan a ride" and len(store.steps(tid)) == 1
+    assert any(r["chat_id"] == chat for r in store.search_chats("tandem"))
+    assert store._rows("SELECT state FROM reminders WHERE id = ?", (rid,))[0]["state"] == "waiting"
+    uid = store._rows("SELECT uid FROM chats WHERE id = ?", (chat,))[0]["uid"]
+    assert uid not in (store.kv_get("deleted_chats", []) or [])      # the cloud copy won't delete it again
+
+
+def test_q19_a_deleted_task_comes_back(app_client):
+    from prometheus import undo
+    from tests.conftest import login
+
+    client, services = app_client()
+    h = {"X-CSRF-Token": login(client)}
+    store = services.store
+    chat = store.create_chat("t")
+    tid = store.create_task(chat, "sort my photos")
+    store.add_step(tid, "files", "sort", {"folder": "Pictures"})
+    store.set_task_status(tid, "done", "sorted")
+    assert client.post(f"/api/v3/tasks/{tid}/delete", headers=h).json() == {"deleted": tid}
+    assert not store.task(tid)
+    assert undo.perform(services, _undo_row(store, "task")).startswith("Undone")
+    assert store.task(tid)["text"] == "sort my photos" and len(store.steps(tid)) == 1
+
+
+def test_q19_a_removed_skill_comes_back_with_its_switch(app_client):
+    from prometheus import undo
+    from tests.conftest import login
+    from tests.test_v3_m2_pages import _user_skill
+
+    client, services = app_client()
+    h = {"X-CSRF-Token": login(client)}
+    folder = _user_skill(services, refs={"style.md": "short lines"})
+    from prometheus.features import set_skill_on
+
+    set_skill_on(services.settings, "my-notes", False)
+    assert client.post("/api/v3/skills/my-notes/remove", headers=h).json() == {"removed": "my-notes"}
+    assert not folder.exists()
+    assert undo.perform(services, _undo_row(services.store, "skill")).startswith("Undone")
+    assert (folder / "SKILL.md").exists() and (folder / "references" / "style.md").read_text() == "short lines"
+    from prometheus.features import skill_on
+
+    assert skill_on(services.settings, "my-notes") is False                # its switch is as it was
+
+
+def test_q19_a_moved_calendar_event_moves_back(app_client, monkeypatch):
+    from prometheus import undo
+    from prometheus.agents import google_agent as ga
+
+    client, services = app_client()
+
+    class Fake:
+        moved = []
+
+        def event(self, event_id):
+            return {"id": event_id, "start": 1_800_000_000.0, "minutes": 45}
+
+        def move_event(self, event_id, start, minutes=60):
+            self.moved.append((event_id, start, minutes))
+            return {}
+
+    fake = Fake()
+    monkeypatch.setattr(ga, "CLIENT", fake)
+    ga.event_handler({"action": "move_event", "id": "ev1", "start": 1_800_090_000.0, "minutes": 45})
+    assert undo.perform(services, _undo_row(services.store, "google_event_move")).startswith("Undone")
+    assert fake.moved == [("ev1", 1_800_090_000.0, 45), ("ev1", 1_800_000_000.0, 45)]
+
+
+def test_q19_an_overwritten_export_can_be_put_back(app_client):
+    from prometheus import undo
+    from prometheus.agents import study_agent
+    from tests.conftest import login
+
+    client, services = app_client()
+    h = {"X-CSRF-Token": login(client)}
+    study_agent.STUDY.add("physics", "Unit of force?", "newton")
+    client.post("/api/v3/study/export", data={"deck": "physics"}, headers=h)
+    path = services.home / "Documents" / "Prometheus Study" / "physics (Anki).txt"
+    path.write_text("my own edits", encoding="utf-8")
+    client.post("/api/v3/study/export", data={"deck": "physics"}, headers=h)
+    assert "newton" in path.read_text(encoding="utf-8")
+    assert undo.perform(services, _undo_row(services.store, "file_content")).startswith("Undone")
+    assert path.read_text(encoding="utf-8") == "my own edits"
+
+
+def test_q19_a_restore_keeps_each_document_it_replaces(tmp_path):
+    import os
+    import zipfile
+
+    from prometheus import backup
+
+    data, home = tmp_path / "data", tmp_path / "home"
+    (home / "Documents").mkdir(parents=True)
+    data.mkdir()
+    (home / "Documents" / "essay.txt").write_text("today's essay", encoding="utf-8")
+    plain, sealed = tmp_path / "b.zip", tmp_path / "b.prombackup"
+    with zipfile.ZipFile(plain, "w") as z:
+        z.writestr("documents/essay.txt", "old essay")
+        z.writestr("documents/new.txt", "only in the backup")
+    code, salt = "code-1234-5678", os.urandom(16)
+    backup.encrypt_file(plain, sealed, salt, backup.derive_key(code, salt))
+    said = backup.restore(sealed, code, data, home, overwrite=True)
+    assert (home / "Documents" / "essay.txt").read_text(encoding="utf-8") == "old essay"
+    assert (home / "Documents" / "new.txt").read_text(encoding="utf-8") == "only in the backup"
+    kept = list((data / "before-restore").rglob("essay.txt"))
+    assert len(kept) == 1 and kept[0].read_text(encoding="utf-8") == "today's essay"
+    assert not list((data / "before-restore").rglob("new.txt"))           # nothing was there to keep
+    assert "before-restore" in said
+
+
+def test_q19_the_calendar_reads_where_an_event_was_and_old_removed_skills_are_cleared(tmp_path, monkeypatch):
+    import time as _t
+    from datetime import datetime, timezone
+    from types import SimpleNamespace
+
+    from prometheus import undo
+    from prometheus.connectors.google import Google
+
+    asked = []
+
+    def call(self, method, url, **kw):
+        asked.append((method, url))
+        return SimpleNamespace(json=lambda: {"start": {"dateTime": "2027-01-15T08:00:00Z"},
+                                             "end": {"dateTime": "2027-01-15T08:45:00Z"}})
+
+    monkeypatch.setattr(Google, "_call", call)
+    was = Google.event(SimpleNamespace(_call=lambda m, u, **kw: call(None, m, u, **kw)), "ev1")
+    assert asked[0][0] == "GET" and asked[0][1].endswith("/ev1")
+    assert was == {"id": "ev1", "start": datetime(2027, 1, 15, 8, tzinfo=timezone.utc).timestamp(), "minutes": 45}
+    aside = tmp_path / "removed-skills"
+    (aside / "100-old").mkdir(parents=True)
+    (aside / f"{int(_t.time())}-new").mkdir()
+    undo.prune_removed_skills(aside)
+    assert [p.name.split("-", 1)[1] for p in aside.iterdir()] == ["new"]

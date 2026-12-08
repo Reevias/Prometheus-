@@ -36,6 +36,66 @@ def record(store, kind: str, summary: str, data: dict, now: float | None = None)
         pass            # never let the undo record stop the real action
 
 
+# rows a deleted chat or task is put back from (M7 review Q19). The chat's saved topic summaries (documents and
+# chat_segments) are not kept: they are made again from the messages as the chat goes on.
+_SEARCHED = {"messages": "message", "chat_notes": "chat_note", "agent_notes": "agent_note"}
+
+
+def _rows(store, sql: str, params: tuple) -> list[dict]:
+    return [dict(r) for r in store._rows(sql, params)]
+
+
+def snapshot_task(store, task_id: int) -> dict:
+    return {"tasks": _rows(store, "SELECT * FROM tasks WHERE id = ?", (task_id,)),
+            "steps": _rows(store, "SELECT * FROM steps WHERE task_id = ?", (task_id,)),
+            "agent_notes": _rows(store, "SELECT * FROM agent_notes WHERE task_id = ?", (task_id,))}
+
+
+def snapshot_chat(store, chat_id: int) -> dict:
+    rows = {"chats": _rows(store, "SELECT * FROM chats WHERE id = ?", (chat_id,)),
+            "messages": _rows(store, "SELECT * FROM messages WHERE chat_id = ?", (chat_id,)),
+            "chat_notes": _rows(store, "SELECT * FROM chat_notes WHERE chat_id = ?", (chat_id,)),
+            "outputs": _rows(store, "SELECT * FROM outputs WHERE chat_id = ?", (chat_id,)),
+            "tasks": [], "steps": [], "agent_notes": []}
+    for t in _rows(store, "SELECT id FROM tasks WHERE chat_id = ?", (chat_id,)):
+        for table, found in snapshot_task(store, t["id"]).items():
+            rows[table] += found
+    rows["waiting_reminders"] = [r["id"] for r in store._rows(
+        "SELECT id FROM reminders WHERE chat_id = ? AND state = 'waiting'", (chat_id,))]
+    return rows
+
+
+def _put_back(store, rows: dict) -> None:
+    """The same rows with the same ids, in one go; a row whose id was taken since is left out."""
+    with store._lock:
+        db = store._db
+        for table in ("chats", "messages", "chat_notes", "outputs", "tasks", "steps", "agent_notes"):
+            for row in rows.get(table, []):
+                cols = list(row)
+                cur = db.execute(f"INSERT OR IGNORE INTO {table} ({', '.join(cols)}) "
+                                 f"VALUES ({', '.join('?' * len(cols))})", [row[c] for c in cols])
+                if cur.rowcount and table in _SEARCHED:
+                    db.execute("INSERT INTO search_index (kind, ref_id, body) VALUES (?, ?, ?)",
+                               (_SEARCHED[table], row["id"], row["text"]))
+        db.executemany("UPDATE reminders SET state = 'waiting' WHERE id = ? AND state = 'cancelled'",
+                       [(int(i),) for i in rows.get("waiting_reminders", [])])
+        db.commit()
+
+
+def prune_removed_skills(aside, now: float | None = None) -> None:
+    """Removed skills are kept as long as the undo list keeps them (90 days), then deleted for good."""
+    import shutil
+
+    now = time.time() if now is None else now
+    try:
+        for kept in aside.iterdir():
+            stamp = kept.name.split("-", 1)[0]
+            if kept.is_dir() and not kept.is_symlink() and stamp.isdigit() and int(stamp) < now - KEEP_DAYS * 86400:
+                shutil.rmtree(kept, ignore_errors=True)
+    except OSError:
+        pass
+
+
 def _describe_run(run: dict, journal) -> str:
     try:
         entries = journal.load(run["id"])["entries"]
@@ -126,6 +186,47 @@ def perform(services, item: dict) -> str:
         save_settings(services.settings)
     elif kind == "allow_rule":
         store.add_allow_rule(str(data["kind"]), str(data["key"]), str(data.get("label") or ""))
+    elif kind == "chat":                         # a deleted chat with its messages, tasks and notes (Q19)
+        if store._rows("SELECT 1 FROM chats WHERE id = ?", (int(data["chat_id"]),)):
+            return "That chat is there already, so nothing was changed."
+        _put_back(store, data["rows"])
+        uid = (data["rows"].get("chats") or [{}])[0].get("uid")
+        if uid:                                  # so syncing with the cloud copy doesn't delete it again
+            store.kv_set("deleted_chats", [g for g in store.kv_get("deleted_chats", []) or [] if g != uid])
+        if getattr(services, "archive", None):
+            services.archive.sync(int(data["chat_id"]))
+    elif kind == "task":
+        if store.task(int(data["task_id"])):
+            return "That task is there already, so nothing was changed."
+        if not store._rows("SELECT 1 FROM chats WHERE id = ?", (int(data["chat_id"]),)):
+            return "Its chat was deleted, so the task can't come back on its own. Undo the chat first."
+        _put_back(store, data["rows"])
+    elif kind == "skill":                        # a removed skill's folder was kept aside, not deleted
+        from pathlib import Path
+
+        from prometheus.config import save_settings
+        from prometheus.features import set_skill_on
+
+        kept, folder = Path(data["kept"]), Path(data["folder"])
+        if folder.exists():
+            return "A skill with that name is there again, so nothing was changed."
+        if not kept.is_dir():
+            return "The removed skill's copy is gone (it is kept 90 days)."
+        kept.replace(folder)
+        set_skill_on(services.settings, data["name"], bool(data["on"]))
+        save_settings(services.settings)
+    elif kind == "google_event_move":
+        from prometheus.agents.google_agent import google
+
+        google().move_event(str(data["id"]), float(data["start"]), int(data["minutes"]))
+    elif kind == "file_content":                 # a file Prometheus wrote over (an export): the old text comes back
+        from pathlib import Path
+
+        home = Path(services.home).resolve()
+        path = Path(data["path"]).resolve()
+        if home not in path.parents:
+            return "That file isn't in your home folder, so it was left alone."
+        path.write_text(data["old"], encoding="utf-8")
     elif kind == "own_agent":
         from prometheus import own_agents
         from prometheus.config import save_settings

@@ -258,6 +258,10 @@ def register_pages(app: FastAPI, services, shell) -> None:
 
             resume.cancel(store, t["chat_id"])
             drop_paused_run(store, task_id)
+        from prometheus import undo
+
+        undo.record(store, "task", f"deleted the task \u201c{t['text'][:80]}\u201d",       # M7 review Q19
+                    {"task_id": task_id, "chat_id": t["chat_id"], "rows": undo.snapshot_task(store, task_id)})
         store.delete_task(task_id)
         store.audit("user", "delete_task", {"task": task_id, "text": t["text"][:200]})
         return {"deleted": task_id}
@@ -462,7 +466,15 @@ def register_skill_pages(app: FastAPI, services, shell) -> None:
         if folder.is_symlink() or not folder.is_dir() or folder.resolve().parent != Path(book.user).resolve():
             return JSONResponse({"error": "That skill's folder isn't where it should be, so it was left alone."},
                                 status_code=409)
-        shutil.rmtree(folder)
+        from prometheus import undo                          # kept aside 90 days so it can be undone (Q19)
+
+        aside = Path(book.user).parent / "removed-skills"
+        aside.mkdir(parents=True, exist_ok=True)
+        undo.prune_removed_skills(aside)
+        kept = aside / f"{int(time.time())}-{name}"
+        folder.replace(kept)
+        undo.record(store, "skill", f"removed the skill \u201c{name}\u201d",
+                    {"name": name, "folder": str(folder), "kept": str(kept), "on": skill_on(services.settings, name)})
         set_skill_on(services.settings, name, True)          # forget its switch too
         save_settings(services.settings)
         store.audit("user", "skill_remove", {"skill": name})
@@ -2472,6 +2484,18 @@ def register_switchover_pages(app: FastAPI, services, shell) -> None:
             return bad("Study isn't set up on this copy.", 409)
         if not deck.strip():
             return bad("Choose a deck.")
-        path = study_agent.STUDY.export_anki(deck.strip()[:80], services.home / "Documents" / "Prometheus Study")
+        from prometheus.study import deck_name
+
+        folder = services.home / "Documents" / "Prometheus Study"
+        before = folder / f"{deck_name(deck.strip()[:80])} (Anki).txt"
+        try:                                              # writing over an earlier export can be undone (Q19)
+            old = before.read_text(encoding="utf-8") if before.is_file() and not before.is_symlink() else None
+        except (OSError, UnicodeDecodeError):
+            old = None
+        path = study_agent.STUDY.export_anki(deck.strip()[:80], folder)
+        if old is not None and path == before:
+            from prometheus import undo
+
+            undo.record(store, "file_content", f"wrote over {path.name}", {"path": str(path), "old": old})
         return {"ok": True, "message": f"Saved {path.name} in Documents/Prometheus Study. In Anki: File → Import."}
 
