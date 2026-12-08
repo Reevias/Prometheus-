@@ -298,11 +298,32 @@ def get_secret(name: str) -> str | None:
 
         try:
             stored = keystore.read(name)
-        except OSError:
+        except OSError as e:
+            # told once per key (its NAME and the Windows error, never a value); once the keys moved out of .env, an
+            # old value left there is not used instead (M7 review Q23)
+            if name not in _READ_ERRORS_TOLD:
+                _READ_ERRORS_TOLD.add(name)
+                import logging
+
+                logging.getLogger("prometheus.keys").warning(
+                    "Couldn't read the key %s from Windows Credential Manager: %s", name, e)
+            if _env_keys_moved():
+                return os.environ.get(name) or None
             stored = None
         if stored:
             return stored
     return _read_env_file().get(name) or os.environ.get(name) or None
+
+
+_READ_ERRORS_TOLD: set[str] = set()
+
+
+def _env_keys_moved() -> bool:
+    """.env says its keys were moved to Windows Credential Manager."""
+    try:
+        return (data_dir() / ".env").read_text(encoding="utf-8").startswith(_ENV_MOVED_HEADER)
+    except OSError:
+        return False
 
 
 def _save_to_keystore(name: str, value: str) -> None:

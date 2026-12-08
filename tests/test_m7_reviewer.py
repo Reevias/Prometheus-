@@ -537,3 +537,29 @@ def test_q38_each_test_starts_without_another_tests_key_recorder():
     from prometheus import config
 
     assert config.KEY_RECORDER is None
+
+
+def test_q23_a_credential_manager_read_error_is_told_and_never_falls_back_to_moved_keys(tmp_home, fake_keystore,
+                                                                                      monkeypatch, caplog):
+    """Q23 (7.2 review): when Credential Manager can't be read, the key's NAME and the error are logged once (never
+    the value), and after the keys moved out of .env an old value left there is not used instead."""
+    import logging
+
+    from prometheus import config
+    from prometheus.safety import keystore
+
+    tmp_home.data.mkdir(parents=True, exist_ok=True)
+    (tmp_home.data / ".env").write_text(config._ENV_MOVED_HEADER + "GITHUB_TOKEN=ghp_old_value_from_before\n",
+                                        encoding="utf-8")
+
+    def broken(name, **kw):
+        raise OSError("Credential Manager didn't answer (error 1312)")
+
+    monkeypatch.setattr(keystore, "read", broken)
+    monkeypatch.delenv("GITHUB_TOKEN", raising=False)
+    monkeypatch.setattr(config, "_READ_ERRORS_TOLD", set())
+    with caplog.at_level(logging.WARNING):
+        assert config.get_secret("GITHUB_TOKEN") is None              # not the old .env value
+        assert config.get_secret("GITHUB_TOKEN") is None
+    said = [r.getMessage() for r in caplog.records if "GITHUB_TOKEN" in r.getMessage()]
+    assert len(said) == 1 and "1312" in said[0] and "ghp_" not in caplog.text
