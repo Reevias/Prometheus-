@@ -152,3 +152,54 @@ def test_the_reindex_command_runs_and_reports(tmp_home, capsys):
     assert cli.main(["memory", "reindex"]) in (0, 1)
     out = capsys.readouterr().out
     assert "No meaning model" in out or "Re-indexed" in out or "Everything already uses" in out
+
+
+def test_reindex_runs_as_a_job_from_the_memory_page(app_client):
+    """M8 review M10: started from Memory, shown on the Tasks page with progress, one at a time."""
+    import time
+
+    from conftest import login
+
+    client, services = app_client()
+    h = {"X-CSRF-Token": login(client)}
+    st = services.store
+    st.embedder = None
+    r = client.post("/api/v3/memory/reindex", headers=h)
+    assert r.status_code == 400 and "No meaning model" in r.json()["error"]
+    st.embedder = CountingEmbedder()
+    st.add_memory("Sam's cat is Biscuit")
+    st.embedder = CountingEmbedder()
+    st.embedder.model = "count-v2"
+    assert client.post("/api/v3/memory/reindex", headers=h).json()["ok"]
+    for _ in range(100):
+        jobs = services.jobs.list_jobs(kind="memory_reindex")
+        if jobs and jobs[-1].state == "done":
+            break
+        time.sleep(0.05)
+    job = services.jobs.list_jobs(kind="memory_reindex")[-1]
+    assert job.state == "done" and "Re-index" in job.title
+    assert st._rows("SELECT COUNT(*) FROM memory_vectors WHERE model != 'count-v2'")[0][0] == 0
+
+
+def test_reindex_job_stops_on_stop_all(app_client):
+    from prometheus.memory import reindex
+
+    client, services = app_client()
+    st = services.store
+    st.embedder = CountingEmbedder()
+    for i in range(5):
+        st.add_document(f"web:{i}", f"p{i}", "x", f"page {i} " + "text " * 400, private=False)
+    st.embedder = CountingEmbedder()
+    st.embedder.model = "count-v2"
+    services.killswitch.trigger("test")
+    try:
+        job = reindex.start(services)
+        from prometheus.runtime import thread_of
+
+        t = thread_of(job)
+        if t is not None:
+            t.join(5)
+        assert st._rows("SELECT COUNT(*) FROM chunk_vectors WHERE model = 'count-v2'")[0][0] == 0   # nothing redone
+        assert st._rows("SELECT COUNT(*) FROM chunk_vectors WHERE model = 'count-v1'")[0][0] > 0    # old ones kept
+    finally:
+        services.killswitch.reset()

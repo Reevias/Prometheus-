@@ -70,3 +70,36 @@ def run(store, progress: Callable[[int, int], None] | None = None,
     store.__dict__.pop("_m8_vectors", None)
     return {"done": done, "total": total, "stopped": False,
             "message": f"Re-indexed {done} piece(s) with {model}." if done else f"Everything already uses {model}."}
+
+
+def start(services):
+    """Start a re-index as a job (M5): shown on the Tasks page with its progress; its Stop button and STOP ALL end it
+    after the batch in hand (what is done is kept). Only one at a time. Returns the job, or None when one runs."""
+    from prometheus.jobs.runner import current_job_id
+    from prometheus.jobs.states import CANCELLED, PAUSED, PENDING, RUNNING
+    from prometheus.runtime import start_job
+
+    jobs = services.jobs
+    if any(j.state in (PENDING, RUNNING) for j in jobs.list_jobs(kind="memory_reindex")):
+        return None
+
+    def work() -> None:
+        jid = current_job_id()
+
+        def stop() -> bool:
+            if getattr(services.killswitch, "is_set", False):
+                return True
+            job = jobs.get_job(jid) if jid else None
+            return job is not None and job.state in (PAUSED, CANCELLED)
+
+        def progress(done: int, total: int) -> None:
+            if jid:
+                jobs.update_job(jid, progress=f"{done} of {total} pieces")
+
+        res = run(services.store, progress, stop)
+        if jid:
+            jobs.update_job(jid, progress=res["message"])
+        services.store.audit("memory", "reindex", {"done": res["done"], "total": res["total"],
+                                                   "stopped": res["stopped"]})
+
+    return start_job("memory_reindex", "Re-index memory for meaning search", work, name="prometheus-memory-reindex")
