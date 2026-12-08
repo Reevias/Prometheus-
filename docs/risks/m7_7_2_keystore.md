@@ -17,10 +17,6 @@ Everything below was observed directly in [keystore.py](../../prometheus/safety/
 - **What happened:** Your real `%LOCALAPPDATA%\Prometheus\.env` was cleared (`# Keys were moved to Windows Credential Manager.`), and all 11 keys (`OPENROUTER_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, `GITHUB_TOKEN`, `NVIDIA_NIM_API_KEY`, `MCP_SERVER_TOKEN`, `GROQ_API_KEY`, `ELEVENLABS_API_KEY`, `OLLAMA_CLOUD_API_KEY`, `COARENA_API_KEY`, `SKILLS_LIBRARY_TOKEN`) were moved into Windows Credential Manager.
 - **Risk:** `%USERPROFILE%\Prometheus-` (where your Start Menu shortcuts point) is still on branch `main` (`1e489dc`), which has **no Credential Manager support** and only reads `.env`. Launching Prometheus from the Start Menu right now will behave as if no API keys are configured until step 7.2 is merged to `main` and pulled into `%USERPROFILE%\Prometheus-` (or you launch from `%USERPROFILE%\prometheus-m5`).
 
-### 8. `webhook_token` (finding F28) is still in plaintext `settings.json`
-- **Where:** `data_dir() / "settings.json"` (read/written by `routes.py` and `server.py`).
-- **Risk:** Anyone who can read `settings.json` can still read the webhook secret token; moving it required editing `routes.py` and `server.py`, which were outside step 7.2's scope.
-
 ### 9. Things not live-checked end-to-end after the real key move
 - **AI/MCP/GitHub runtime from the laptop:** We verified all 11 moved keys via SHA-256 digest read-back (`config.get_secret`, `keystore.read`, `config.saved_secret_values`) and ran the full `pytest` suite (`2249 passed`), **but** did not launch the desktop UI from `prometheus-m5` afterward to send a live AI chat, GitHub request, or voice request using the Credential Manager keys.
 - **Keys longer than `2560` bytes / non-ASCII keys:** Rejected cleanly by [keystore.py](../../prometheus/safety/keystore.py#L89-L90) in mocked unit tests; not hit by any of the 11 laptop keys.
@@ -58,3 +54,8 @@ Everything below was observed directly in [keystore.py](../../prometheus/safety/
 - **Why it isn't clean:** Any test run inside `pytest` silently tests `.env` instead of Windows Credential Manager unless `PROMETHEUS_TEST_KEYSTORE=1` is set.
 - **Proper fix:** Add an `autouse` fixture in `tests/conftest.py` that points `keystore.TARGET_PREFIX` to a unique temporary prefix (`PrometheusTest-<id>/`) for every test and updates the 3 legacy `.env` assertions.
 - **Closed 8 Dec 2026 (Q4, reviewer): on Windows every test uses Credential Manager under its own prefix; GitHub windows-latest green on 61d047d.**
+
+### 8. `webhook_token` (finding F28) is still in plaintext `settings.json`
+- **Where:** `data_dir() / "settings.json"` (read/written by `routes.py` and `server.py`).
+- **Risk:** Anyone who can read `settings.json` can still read the webhook secret token; moving it required editing `routes.py` and `server.py`, which were outside step 7.2's scope.
+- **Closed 8 Dec (reviewer, R-19): the webhook token moved to the keys as WEBHOOK_TOKEN.**

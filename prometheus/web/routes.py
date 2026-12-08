@@ -1111,7 +1111,10 @@ def register_routes(app: FastAPI, services: Services) -> None:
         bad_places = {f: why for f, why in bad_places.items() if why}
         allowed_rules = store.allow_rules()
         # only the "Make an address" button makes one: opening Settings used to switch the webhook on (M7 F28)
-        webhook_url = f"http://127.0.0.1:{s.port}/hooks/{s.webhook_token}" if s.webhook_token else ""
+        from prometheus.config import webhook_token
+
+        hook = webhook_token(s)
+        webhook_url = f"http://127.0.0.1:{s.port}/hooks/{hook}" if hook else ""
         from prometheus.agents import apps_agent
         from prometheus.connectors.email_box import help_for
 
@@ -2020,7 +2023,10 @@ def register_routes(app: FastAPI, services: Services) -> None:
             return denied
         import secrets as _secrets
 
-        services.settings.webhook_token = _secrets.token_urlsafe(24)
+        from prometheus.config import set_secret
+
+        set_secret("WEBHOOK_TOKEN", _secrets.token_urlsafe(24))     # kept with the keys, not in settings.json (R-19)
+        services.settings.webhook_token = ""
         save_settings(services.settings)
         store.audit("user", "webhook_new", {})
         return settings_page(request, saved=True)

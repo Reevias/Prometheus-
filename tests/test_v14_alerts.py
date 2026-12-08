@@ -33,7 +33,9 @@ def test_webhook_needs_its_secret_and_understands_github(app_client):
     client.get("/settings")
     assert not services.settings.webhook_token
     page = client.post("/settings/webhook/new", headers=h, data={"password": "correct horse battery"}).text
-    token = services.settings.webhook_token
+    from prometheus.config import webhook_token
+
+    token = webhook_token(services.settings)                         # kept with the keys (review R-19)
     assert token and f"/hooks/{token}" in page
     client.cookies.clear()                                           # outside apps have no login
     assert client.post("/hooks/wrong", json={"text": "hi"}).status_code == 404
@@ -48,6 +50,6 @@ def test_webhook_needs_its_secret_and_understands_github(app_client):
     login(client)
     h = {"X-CSRF-Token": client.cookies.get("csrf_token")}
     client.post("/settings/webhook/new", headers=h, data={"password": "correct horse battery"})
-    assert services.settings.webhook_token != token
+    assert webhook_token(services.settings) != token
     client.cookies.clear()
     assert client.post(f"/hooks/{token}", json={"text": "old"}).status_code == 404   # the old address stops working

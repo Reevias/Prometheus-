@@ -1367,3 +1367,38 @@ def test_q56_forgetting_a_removed_skill_for_good_deletes_its_kept_folder(app_cli
     assert kept.is_dir()
     assert client.post("/api/v3/activity/forget", data={"id": str(row["id"])}, headers=h).status_code == 200
     assert not kept.exists()
+
+
+# -- R-19: the webhook token lives with the other keys, not in settings.json ------------------------------------------
+def test_r19_a_new_webhook_token_is_kept_with_the_keys_not_in_settings(app_client):
+    from prometheus import config
+    from tests.conftest import login
+
+    client, services = app_client()
+    h = {"X-CSRF-Token": login(client)}
+    page = client.post("/settings/webhook/new", headers=h, data={"password": "correct horse battery"}).text
+    token = config.get_secret("WEBHOOK_TOKEN")
+    assert token and f"/hooks/{token}" in page
+    assert services.settings.webhook_token == ""
+    assert token not in (config.data_dir() / "settings.json").read_text(encoding="utf-8")
+    client.cookies.clear()
+    assert client.post(f"/hooks/{token}", json={"text": "hi"}).status_code == 200
+
+
+def test_r19_an_old_token_in_settings_moves_to_the_keys_at_start(tmp_home):
+    from prometheus import config
+    from prometheus.app import build_services
+    from prometheus.auth import hash_password
+    from prometheus.config import Settings, save_settings
+
+    from prometheus.models.fake import FakeProvider
+
+    settings = Settings(password_hash=hash_password("correct horse battery"), webhook_token="old-hook-token-1234",
+                        routes={"plan": ["fake"], "combine": ["fake"], "research": ["fake"], "private": ["fake"]})
+    save_settings(settings)
+    services = build_services(settings, providers={"fake": FakeProvider(['{"steps": []}'], name="fake")},
+                              home=tmp_home.home)
+    assert config.get_secret("WEBHOOK_TOKEN") == "old-hook-token-1234"
+    assert services.settings.webhook_token == ""
+    assert "old-hook-token-1234" not in (config.data_dir() / "settings.json").read_text(encoding="utf-8")
+    assert config.webhook_token(services.settings) == "old-hook-token-1234"

@@ -471,7 +471,9 @@ def create_app(services: Services, background: bool = False) -> FastAPI:
     def hook_token_ok(request: Request, token: str = "") -> bool:
         """The webhook token, from the address (old way) or from a header (X-Webhook-Token or Bearer), so it
         needn't sit in a URL that gets logged."""
-        expected = services.settings.webhook_token
+        from prometheus.config import webhook_token
+
+        expected = webhook_token(services.settings)
         sent = (token or request.headers.get("X-Webhook-Token")
                 or request.headers.get("Authorization", "").removeprefix("Bearer ").strip())
         return bool(expected) and bool(sent) and hmac.compare_digest(sent.encode(), expected.encode())

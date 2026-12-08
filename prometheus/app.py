@@ -315,6 +315,10 @@ def build_services(settings: Settings, providers: dict[str, Provider] | None = N
         keys_moved = migrate_env_to_keystore()
     except Exception:                    # noqa: BLE001 - a failed move leaves the keys where they were
         keys_moved = {}
+    try:                                 # the webhook token joins the keys (review R-19)
+        _config.move_webhook_token(settings)
+    except Exception:                    # noqa: BLE001 - it keeps working from settings.json until the next start
+        pass
     failed_keys = sorted(f.get("name", "") for f in keys_moved.get("failed") or [])
     if failed_keys == (store.kv_get("keys_failed_to_move") or []) and not keys_moved.get("moved"):
         keys_moved = {}                  # the same keys failed last start too: said once, not on every start (Q36)

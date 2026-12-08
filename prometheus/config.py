@@ -206,6 +206,7 @@ KEY_NAMES = {
     "VAPID_PRIVATE": "Phone notifications key",
     "ELEVENLABS_API_KEY": "ElevenLabs (voice)",
     "OLLAMA_CLOUD_API_KEY": "Ollama cloud",
+    "WEBHOOK_TOKEN": "Webhook address token",
 }
 MCP_SECRET = re.compile(r"^MCP_[A-Z0-9_]{1,40}$")   # one secret per connected app (a token, or NAME=value;…)
 SPACES_ALLOWED = {"EMAIL_PASSWORD"}             # app passwords are often shown in groups: "abcd efgh ijkl mnop"
@@ -388,6 +389,23 @@ def delete_secret(name: str) -> None:
         except OSError:
             pass                                  # it wasn't there
     _record_key("key_removed", name)
+
+
+def webhook_token(settings) -> str:
+    """The secret part of the webhook address: kept with the other keys; an old copy in settings.json still works
+    until it is moved at the next start (review R-19)."""
+    return get_secret("WEBHOOK_TOKEN") or str(getattr(settings, "webhook_token", "") or "")
+
+
+def move_webhook_token(settings) -> bool:
+    """An old webhook token in settings.json moves to the keys (Windows Credential Manager on the laptop)."""
+    old = str(getattr(settings, "webhook_token", "") or "")
+    if not old:
+        return False
+    set_secret("WEBHOOK_TOKEN", old)
+    settings.webhook_token = ""
+    save_settings(settings)
+    return True
 
 
 def migrate_env_to_keystore() -> dict:

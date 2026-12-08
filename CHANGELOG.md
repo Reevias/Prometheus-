@@ -10,6 +10,7 @@
 - Earlier M8 steps (8.1 project memory layers, 8.4 one search over facts, notes and files, 8.6 guessed memories) are described in `docs/m8/M8_PLAN.md`.
 
 ## Prometheus 3.0, M7 (on the prometheus-v3 branch, not released yet)
+- The webhook address's secret is kept with your other keys (Windows Credential Manager), not in settings.json; an old one moves there by itself
 - Deleted chats keep no private messages on the undo list; Forget everything clears the undo list's copies, and each can be forgotten for good on System → Activity; the delete prompts say it can be undone for 90 days
 - Stopping a Windows Sandbox run (STOP ALL or a timeout) closes the sandbox itself
 - A long key read while it is being saved is never a mix of old and new
