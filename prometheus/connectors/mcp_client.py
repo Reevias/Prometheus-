@@ -63,14 +63,16 @@ class StdioServer:
         if limits.stop_requested():
             raise MCPError("Everything is stopped. Resume first.")
         kw = {"start_new_session": True} if os.name != "nt" else {}
+        self._tag = limits.new_tag() if os.name != "nt" else None
+        mark = {limits.TAG_VAR: self._tag} if self._tag else {}     # Linux: setsid() children carry it (review Q18)
         try:
             self.proc = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-                                         env={**_without_secrets(os.environ), **(env or {})}, text=True,
+                                         env={**_without_secrets(os.environ), **(env or {}), **mark}, text=True,
                                          encoding="utf-8", bufsize=1, **kw)
         except OSError as e:
             raise MCPError(f"Couldn't start '{argv[0]}' ({e.strerror or e}). Is it installed?") from e
         # Stop all ends it, with everything it started (npx -> node) (M7 F12)
-        self._program = limits.track(self.proc.pid, pgid=None if os.name == "nt" else self.proc.pid)
+        self._program = limits.track(self.proc.pid, pgid=None if os.name == "nt" else self.proc.pid, tag=self._tag)
         self._id = 0
         self._lock = threading.Lock()
 
@@ -123,6 +125,8 @@ class StdioServer:
             pass
         if os.name == "nt":                # terminate() ends only npx/cmd; node underneath was left running
             kill_process_tree(self.proc.pid)
+        elif getattr(self, "_tag", None):    # Linux: its group and anything still carrying its mark (review Q18)
+            limits.end_tree_posix(self.proc.pid, self.proc.pid, self._tag)
         limits.untrack(getattr(self, "_program", None))
 
 

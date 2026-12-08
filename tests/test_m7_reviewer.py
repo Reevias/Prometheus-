@@ -724,3 +724,107 @@ def test_q46_password_again_uses_the_password_in_use_now(app_client):
     assert services.killswitch.is_set
     assert client.post("/kill/reset", headers=h, data={"password": "a brand new password 9"}).status_code == 200
     assert not services.killswitch.is_set
+
+
+# -- Q18: on Linux, programs of the sandbox, git and MCP servers carry the stop-all mark ---------------------------------
+ESCAPER = r"""
+import os, sys, time
+pid = os.fork()
+if pid == 0:
+    os.setsid()                       # leaves the program's process group
+    open(sys.argv[1], "w").write(str(os.getpid()))
+    time.sleep(60)
+    os._exit(0)
+time.sleep(float(sys.argv[2]) if len(sys.argv) > 2 else 60)
+"""
+
+
+def _wait_pid(path, timeout=10.0) -> int:
+    import time as _t
+
+    end = _t.monotonic() + timeout
+    while _t.monotonic() < end:
+        if path.exists() and path.read_text().strip().isdigit():
+            return int(path.read_text())
+        _t.sleep(0.05)
+    raise AssertionError("the escaper never started")
+
+
+def _gone(pid: int, timeout=3.0) -> bool:
+    import time as _t
+
+    import psutil
+
+    end = _t.monotonic() + timeout
+    while _t.monotonic() < end:
+        try:
+            if psutil.Process(pid).status() == psutil.STATUS_ZOMBIE:
+                return True
+        except psutil.NoSuchProcess:
+            return True
+        _t.sleep(0.05)
+    try:
+        psutil.Process(pid).kill()
+    except psutil.NoSuchProcess:
+        pass
+    return False
+
+
+linux_only = pytest.mark.skipif(__import__("sys").platform == "win32", reason="Linux mark; Windows uses Job Objects")
+
+
+@linux_only
+def test_q18_stop_all_ends_a_setsid_child_of_an_mcp_server(tmp_path):
+    import sys
+
+    from prometheus.connectors.mcp_client import StdioServer
+    from prometheus.jobs import limits
+
+    script, pidfile = tmp_path / "server.py", tmp_path / "pid"
+    script.write_text(ESCAPER)
+    server = StdioServer(f"{sys.executable} {script} {pidfile}")
+    child = _wait_pid(pidfile)
+    limits.end_all("q18")
+    assert _gone(child), "a setsid() child of an MCP server survived STOP ALL"
+    server.close()
+    script2, pidfile2 = tmp_path / "server2.py", tmp_path / "pid2"
+    script2.write_text(ESCAPER)
+    other = StdioServer(f"{sys.executable} {script2} {pidfile2}")
+    child2 = _wait_pid(pidfile2)
+    other.close()                                                   # closing the server ends it too
+    assert _gone(child2), "a setsid() child of a closed MCP server survived"
+
+
+@linux_only
+def test_q18_a_setsid_child_of_git_clone_is_ended_when_the_clone_finishes(tmp_path, monkeypatch):
+    import os
+    import sys
+
+    from prometheus.agents.repo_scout import clone_handler
+
+    bin_dir, pidfile = tmp_path / "bin", tmp_path / "pid"
+    bin_dir.mkdir()
+    git = bin_dir / "git"                                           # a fake git that leaves a setsid() child behind
+    body = (ESCAPER.replace("sys.argv[1]", repr(str(pidfile)))
+            .replace("float(sys.argv[2]) if len(sys.argv) > 2 else 60", "0.3")
+            .replace("    os.setsid()", "    os.setsid()\n    n = os.open(os.devnull, os.O_RDWR)\n"
+                     "    [os.dup2(n, fd) for fd in (0, 1, 2)]       # lets go of git's pipes, like a helper would"))
+    git.write_text(f"#!{sys.executable}\n" + body)
+    git.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ.get('PATH', '')}")
+    assert "Cloned" in clone_handler({"url": "https://github.com/someone/thing"}, tmp_path / "quarantine")
+    assert _gone(_wait_pid(pidfile)), "a setsid() child of git outlived the clone"
+
+
+@linux_only
+def test_q18_a_sandbox_run_carries_the_mark(tmp_path):
+    from prometheus.jobs import limits
+    from prometheus.sandbox import run_locked
+
+    folder = tmp_path / "run"
+    folder.mkdir()
+    res = run_locked(f"import os\nprint('mark=' + os.environ.get({limits.TAG_VAR!r}, ''))", folder)
+    line = next(x for x in res.output.splitlines() if x.startswith("mark="))
+    assert len(line) > len("mark=") + 8, res.output
+
+

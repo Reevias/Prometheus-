@@ -305,17 +305,21 @@ def run_locked(code: str, folder: Path, network: bool = False, timeout: int = TI
            os.pathsep.join(_private_places(folder)), *packages]
     kw = {"cwd": str(folder), "env": _env(folder), "stdin": subprocess.DEVNULL, "stdout": subprocess.PIPE,
           "stderr": subprocess.STDOUT}
+    from prometheus.jobs import limits
+
+    tag = None
     if os.name == "nt":
         kw["creationflags"] = 0x08000000          # CREATE_NO_WINDOW
     else:
         kw["preexec_fn"] = _posix_limits(memory_mb, timeout, 0 if no_new_processes else None)
         kw["start_new_session"] = True            # its own process group, so Stop all ends its children too (M7 F12)
+        tag = limits.new_tag()                    # and a mark that a setsid() child still carries (review Q18)
+        kw["env"] = {**kw["env"], limits.TAG_VAR: tag}
     proc = subprocess.Popen(cmd, **kw)
     job = _windows_job(proc, memory_mb) if os.name == "nt" else None
-    from prometheus.jobs import limits
 
     # every run is written down, inside a task graph or not: cancel, pause and Stop all end it (M5 F4, M7 F12)
-    program = limits.track(proc.pid, pgid=None if os.name == "nt" else proc.pid)
+    program = limits.track(proc.pid, pgid=None if os.name == "nt" else proc.pid, tag=tag)
     timed_out = stopped = False
     try:
         end = time.monotonic() + timeout
@@ -336,6 +340,8 @@ def run_locked(code: str, folder: Path, network: bool = False, timeout: int = TI
     finally:
         limits.untrack(program)
         _close_job(job)
+        if tag:                                      # leftovers of a finished run, setsid() ones too (Q18)
+            limits.end_tree_posix(proc.pid, proc.pid, tag)
     text = out.decode("utf-8", "replace")
     if stopped:
         text += "\n(Stopped before it finished.)"

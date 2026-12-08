@@ -30,9 +30,12 @@ def clone_handler(payload: dict, quarantine: Path) -> str:
     if limits.stop_requested():
         raise RuntimeError("Everything is stopped, so nothing was cloned.")
     kw = {"start_new_session": True} if os.name != "nt" else {}
+    tag = limits.new_tag() if os.name != "nt" else None
+    if tag:
+        env[limits.TAG_VAR] = tag                    # Linux: a setsid() child of git still carries it (review Q18)
     proc = subprocess.Popen(["git", "clone", "--depth", "1", "--no-tags", "--", f"https://github.com/{owner}/{repo}",
                              str(target)], env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, **kw)
-    program = limits.track(proc.pid, pgid=None if os.name == "nt" else proc.pid)   # Stop all ends it (M7 F12)
+    program = limits.track(proc.pid, pgid=None if os.name == "nt" else proc.pid, tag=tag)   # Stop all ends it (F12)
     try:
         _, err = proc.communicate(timeout=300)
     except subprocess.TimeoutExpired:
@@ -41,6 +44,8 @@ def clone_handler(payload: dict, quarantine: Path) -> str:
         raise RuntimeError("git clone took longer than 5 minutes and was stopped.")
     finally:
         limits.untrack(program)
+        if tag:                                      # leftovers of a finished clone (Q18)
+            limits.end_tree_posix(proc.pid, proc.pid, tag)
     if limits.stop_requested():
         raise RuntimeError("Stopped before the clone finished.")
     if proc.returncode != 0:
