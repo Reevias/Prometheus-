@@ -33,6 +33,10 @@ ALLOWED_RAW_THREADS_AND_TASKS: dict[str, list[str]] = {
         "Waits for the terminal command to exit (awaited in the same call)",
         "Waits for a cancel request for the terminal command (awaited in the same call)",
     ],
+    "prometheus/runtime/cloudroom.py": [
+        "Tells Render to stop a moved task after STOP ALL; a tracked job would be stopped by STOP ALL itself, and "
+        "waiting here would hold up the rest of STOP ALL (M7 review Q52). Each ends after one request (20 s timeout)"
+    ],
     "prometheus/connectors/mcp_client.py": [
         "Subprocess JSON-RPC standard I/O reader thread waiting on synchronous MCP response with timeout"
     ],

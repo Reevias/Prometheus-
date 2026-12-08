@@ -28,6 +28,11 @@ class Runtimes:
     def register(self, runtime: ExecutionRuntime) -> None:
         if not runtime.name or runtime.name == "local":
             raise ValueError("A runtime needs its own name (not 'local').")
+        old = self._all.get(runtime.name)
+        if old is not None and old is not runtime:          # reconnected: the old one's STOP ALL hook goes (Q52)
+            ks = getattr(old, "killswitch", None)
+            if ks is not None:
+                ks.off_stop(getattr(old, "stop_all", None))
         self._all[runtime.name] = runtime
 
     def get(self, name: str) -> ExecutionRuntime | None:

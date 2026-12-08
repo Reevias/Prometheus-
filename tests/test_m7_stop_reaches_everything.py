@@ -43,6 +43,8 @@ def test_stop_all_tells_render_to_stop_a_running_task_and_records_its_answer(sto
     job = runtimes.start(move(code="SLEEP 5 x", approval=yes(cloud, move(code="SLEEP 5 x"))))
     assert _until(lambda: cloud.status(job.id).payload.get("receipt"))
     ks.trigger("Stopped by the user")
+    for t in cloud.stopping:                             # Render is told in the background (review Q52)
+        t.join(5)
     assert any(r.url.path.endswith("/cancel") for r in http.sent)
     done = cloud.status(job.id)
     assert done.state == CANCELLED

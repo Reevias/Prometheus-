@@ -1151,3 +1151,47 @@ def test_q51_an_outside_skill_reaches_the_ai_fenced_in_the_guide_agent(make_ctx,
     assert "&lt;/untrusted" in seen[-1][0]
 
 
+# -- Q52: STOP ALL doesn't wait for Render; a second Cloudroom connection doesn't add a second hook ------------------
+def test_q52_stop_all_doesnt_wait_for_render(tmp_path):
+    import time as _t
+
+    from prometheus.jobs.states import CANCELLED
+    from prometheus.jobs.store import JobStore
+    from prometheus.runtime import cloudroom as cr
+    from prometheus.safety.killswitch import KillSwitch
+
+    class Slow:
+        def request(self, *a, **kw):
+            _t.sleep(2)
+            raise OSError("Render is asleep")
+
+        post = get = request
+
+    store = JobStore(tmp_path / "jobs.db")
+    ks = KillSwitch()
+    cloud = cr.CloudroomRuntime(store, Slow(), token=lambda: "t", killswitch=ks)
+    ids = []
+    for _ in range(3):
+        job = store.create_job("python", "moved task")
+        store.merge_payload(job.id, where="cloudroom", receipt={"task_id": f"t{job.id}"})
+        ids.append(job.id)
+    started = _t.monotonic()
+    ks.trigger("Stopped by the user")
+    assert _t.monotonic() - started < 1.0
+    assert all(store.get_job(i).state == CANCELLED for i in ids)
+
+
+def test_q52_reconnecting_cloudroom_leaves_one_stop_hook(tmp_path):
+    from prometheus.jobs.store import JobStore
+    from prometheus.runtime import cloudroom as cr
+    from prometheus.runtime import setup_local
+    from prometheus.safety.killswitch import KillSwitch
+
+    store, ks = JobStore(tmp_path / "jobs.db"), KillSwitch()
+    runtimes = setup_local(store)
+    for _ in range(3):
+        runtimes.register(cr.CloudroomRuntime(store, object(), token=lambda: "t", killswitch=ks))
+    hooks = [h for h in ks._on_stop if getattr(h, "__self__", None).__class__ is cr.CloudroomRuntime]
+    assert len(hooks) == 1 and hooks[0].__self__ is runtimes.get("cloudroom")
+
+

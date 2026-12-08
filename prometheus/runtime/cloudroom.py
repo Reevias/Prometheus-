@@ -81,6 +81,7 @@ class CloudroomRuntime(ExecutionRuntime):
         self._lock = threading.Lock()
         self._local = threading.local()                    # which watcher generation this thread is
         self.on_finished: Callable | None = None           # told when a moved task ends (the app: its chat)
+        self.stopping: list = []                           # the background "stop" messages to Render (Q52)
         if killswitch is not None:
             killswitch.on_stop(self.stop_all)
 
@@ -204,7 +205,7 @@ class CloudroomRuntime(ExecutionRuntime):
     def status(self, job_id: int):
         return self.store.get_job(job_id)
 
-    def cancel(self, job_id: int, reason: str = "Cancelled by you") -> bool:
+    def cancel(self, job_id: int, reason: str = "Cancelled by you", tell_render: bool = True) -> bool:
         job = self.store.get_job(job_id)
         if job is None or job.state in TERMINAL_STATES:
             return False
@@ -212,7 +213,7 @@ class CloudroomRuntime(ExecutionRuntime):
             self._stop.add(job_id)                         # this laptop stops following (and sending) it at once
         self.store.set_state(job_id, CANCELLED, error=reason)
         receipt = job.payload.get("receipt")
-        if receipt:
+        if receipt and tell_render:
             self._send_cancel(job_id, receipt)
         return True
 
@@ -232,11 +233,18 @@ class CloudroomRuntime(ExecutionRuntime):
     def stop_all(self, reason: str = "") -> int:
         """STOP ALL: every task moved to Cloudroom is stopped there too, waiting or running (M7 F11)."""
         why = "Stopped by STOP ALL" + (f": {reason}" if reason else "")
-        stopped = 0
+        to_tell = []
         for job in self.store.list_unfinished():
-            if job.payload.get("where") == self.name and self.cancel(job.id, why):
-                stopped += 1
-        return stopped
+            if job.payload.get("where") == self.name and self.cancel(job.id, why, tell_render=False):
+                to_tell.append((job.id, job.payload.get("receipt")))
+        # this laptop has stopped them all at once; Render is told in the background, so a sleeping or unreachable
+        # Render never holds up the rest of STOP ALL (M7 review Q52)
+        sends = [threading.Thread(target=self._send_cancel, args=(jid, r), daemon=True, name=f"cloudroom-stop-{jid}")
+                 for jid, r in to_tell if r]
+        for t in sends:
+            t.start()
+        self.stopping = sends
+        return len(to_tell)
 
     def _is_stopped_all(self) -> bool:
         return bool(self.killswitch is not None and self.killswitch.is_set)

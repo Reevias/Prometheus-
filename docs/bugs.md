@@ -2,12 +2,13 @@
 
 Every bug found and fixed, newest first, so the count is always exact. Add a line for each new one.
 
-**Total fixed: 290** (as of 8 December 2026). M5 accounts for 28 of them (171–198); see `docs/reports/M5_REPORT.md`. M6 accounts for 39 (199–237); see `docs/reports/M6_REPORT.md`. M7 so far: 18 (238–255), from the 7.0 findings in `docs/m7/M7_PLAN.md`.
+**Total fixed: 291** (as of 8 December 2026). M5 accounts for 28 of them (171–198); see `docs/reports/M5_REPORT.md`. M6 accounts for 39 (199–237); see `docs/reports/M6_REPORT.md`. M7 so far: 18 (238–255), from the 7.0 findings in `docs/m7/M7_PLAN.md`.
 
 ## 8 December 2026, M7 review fixes (reviewer)
 
 | # | Bug | Fixed by |
 |---|---|---|
+| 291 | STOP ALL waited for Render (20 s per moved task) before ending PC control; reconnecting Cloudroom added a second stop hook (Q52) | runtime/cloudroom.py, runtime/__init__.py |
 | 290 | A skill from outside reached the AI unmarked through the guide agent (its SKILL.md and reference files) (Q51) | agents/guide.py |
 | 289 | Blanking one entry's hash hid a change to it and a deleted entry before it in the linked record (Q50) | memory/store.py verify_audit |
 | 288 | Approving phone-driven clicks/typing on the laptop or an app install didn't ask for the password again (Q49) | safety/again.py |
