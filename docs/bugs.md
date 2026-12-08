@@ -2,12 +2,13 @@
 
 Every bug found and fixed, newest first, so the count is always exact. Add a line for each new one.
 
-**Total fixed: 286** (as of 8 December 2026). M5 accounts for 28 of them (171–198); see `docs/reports/M5_REPORT.md`. M6 accounts for 39 (199–237); see `docs/reports/M6_REPORT.md`. M7 so far: 18 (238–255), from the 7.0 findings in `docs/m7/M7_PLAN.md`.
+**Total fixed: 287** (as of 8 December 2026). M5 accounts for 28 of them (171–198); see `docs/reports/M5_REPORT.md`. M6 accounts for 39 (199–237); see `docs/reports/M6_REPORT.md`. M7 so far: 18 (238–255), from the 7.0 findings in `docs/m7/M7_PLAN.md`.
 
 ## 8 December 2026, M7 review fixes (reviewer)
 
 | # | Bug | Fixed by |
 |---|---|---|
+| 287 | Every nightly run that installed an update crashed (NameError), and the nightly jobs stopped until a restart (Q48) | daily.py |
 | 286 | Deleting a chat or task, removing a skill, moving a calendar event, writing over an export and restoring over Documents could not be undone (Q19) | undo.py, web/routes.py, web/pages_v3.py, agents/google_agent.py, connectors/google.py, backup.py |
 | 285 | A program that an MCP server, a git clone or a sandbox run started in its own session (setsid) escaped STOP ALL and kept running after the clone ended (Q18) | sandbox.py, agents/repo_scout.py, connectors/mcp_client.py: every one is marked and the whole marked family is ended |
 | 284 | Two Windows tests failed now and then: the click-through started before its server answered, and a cancelled step's programs could outlive taskkill's 5 s (Q31) | The click-through waits up to 30 s and checks the port; on Windows the Job Object is closed before taskkill |

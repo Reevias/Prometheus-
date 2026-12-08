@@ -34,7 +34,8 @@ class DailyJobs:
 
     def practice_after_update(self) -> None:
         """After an update: re-check the practice tests and say so in the alerts if any now fail."""
-        check()
+        if self._stopped():              # STOP ALL or paused: no practice run now (M7 review Q48)
+            return
         orchestrator = getattr(self.services, "orchestrator", None)
         if orchestrator is None:
             return
@@ -132,7 +133,12 @@ class DailyJobs:
             if paused(self.services.settings):
                 pass
             elif due(self.clock(), float(self.services.store.kv_get("daily_last", 0) or 0)):
-                self.run_once(background)
+                try:
+                    self.run_once(background)
+                except Exception as e:       # one bad night must not end the nightly jobs for good (Q48)
+                    import logging
+
+                    logging.getLogger("prometheus.daily").warning("Tonight's jobs failed: %s", type(e).__name__)
             if self._stop.wait(CHECK_EVERY):
                 return
 

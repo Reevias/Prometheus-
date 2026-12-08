@@ -1040,3 +1040,54 @@ def test_q19_the_calendar_reads_where_an_event_was_and_old_removed_skills_are_cl
     (aside / f"{int(_t.time())}-new").mkdir()
     undo.prune_removed_skills(aside)
     assert [p.name.split("-", 1)[1] for p in aside.iterdir()] == ["new"]
+
+
+# -- Q48: an update at night doesn't crash the nightly jobs ----------------------------------------------------------
+def test_q48_a_night_with_an_update_finishes_and_restarts_when_idle(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    from prometheus import daily
+    from prometheus.memory.store import Store
+
+    calls = []
+
+    class Updater:
+        def check_once(self):
+            return "updated to 3.0.1"
+
+        def restart_when_idle(self):
+            calls.append("restart")
+
+    settings = SimpleNamespace(repo_of_day=False, backup_on=False, cloudroom_storage=False, features={})
+    monkeypatch.setattr("prometheus.features.paused", lambda s: False)
+    monkeypatch.setattr("prometheus.features.on", lambda s, k: False)
+    store = Store(tmp_path / "m.db")
+    services = SimpleNamespace(store=store, settings=settings, updater=Updater(), killswitch=None)
+    done = daily.DailyJobs(services).run_once()
+    assert "updated to 3.0.1" in done and calls == ["restart"]
+    assert any(e["action"] == "daily" for e in store.audit_log(5))
+
+
+def test_q48_one_failed_night_doesnt_end_the_nightly_loop(monkeypatch):
+    from types import SimpleNamespace
+
+    from prometheus import daily
+
+    runs = []
+    jobs = daily.DailyJobs(SimpleNamespace(settings=SimpleNamespace(), store=SimpleNamespace(kv_get=lambda *a: 0)))
+    monkeypatch.setattr(daily, "START_DELAY", 0)
+    monkeypatch.setattr(daily, "CHECK_EVERY", 0.01)
+    monkeypatch.setattr("prometheus.features.paused", lambda s: False)
+    monkeypatch.setattr(daily, "due", lambda now, last: True)
+
+    def run_once(background=False):
+        runs.append(1)
+        if len(runs) == 1:
+            raise RuntimeError("a bad night")
+        jobs._stop.set()
+
+    jobs.run_once = run_once
+    jobs.loop()
+    assert len(runs) == 2
+
+
