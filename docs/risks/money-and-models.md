@@ -15,6 +15,8 @@
   model card, or Anthropic's price list; an unknown Anthropic model counts as the dearest): it waits for a yes.
 - **Still open:** a hand-picked paid lead AI with no price known anywhere (an OpenRouter model without a card) still
   counts as a yes. Heavy cards only skip the ask when the owner's Features switch is on and the card is cheap.
+- **Checked 8 Dec (reviewer, Q13):** the rest holds; the no-price leftover stays open as the owner's choice ("picking
+  it is the yes"). To close it, the owner decides whether a picked model with no known price should ask.
 
 ## Closed
 - 4 Dec 2026 (c38ef4d): switching to a known model over $1 / $4 is refused, even after a yes.
