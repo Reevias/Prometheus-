@@ -11,6 +11,10 @@
 ## R-28 Skills from your skills library skip the trial — **Medium** · leftover
 - **What could happen:** library skills reach the planner with no trial run, and their checksum list sits in the same
   repo, so whoever can change one can change the other (F27).
+- **Since 8 Dec (review Q51):** a library skill's text reaches the AI fenced as outside text everywhere, also through
+  the guide agent, so orders written in it are data, not rules.
+- **Would close it:** keep the list of trusted checksums on the laptop (not in the same repo), or run the trial again
+  on each device. That is a design choice for the owner; until then it stays a leftover.
 
 ## Closed
 

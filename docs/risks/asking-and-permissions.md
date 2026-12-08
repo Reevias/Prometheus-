@@ -45,10 +45,13 @@ Most of these are what M7 step 7.1 (per-project permissions) is for.
   all and the Features switch stop everything.
 - **Would close it:** reads from the phone also ask on the laptop; keys expire; MCP filters private memories.
 
-## R-9 Projects don't enforce anything yet — **Low** · 7.1
-- **What could happen:** a project's rules are only words in the planner's prompt, so nothing is stopped in code
-  (F10). This is exactly step 7.1.
-
 ## R-10 Parts that would need checks if they are ever switched on — **Low** · later
 - AsyncTerminal, AtomicFiles and `Patcher.propose_*` can't be reached by the AI today; if they are wired up they need
   a permission check, an approval and a stop hook first (F31).
+
+## Closed
+
+### R-9 Projects don't enforce anything yet — **Low** · 7.1
+- **What could happen:** a project's rules are only words in the planner's prompt, so nothing is stopped in code
+  (F10). This is exactly step 7.1.
+- **Closed 8 Dec (reviewer): 7.1 put project rules in the one check point; Q30 tests that a tool turned off in a project is refused from the chat, the phone, other apps and automations.**

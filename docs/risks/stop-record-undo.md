@@ -33,10 +33,8 @@
   even after its parent is gone (`tests/test_m7_linux_cleanup.py`). Terminal commands get a memory cap with
   `prlimit` (Linux only).
 - **Still open:**
-  - Only the M1 terminal (`actions/terminal.py`) puts the mark on its programs. The sandbox, git, MCP app servers
-    and Cloudroom's runner still rely on the group kill plus the walk of children while the parent lives, so a
-    `setsid()` child whose parent already ended escapes there. Fix: pass `limits.new_tag()` in each one's env and
-    `tag=` to `limits.track`.
+  - ~~Only the M1 terminal puts the mark on its programs~~ — closed 8 Dec (review Q18): the sandbox (and so
+    Cloudroom's runner), git clones and MCP app servers carry the mark too.
   - A program that clears its environment before `setsid()` drops the mark. Only a cgroup would close that.
   - The memory cap is per process (`RLIMIT_AS`), not for the whole tree like the Windows Job Object; it is set just
     after the program starts, so anything it starts in the first instant isn't capped; on macOS `prlimit` doesn't
