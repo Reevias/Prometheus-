@@ -10,6 +10,7 @@
 - Earlier M8 steps (8.1 project memory layers, 8.4 one search over facts, notes and files, 8.6 guessed memories) are described in `docs/m8/M8_PLAN.md`.
 
 ## Prometheus 3.0, M7 (on the prometheus-v3 branch, not released yet)
+- Q11: the news digest won't send topics from your private files to a web search.
 - **M7 laptop check (8 Dec):** verified live on your laptop (`docs/m7/M7_LAPTOP_CHECK.md`): STOP ALL stopped a running script, `git clone`, MCP process, and local Cloudroom task in `< 0.5 s` with zero leftover child processes; Resume and laptop-action approval ask for your password in a masked box and reject wrong tries (`403`); recycling 1 file asks first; `System > Activity` shows `Record check: all N entries are linked`; all 11 Credential Manager keys work after restart with a live OpenRouter answer, live GitHub read, and live HIBP check. Render, Windows Sandbox, and `npx` Node MCP stop remain NOT VERIFIED live.
 - **No changes from a plain link (M7 review Q10):** turning on phone notifications and hearing a voice sample now only work from Prometheus's own buttons, never from a link.
 - **Changing the password in a terminal (M7 review Q9):** `prometheus init` now asks for your current password first. Forgot it? `prometheus init --reset` sets a new one and says what that does. Both are written in the activity record.

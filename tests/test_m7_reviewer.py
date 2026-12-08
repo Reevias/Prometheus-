@@ -230,3 +230,14 @@ def test_q10_push_key_and_voice_preview_need_a_post_with_the_csrf_check(app_clie
     assert client.post("/push/key").status_code == 403                    # another site's form: no CSRF token
     assert client.post("/voice/preview", data={"engine": "eleven", "voice": "x"}).status_code == 403
     assert len(client.post("/push/key", headers=h).text) > 80
+
+
+# -- Q11: the jobs agent never sends private text to web search ---------------------------------------------------------
+def test_q11_the_news_digest_refuses_topics_from_private_files(make_ctx):
+    from prometheus.agents.jobs_agent import JobsAgent
+
+    searched = []
+    agent = JobsAgent(search=lambda q, n: searched.append(q) or [])
+    ctx = make_ctx()
+    res = agent.run("news", {"action": "digest", "topics": "my bank account 1234", "_from_private": True}, ctx)
+    assert res.status == "failed" and "private" in res.summary.lower() and searched == []
