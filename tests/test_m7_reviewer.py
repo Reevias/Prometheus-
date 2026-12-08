@@ -1098,3 +1098,28 @@ def test_q49_phone_driven_actions_and_app_installs_need_the_password_again():
     assert {"remote_action", "install_app_chat"} <= RISKY_KINDS
 
 
+# -- Q50: a blanked hash in the middle of the record shows ---------------------------------------------------------
+def test_q50_a_blanked_hash_in_the_middle_of_the_record_shows(tmp_path):
+    from prometheus.memory.store import Store
+
+    store = Store(tmp_path / "m.db")
+    for i in range(5):
+        store.audit("user", "thing", {"n": i})
+    first = store._rows("SELECT MIN(id) AS i FROM audit_log")[0]["i"]
+    store._write("UPDATE audit_log SET action = 'other', hash = '' WHERE id = ?", (first + 2,))
+    store._write("DELETE FROM audit_log WHERE id = ?", (first + 1,))
+    bad = store.verify_audit()
+    assert not bad["ok"] and bad["broken_at"] == first + 2
+
+
+def test_q50_old_entries_from_before_the_links_are_still_fine(tmp_path):
+    from prometheus.memory.store import Store
+
+    store = Store(tmp_path / "m.db")
+    store._write("INSERT INTO audit_log (actor, action, detail, created, who, prev, hash) "
+                 "VALUES ('user', 'old', '{}', 1, '', '', '')")
+    for i in range(3):
+        store.audit("user", "thing", {"n": i})
+    assert store.verify_audit()["ok"]
+
+

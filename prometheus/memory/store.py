@@ -867,7 +867,8 @@ class Store:
         before, checked = None, 0
         for r in rows:
             if not r["hash"]:
-                before = None
+                if checked:                  # only entries from before the links may have none (M7 review Q50)
+                    return {"ok": False, "checked": checked, "broken_at": r["id"], "why": "an entry was changed"}
                 continue
             if r["hash"] != self._audit_hash(r["prev"], r["actor"], r["action"], r["detail"], r["created"], r["who"]):
                 return {"ok": False, "checked": checked, "broken_at": r["id"], "why": "an entry was changed"}

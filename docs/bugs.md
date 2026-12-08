@@ -2,12 +2,13 @@
 
 Every bug found and fixed, newest first, so the count is always exact. Add a line for each new one.
 
-**Total fixed: 288** (as of 8 December 2026). M5 accounts for 28 of them (171–198); see `docs/reports/M5_REPORT.md`. M6 accounts for 39 (199–237); see `docs/reports/M6_REPORT.md`. M7 so far: 18 (238–255), from the 7.0 findings in `docs/m7/M7_PLAN.md`.
+**Total fixed: 289** (as of 8 December 2026). M5 accounts for 28 of them (171–198); see `docs/reports/M5_REPORT.md`. M6 accounts for 39 (199–237); see `docs/reports/M6_REPORT.md`. M7 so far: 18 (238–255), from the 7.0 findings in `docs/m7/M7_PLAN.md`.
 
 ## 8 December 2026, M7 review fixes (reviewer)
 
 | # | Bug | Fixed by |
 |---|---|---|
+| 289 | Blanking one entry's hash hid a change to it and a deleted entry before it in the linked record (Q50) | memory/store.py verify_audit |
 | 288 | Approving phone-driven clicks/typing on the laptop or an app install didn't ask for the password again (Q49) | safety/again.py |
 | 287 | Every nightly run that installed an update crashed (NameError), and the nightly jobs stopped until a restart (Q48) | daily.py |
 | 286 | Deleting a chat or task, removing a skill, moving a calendar event, writing over an export and restoring over Documents could not be undone (Q19) | undo.py, web/routes.py, web/pages_v3.py, agents/google_agent.py, connectors/google.py, backup.py |
