@@ -828,3 +828,52 @@ def test_q18_a_sandbox_run_carries_the_mark(tmp_path):
     assert len(line) > len("mark=") + 8, res.output
 
 
+# -- Q30: the side doors (automations, reminders, watchers, phone, MCP clients) reach tools only through the check point --
+SIDE_DOORS = ("automations.py", "reminders.py", "watchers.py", "phone.py", "mcp_server.py")
+
+
+def test_q30_side_doors_start_work_only_as_tasks_never_by_calling_agents():
+    """Q30: each side door hands its request to services.start_task (the planner, then ctx.use for every tool) and
+    never builds an AgentContext or runs an agent itself, so a project's rules can't be skipped from there."""
+    import re
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1] / "prometheus"
+    for name in SIDE_DOORS:
+        text = (root / name).read_text(encoding="utf-8")
+        assert "start_task(" in text, name
+        assert not re.search(r"AgentContext\(|REGISTRY\[|\bagents\.\w+\.\w+\(\)\.run\(", text), name
+
+
+def test_q30_a_tool_turned_off_in_the_project_is_refused_when_started_from_a_side_door(app_client):
+    """Q30: a request from the phone or another app (read_only) and one from an automation (not typed) in a chat of a
+    project that turned web search off: the research step is refused and recorded."""
+    import time as _t
+
+    from prometheus import projects as pj
+    from prometheus.models.fake import FakeProvider
+    from prometheus.safety.permissions import ProjectRules
+
+    plan = '{"steps": [{"id": 1, "agent": "research", "goal": "look it up", "inputs": {"query": "solar"}, "depends_on": []}]}'
+    client, services = app_client(providers=[FakeProvider(lambda m, s: plan, name="fake")])
+    searched = []
+    from prometheus.agents import research
+
+    class Spy(research.Research):                                     # the registry holds classes, made per step
+        def __init__(self):
+            super().__init__(search=lambda q, n=5: searched.append(q) or [])
+
+    services.orchestrator.registry["research"] = Spy
+    pj.ready(services.store)
+    pid = services.store._write("INSERT INTO projects (name, folder, about, created) VALUES ('P', '/nowhere/P', '', ?)",
+                                (_t.time(),))
+    ProjectRules(services.store).set(pid, "web_search", "off")
+    for read_only in (True, False):                                   # the phone / MCP path, then an automation
+        chat = services.store.create_chat("side door")
+        pj.set_chat_project(services.store, chat, pid)
+        services.start_task(chat, "research solar panels", read_only=read_only).join(30)
+    assert searched == []
+    refused = [e for e in services.store.audit_log(200) if e["action"] == "refused_in_project"]
+    assert len(refused) >= 2 and all(e["detail"]["tool"] == "web_search" for e in refused)
+
+
