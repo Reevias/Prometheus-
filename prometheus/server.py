@@ -276,8 +276,11 @@ def create_app(services: Services, background: bool = False) -> FastAPI:
                 return Response(status_code=401)
             device_id = devices.check(request.cookies.get(DEVICE_COOKIE), current_password_hash())
             if device_id:
-                resp = RedirectResponse(request.url.path + ("?" + request.url.query if request.url.query else ""),
-                                        status_code=303)
+                here = request.url.path
+                if not here.startswith("/") or here.startswith(("//", "/\\")):
+                    here = "/"                           # never to another site, e.g. "//evil.example" (review Q55)
+                keep = here == request.url.path and request.url.query
+                resp = RedirectResponse(here + ("?" + request.url.query if keep else ""), status_code=303)
                 start_session(request, resp)             # a remembered device: a fresh 12 hours, same page
                 try:                                     # recorded like a typed login (M7 review Q20)
                     name = next((d["name"] for d in devices.devices(current_password_hash())

@@ -1223,3 +1223,19 @@ def test_q53_an_mcp_server_that_fails_to_start_is_closed(monkeypatch):
     assert closed == [1] and "slow" not in m.live
 
 
+# -- Q55: a remembered device is never redirected to another site ----------------------------------------------------
+def test_q55_a_remembered_device_is_never_sent_to_another_site(app_client):
+    from tests.test_remember_me import _remember, _stolen
+
+    client, services = app_client()
+    _remember(client)
+    for path in ("//evil.example/x", "/\\evil.example/x"):
+        thief = _stolen(client)                        # a fresh browser each time: one redirect logs it in
+        r = thief.get("http://127.0.0.1:8000" + path, follow_redirects=False)
+        assert r.status_code == 303
+        loc = r.headers["location"]
+        assert loc.startswith("/") and not loc.startswith(("//", "/\\")), loc
+    r = _stolen(client).get("http://127.0.0.1:8000/v3/tasks?x=1", follow_redirects=False)
+    assert r.headers["location"] == "/v3/tasks?x=1"
+
+
