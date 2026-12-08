@@ -381,6 +381,29 @@ def _tidy_traceback(text: str) -> str:
     return "\n".join(out)
 
 
+# The processes of a running Windows Sandbox. WindowsSandbox.exe only starts it; the sandbox itself lives on in the
+# others, so ending the first one alone leaves the script running (M7 review Q54). Only one Windows Sandbox can run
+# at a time, so while Prometheus's run is on, these are Prometheus's.
+SANDBOX_PROCESSES = ("WindowsSandbox.exe", "WindowsSandboxClient.exe", "WindowsSandboxRemoteSession.exe")
+
+
+def _close_windows_sandbox(proc) -> None:
+    """End a Windows Sandbox run completely: the launcher, then the sandbox window and session (NOT VERIFIED on a
+    real Windows Sandbox; GitHub's Windows runners have none)."""
+    try:
+        proc.kill()
+    except Exception:                                  # noqa: BLE001 - it may have ended already
+        pass
+    taskkill = Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32" / "taskkill.exe"
+    args = [str(taskkill), "/F", "/T"]
+    for name in SANDBOX_PROCESSES:
+        args += ["/IM", name]
+    try:
+        subprocess.run(args, capture_output=True, timeout=30)
+    except Exception:                                  # noqa: BLE001 - nothing to close, or taskkill missing
+        pass
+
+
 def run_windows_sandbox(code: str, folder: Path, network: bool = False, timeout: int = 240) -> RunResult:
     """Run in Windows Sandbox: this Python's folder is shared read-only, the run folder read-write. The sandbox
     shuts itself down when the script ends. Raises OSError if Windows Sandbox can't start (the caller falls back)."""
@@ -415,15 +438,13 @@ def run_windows_sandbox(code: str, folder: Path, network: bool = False, timeout:
         end = time.time() + timeout
         while time.time() < end and not (folder / "done.txt").exists():
             if limits.stop_requested():
-                try:
-                    proc.kill()
-                except Exception:                      # noqa: BLE001
-                    pass
+                _close_windows_sandbox(proc)
                 raise OSError("Stopped before Windows Sandbox finished.")
             time.sleep(0.25)
     finally:
         limits.untrack(program)
     if not (folder / "done.txt").exists():
+        _close_windows_sandbox(proc)                   # a run that took too long doesn't carry on unseen (Q54)
         raise OSError("Windows Sandbox didn't finish in time.")
     text = (folder / "stdout.txt").read_text("utf-8", "replace") if (folder / "stdout.txt").exists() else ""
     code_ = (folder / "done.txt").read_text().strip()

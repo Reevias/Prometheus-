@@ -1273,3 +1273,37 @@ def test_q47_a_long_key_read_during_its_save_is_never_a_mix(fake_entries, monkey
     assert keystore.read("CALENDAR_LINKS", prefix=pfx) == "c" * 2560
 
 
+# -- Q54: stopping Windows Sandbox closes the sandbox itself, on STOP ALL and on a timeout (faked; NOT VERIFIED) ----
+def test_q54_stop_all_and_a_timeout_close_the_whole_windows_sandbox(tmp_path, monkeypatch):
+    import pytest
+
+    from prometheus import sandbox
+    from prometheus.jobs import limits
+
+    ran = []
+
+    class Proc:
+        pid = 4242
+
+        def kill(self):
+            ran.append("kill")
+
+    def popen(args, **kw):
+        ran.append(("popen", [str(a) for a in args]))
+        return Proc()
+
+    monkeypatch.setattr(sandbox.subprocess, "Popen", popen)
+    monkeypatch.setattr(sandbox.subprocess, "run", lambda args, **kw: ran.append(("run", list(args))))
+    monkeypatch.setattr(limits, "track", lambda pid, *a, **kw: object())
+    monkeypatch.setattr(limits, "untrack", lambda p: None)
+    monkeypatch.setattr("prometheus.jobs.runner.raise_if_step_stopped", lambda: None)
+    for stop in (True, False):
+        ran.clear()
+        monkeypatch.setattr(limits, "stop_requested", (lambda: bool(ran)) if stop else (lambda: False))
+        folder = tmp_path / f"run-{stop}"
+        folder.mkdir()
+        with pytest.raises(OSError):
+            sandbox.run_windows_sandbox("print(1)", folder, timeout=0.3)
+        closed = [r for r in ran if r[0] == "run" and "taskkill" in r[1][0].lower()]
+        names = {n.lower() for r in closed for n in r[1] if n.lower().endswith(".exe")}
+        assert {"windowssandbox.exe", "windowssandboxclient.exe", "windowssandboxremotesession.exe"} <= names, ran
