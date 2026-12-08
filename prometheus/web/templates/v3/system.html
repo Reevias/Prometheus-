@@ -196,7 +196,8 @@
     <div class="mem-row {{ 'past' if r.undone }}"><div><p>{{ r.summary|capitalize }}</p>
       <small class="muted">{{ r.kind|replace("_", " ") }} · {{ r.created|day }} {{ r.created|clock }}{% if r.undone %} · undone{% elif r.kind == "email" %} · can't be unsent{% endif %}</small></div>
       {% if r.why_not and not r.undone %}<small class="muted">{{ r.why_not }}</small>{% endif %}
-      {% if r.can_undo %}<div class="row-actions"><button type="button" data-api="/api/v3/activity/undo" data-send='{"source": "log", "id": "{{ r.id }}"}' data-confirm="Undo this?">Undo</button></div>{% endif %}
+      {% if r.can_undo %}<div class="row-actions"><button type="button" data-api="/api/v3/activity/undo" data-send='{"source": "log", "id": "{{ r.id }}"}' data-confirm="Undo this?">Undo</button>
+        {% if r.kind in ("chat", "task", "skill") %}<button type="button" class="danger" data-api="/api/v3/activity/forget" data-send='{"id": "{{ r.id }}"}' data-confirm="Forget this for good? Its kept copy is deleted and it can't be undone any more.">Forget for good</button>{% endif %}</div>{% endif %}
     </div>
     {% endfor %}
     {% if not runs and not log %}<p class="muted empty">Nothing yet.</p>{% endif %}

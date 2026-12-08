@@ -52,14 +52,17 @@ def snapshot_task(store, task_id: int) -> dict:
 
 
 def snapshot_chat(store, chat_id: int) -> dict:
+    """What "undo" needs to bring a deleted chat back. Messages marked private are never kept (review Q56)."""
     rows = {"chats": _rows(store, "SELECT * FROM chats WHERE id = ?", (chat_id,)),
-            "messages": _rows(store, "SELECT * FROM messages WHERE chat_id = ?", (chat_id,)),
+            "messages": _rows(store, "SELECT * FROM messages WHERE chat_id = ? AND NOT private", (chat_id,)),
             "chat_notes": _rows(store, "SELECT * FROM chat_notes WHERE chat_id = ?", (chat_id,)),
             "outputs": _rows(store, "SELECT * FROM outputs WHERE chat_id = ?", (chat_id,)),
             "tasks": [], "steps": [], "agent_notes": []}
     for t in _rows(store, "SELECT id FROM tasks WHERE chat_id = ?", (chat_id,)):
         for table, found in snapshot_task(store, t["id"]).items():
             rows[table] += found
+    rows["private_left_out"] = int(store._rows("SELECT COUNT(*) AS n FROM messages WHERE chat_id = ? AND private",
+                                               (chat_id,))[0]["n"])
     rows["waiting_reminders"] = [r["id"] for r in store._rows(
         "SELECT id FROM reminders WHERE chat_id = ? AND state = 'waiting'", (chat_id,))]
     return rows
@@ -80,6 +83,39 @@ def _put_back(store, rows: dict) -> None:
         db.executemany("UPDATE reminders SET state = 'waiting' WHERE id = ? AND state = 'cancelled'",
                        [(int(i),) for i in rows.get("waiting_reminders", [])])
         db.commit()
+
+
+# kinds whose undo copy holds the owner's words (a deleted chat or task, a forgotten memory or fact): "Forget
+# everything" clears them too, and each can be forgotten for good on the Activity page (review Q56)
+HOLDS_TEXT = ("chat", "task", "memory", "fact_change", "correction_lesson", "file_content")
+
+
+def forget(store, item_id: int) -> bool:
+    """Take one entry off the undo list for good (a removed skill's kept folder goes with it)."""
+    _ready(store)
+    rows = store._rows("SELECT kind, data FROM undo_log WHERE id = ?", (int(item_id),))
+    if not rows:
+        return False
+    if rows[0]["kind"] == "skill":
+        import shutil
+        from pathlib import Path
+
+        try:
+            kept = Path(json.loads(rows[0]["data"]).get("kept", ""))
+            if kept.name and kept.parent.name == "removed-skills" and kept.is_dir() and not kept.is_symlink():
+                shutil.rmtree(kept, ignore_errors=True)
+        except (ValueError, OSError):
+            pass
+    store._write("DELETE FROM undo_log WHERE id = ?", (int(item_id),))
+    return True
+
+
+def forget_text(store) -> int:
+    """"Forget everything": the undo list's copies of the owner's words go too."""
+    _ready(store)
+    n = len(store._rows(f"SELECT id FROM undo_log WHERE kind IN ({', '.join('?' * len(HOLDS_TEXT))})", HOLDS_TEXT))
+    store._write(f"DELETE FROM undo_log WHERE kind IN ({', '.join('?' * len(HOLDS_TEXT))})", HOLDS_TEXT)
+    return n
 
 
 def prune_removed_skills(aside, now: float | None = None) -> None:
@@ -195,6 +231,11 @@ def perform(services, item: dict) -> str:
             store.kv_set("deleted_chats", [g for g in store.kv_get("deleted_chats", []) or [] if g != uid])
         if getattr(services, "archive", None):
             services.archive.sync(int(data["chat_id"]))
+        if data["rows"].get("private_left_out"):
+            store._write("UPDATE undo_log SET undone = 1 WHERE id = ?", (item["id"],))
+            store.audit("user", "undo", {"kind": kind, "what": rows[0]["summary"][:120]})
+            return (f"Undone: {rows[0]['summary']}. Its {data['rows']['private_left_out']} private message(s) "
+                    "were not kept, so they didn't come back.")
     elif kind == "task":
         if store.task(int(data["task_id"])):
             return "That task is there already, so nothing was changed."

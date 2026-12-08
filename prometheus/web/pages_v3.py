@@ -1065,8 +1065,12 @@ def register_memory_pages(app: FastAPI, services, shell) -> None:
         for s in facts.subjects():
             for f in facts.about(s):
                 facts.forget(f.id)
+        from prometheus import undo
+
+        undo.forget_text(store)                      # the undo list's copies of your words go too (review Q56)
         store.audit("user", "wipe_memories", {})
-        return ok(message="Forgot everything: memories, facts and saved pages and files. Chats are kept.")
+        return ok(message="Forgot everything: memories, facts, saved pages and files, and the undo list's copies of "
+                          "deleted chats and tasks. Chats are kept.")
 
 
 # ---- System (with Activity) -------------------------------------------------------------------------------------------
@@ -1226,6 +1230,16 @@ def register_system_pages(app: FastAPI, services, shell) -> None:
                                     status_code=502)
             return {"ok": True, "message": said}
         return JSONResponse({"error": "Unknown device."}, status_code=404)
+
+    @app.post("/api/v3/activity/forget")
+    def api_activity_forget(id: str = Form(...)):
+        """Take one entry off the undo list for good: its kept copy is deleted (M7 review Q56)."""
+        from prometheus import undo
+
+        if not id.isdigit() or not undo.forget(store, int(id)):
+            return JSONResponse({"error": "That isn't in the history."}, status_code=404)
+        store.audit("user", "undo_forget", {"id": int(id)})
+        return {"ok": True, "message": "Forgotten for good: it can't be undone any more."}
 
     @app.post("/api/v3/activity/undo")
     def api_activity_undo(source: str = Form(...), id: str = Form(...)):

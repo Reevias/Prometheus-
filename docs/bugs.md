@@ -2,12 +2,13 @@
 
 Every bug found and fixed, newest first, so the count is always exact. Add a line for each new one.
 
-**Total fixed: 295** (as of 8 December 2026). M5 accounts for 28 of them (171–198); see `docs/reports/M5_REPORT.md`. M6 accounts for 39 (199–237); see `docs/reports/M6_REPORT.md`. M7 so far: 18 (238–255), from the 7.0 findings in `docs/m7/M7_PLAN.md`.
+**Total fixed: 296** (as of 8 December 2026). M5 accounts for 28 of them (171–198); see `docs/reports/M5_REPORT.md`. M6 accounts for 39 (199–237); see `docs/reports/M6_REPORT.md`. M7 so far: 18 (238–255), from the 7.0 findings in `docs/m7/M7_PLAN.md`.
 
 ## 8 December 2026, M7 review fixes (reviewer)
 
 | # | Bug | Fixed by |
 |---|---|---|
+| 296 | A deleted chat's copy in the undo list kept its private messages for 90 days, and Forget everything didn't clear it (Q56) | undo.py, web/pages_v3.py, chats/tasks/system templates |
 | 295 | Stopping Windows Sandbox ended only the launcher, and a timed-out run was not ended at all (Q54) | sandbox.py |
 | 294 | Reading a key over 2560 bytes while it was being saved could join old and new parts (Q47) | safety/keystore.py |
 | 293 | A remembered device opening //other.site on Prometheus was redirected to that other site (Q55) | server.py guard |

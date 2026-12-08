@@ -8,7 +8,8 @@
   `data/removed-skills`), moving a calendar event and writing over an Anki export can be undone too; a backup restore
   keeps each document it writes over in `data/before-restore/<time>/`.
 - **Still can't be undone:** Settings changes outside Features. A deleted chat comes back without its saved topic
-  summaries (its messages, search and chat file do come back). A recycled file has to be restored from the Recycle Bin by hand.
+  summaries (its messages, search and chat file do come back) or its private messages, which are never kept
+  (Q56: "Forget everything" and "Forget for good" on the Activity page delete the kept copies). A recycled file has to be restored from the Recycle Bin by hand.
 - **Not tested:** undo on Windows (NOT VERIFIED; only Linux tests in `tests/test_m7_stop_part2.py`). Undo of a
   memory "change" re-adds the old text as a new memory with a new id, so links from elsewhere to the old id are lost.
 - **Would close it:** an `undo.record` call (with what is needed to put it back) in each of those routes, and an

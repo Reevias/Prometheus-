@@ -1307,3 +1307,63 @@ def test_q54_stop_all_and_a_timeout_close_the_whole_windows_sandbox(tmp_path, mo
         closed = [r for r in ran if r[0] == "run" and "taskkill" in r[1][0].lower()]
         names = {n.lower() for r in closed for n in r[1] if n.lower().endswith(".exe")}
         assert {"windowssandbox.exe", "windowssandboxclient.exe", "windowssandboxremotesession.exe"} <= names, ran
+
+
+# -- Q56: what the undo list keeps of a deleted chat respects privacy and can be forgotten for good ---------------------
+def test_q56_private_messages_are_not_kept_and_the_copies_can_be_forgotten(app_client):
+    import json as _json
+
+    from prometheus import undo
+    from tests.conftest import login
+
+    client, services = app_client()
+    h = {"X-CSRF-Token": login(client)}
+    store = services.store
+    chat = store.create_chat("Diary")
+    store.add_message(chat, "user", "an ordinary line")
+    store.add_message(chat, "user", "my secret diary line", private=True)
+    assert client.post(f"/chats/{chat}/delete", headers=h).status_code == 204
+    undo._ready(store)
+    row = store._rows("SELECT id, data FROM undo_log WHERE kind = 'chat'")[0]
+    assert "secret diary" not in row["data"] and "ordinary" in row["data"]
+    assert _json.loads(row["data"])["rows"]["private_left_out"] == 1
+    r = client.post("/api/v3/activity/forget", data={"id": str(row["id"])}, headers=h)
+    assert r.status_code == 200, r.text
+    assert not store._rows("SELECT 1 FROM undo_log WHERE id = ?", (row["id"],))
+    store.create_chat("another")
+    assert "undone for 90 days" in client.get("/v3/chats").text          # the delete prompt says so
+
+
+def test_q56_forget_everything_also_clears_the_undo_lists_copies(app_client):
+    from prometheus import undo
+    from tests.conftest import login
+
+    client, services = app_client()
+    h = {"X-CSRF-Token": login(client)}
+    store = services.store
+    for kind in ("chat", "task", "memory", "reminder"):
+        undo.record(store, kind, kind, {"rows": {}, "id": 1})
+    r = client.post("/api/v3/memory/wipe", data={"confirm": "forget everything"}, headers=h)
+    assert r.status_code == 200, r.text
+    left = {x["kind"] for x in store._rows("SELECT kind FROM undo_log")}
+    assert left == {"reminder"}
+
+
+def test_q56_forgetting_a_removed_skill_for_good_deletes_its_kept_folder(app_client):
+    from prometheus import undo
+    from tests.conftest import login
+    from tests.test_v3_m2_pages import _user_skill
+
+    client, services = app_client()
+    h = {"X-CSRF-Token": login(client)}
+    _user_skill(services)
+    client.post("/api/v3/skills/my-notes/remove", headers=h)
+    undo._ready(services.store)
+    row = services.store._rows("SELECT id, data FROM undo_log WHERE kind = 'skill'")[0]
+    import json as _json
+    from pathlib import Path
+
+    kept = Path(_json.loads(row["data"])["kept"])
+    assert kept.is_dir()
+    assert client.post("/api/v3/activity/forget", data={"id": str(row["id"])}, headers=h).status_code == 200
+    assert not kept.exists()
