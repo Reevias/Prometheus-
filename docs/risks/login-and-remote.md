@@ -1,11 +1,5 @@
 # Login, phone, cloud copy, webhook
 
-## R-17 Behind the cloud copy's proxy, "this laptop only" means nothing — **High** · bug
-- **What could happen:** `/api/sync`, `/api/notify`, `/api/laptop-jobs` and `/api/mcp` accept only requests from
-  this machine, but behind the cloud copy's proxy every request looks like it comes from this machine. They still need
-  their own key, so the key is the only protection there (F24, second half).
-- **Would close it:** those routes refuse any request that came through the proxy.
-
 ## R-18 Some settings still need no password again — **Medium** · owner's list
 - **What could happen:** a stolen browser cookie can still change the spending cap or turn auto-update on.
 - **Protects you today:** the owner's list (Resume, access from other devices, new MCP key, webhook, pairing code,
@@ -28,5 +22,15 @@
 ## R-22 The phone's confirm is the same key holder — **Medium** · 7.1
 - See R-8: the phone's own "yes" step comes from the same phone key, so it proves nothing more than the key.
 
-## R-23 Some GET pages change things — **Low** · bug
+## Closed
+
+### R-17 Behind the cloud copy's proxy, "this laptop only" means nothing — **High** · bug
+- **What could happen:** `/api/sync`, `/api/notify`, `/api/laptop-jobs` and `/api/mcp` accept only requests from
+  this machine, but behind the cloud copy's proxy every request looks like it comes from this machine. They still need
+  their own key, so the key is the only protection there (F24, second half).
+- **Would close it:** those routes refuse any request that came through the proxy.
+- **Closed 7 Dec (round 4, A35): a request through the proxy counts only from this machine or a Tailscale address; test `test_a35_lan_rejected_and_local_routes_reject_proxied_requests`.**
+
+### R-23 Some GET pages change things — **Low** · bug
 - `/push/key` and `/voice/preview` do something on a plain page load (F28 leftover); a link could trigger them.
+- **Closed 8 Dec (reviewer, Q10, 7c7349f): `/push/key` and `/voice/preview` are POST with the CSRF check.**
