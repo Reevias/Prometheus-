@@ -60,11 +60,16 @@ class ConnectionManager:
         with self._lock:
             conn = self.live.get(entry["name"])
             if conn is None:
+                server = self._server(entry)
                 try:
-                    conn = Connection(entry["name"], self._server(entry))
+                    conn = Connection(entry["name"], server)
                     conn.start()
-                except MCPError as e:
-                    self.errors[entry["name"]] = str(e)
+                except Exception as e:
+                    try:                             # never leave a server that didn't start running (M7 review Q53)
+                        server.close()
+                    except Exception:                # noqa: BLE001
+                        pass
+                    self.errors[entry["name"]] = str(e) if isinstance(e, MCPError) else type(e).__name__
                     raise
                 self.live[entry["name"]] = conn
                 self.errors.pop(entry["name"], None)

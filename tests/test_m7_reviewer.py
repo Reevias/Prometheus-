@@ -1195,3 +1195,31 @@ def test_q52_reconnecting_cloudroom_leaves_one_stop_hook(tmp_path):
     assert len(hooks) == 1 and hooks[0].__self__ is runtimes.get("cloudroom")
 
 
+# -- Q53: an MCP server that fails to start is closed, not left running ----------------------------------------------
+def test_q53_an_mcp_server_that_fails_to_start_is_closed(monkeypatch):
+    from types import SimpleNamespace
+
+    import pytest
+
+    from prometheus.connectors import manager as mgr
+    from prometheus.connectors.mcp_client import MCPError
+
+    closed = []
+
+    class Server:
+        def request(self, method, params=None):
+            raise TimeoutError("no answer to initialize")
+
+        def notify(self, *a):
+            pass
+
+        def close(self):
+            closed.append(1)
+
+    settings = SimpleNamespace(mcp_servers=[{"name": "slow", "enabled": True, "kind": "stdio", "target": "x"}])
+    m = mgr.ConnectionManager(settings, factory=lambda entry: Server())
+    with pytest.raises((MCPError, TimeoutError)):
+        m.get("slow")
+    assert closed == [1] and "slow" not in m.live
+
+
