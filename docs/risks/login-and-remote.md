@@ -20,6 +20,7 @@
 - **What could happen:** anyone at a terminal on the laptop can set a new password, and nothing is recorded; a
   browser session already open survives until it expires (up to 12 hours) (F29).
 - **Protects you today:** remembered devices are logged out at once when the password changes (7.6).
+- **Partly fixed 8 Dec 2026 (Q9, reviewer):** `prometheus init` now needs the current password (or `--reset`, which says what it does) and every change is recorded. Still open: a browser session already open stays logged in until it expires (up to 12 hours).
 
 ## R-21 A remembered device's cookie works for 30 days if stolen with the device — **Medium** · leftover of 7.6
 - Details and the other 7.6 leftovers: `docs/missing.md` → "Remember this device (M7 7.6) — leftover risks".

@@ -192,3 +192,28 @@ def test_q7_device_removal_and_log_out_everywhere_name_the_devices(app_client):
     assert client.post("/security/logout-all", headers=_csrf(client)).status_code == 200
     everywhere = [r for r in services.store.audit_log(200) if r["action"] == "logout_everywhere"]
     assert everywhere and "Chrome" in json.dumps(everywhere[0])
+
+
+# -- Q9: `prometheus init` needs the old password (or --reset) and is recorded -------------------------------------------
+def test_q9_init_needs_the_current_password_and_is_recorded(tmp_home, monkeypatch, capsys):
+    import io
+
+    from prometheus import cli
+    from prometheus.auth import hash_password, verify_password
+    from prometheus.config import Settings, data_dir, load_settings, save_settings
+    from prometheus.memory.store import Store
+
+    save_settings(Settings(password_hash=hash_password("a long password!")))
+    monkeypatch.setattr("sys.stdin", io.StringIO("not the password\nbrand new password 1\n"))
+    assert cli.main(["init", "--password-stdin"]) == 2
+    assert verify_password("a long password!", load_settings().password_hash)          # unchanged
+    monkeypatch.setattr("sys.stdin", io.StringIO("a long password!\nbrand new password 1\n"))
+    assert cli.main(["init", "--password-stdin"]) == 0
+    assert verify_password("brand new password 1", load_settings().password_hash)
+    monkeypatch.setattr("sys.stdin", io.StringIO("forgot it, new one 22\n"))
+    assert cli.main(["init", "--reset", "--password-stdin"]) == 0
+    assert verify_password("forgot it, new one 22", load_settings().password_hash)
+    out = capsys.readouterr().out
+    assert "brand new password" not in out and "forgot it" not in out
+    rows = [r for r in Store(data_dir() / "memory.db").audit_log(50) if r["action"] == "password_changed"]
+    assert len(rows) == 2 and any(r["detail"].get("reset") for r in rows)

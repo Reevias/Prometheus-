@@ -2,12 +2,13 @@
 
 Every bug found and fixed, newest first, so the count is always exact. Add a line for each new one.
 
-**Total fixed: 261** (as of 8 December 2026). M5 accounts for 28 of them (171–198); see `docs/reports/M5_REPORT.md`. M6 accounts for 39 (199–237); see `docs/reports/M6_REPORT.md`. M7 so far: 18 (238–255), from the 7.0 findings in `docs/m7/M7_PLAN.md`.
+**Total fixed: 262** (as of 8 December 2026). M5 accounts for 28 of them (171–198); see `docs/reports/M5_REPORT.md`. M6 accounts for 39 (199–237); see `docs/reports/M6_REPORT.md`. M7 so far: 18 (238–255), from the 7.0 findings in `docs/m7/M7_PLAN.md`.
 
 ## 8 December 2026, M7 review fixes (reviewer)
 
 | # | Bug | Fixed by |
 |---|---|---|
+| 262 | `prometheus init` replaced the password without the old one and recorded nothing (Q9) | It asks for the current password first (`--reset` for a forgotten one, which says what it does); every change is recorded |
 | 261 | Removing a remembered device or "log out everywhere" was recorded without saying which device (Q7) | The device's name (or every name, for log out everywhere) is in the activity row |
 | 260 | If Windows Credential Manager couldn't be listed for a moment, the secret scanner forgot every saved key and could let one out (Cloudroom uploads too) (Q6) | The last good list is kept in memory and used; with none, outgoing text and Cloudroom uploads are refused with a plain reason |
 | 259 | A second Prometheus run with another data folder (PROMETHEUS_HOME) read, overwrote and deleted the owner's real keys: one name prefix for the whole Windows account (Q5) | The usual data folder keeps `Prometheus/`; any other folder gets `Prometheus-<hash of its path>/` |

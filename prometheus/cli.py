@@ -13,9 +13,30 @@ LOCAL_HOSTS = ("127.0.0.1", "localhost", "::1")
 MIN_PASSWORD = 10
 
 
-def _init(args) -> int:
-    from prometheus.auth import hash_password
+def _record(action: str, detail: dict) -> None:
+    """Write one row in the activity record from the command line (never the password)."""
+    try:
+        from prometheus.memory.store import Store
 
+        Store(data_dir() / "memory.db").audit("user", action, detail)
+    except Exception:          # noqa: BLE001 - a locked or missing record never blocks the command
+        pass
+
+
+def _init(args) -> int:
+    from prometheus.auth import hash_password, verify_password
+
+    current = load_settings().password_hash
+    reset = bool(getattr(args, "reset", False))
+    if current and not reset:
+        # a password is already set: the old one first (review Q9); --reset is for a forgotten one
+        old = sys.stdin.readline().rstrip("\n") if args.password_stdin else getpass.getpass("Current password: ")
+        if not verify_password(old, current):
+            print("That isn't the current password, so nothing changed. Forgot it? Run: prometheus init --reset")
+            return 2
+    elif current and reset:
+        print("Resetting the password without the old one. Every remembered device will have to log in again; "
+              "this is written in the activity record.")
     if args.password_stdin:
         password = sys.stdin.readline().rstrip("\n")
     else:
@@ -27,6 +48,7 @@ def _init(args) -> int:
         print(f"Use at least {MIN_PASSWORD} characters.")
         return 2
     save_settings(replace(load_settings(), password_hash=hash_password(password)))
+    _record("password_changed", {"how": "command line", "reset": reset, "first": not current})
     print(f"Password saved. Data folder: {data_dir()}")
     print("Start Prometheus with:  prometheus serve")
     return 0
@@ -284,7 +306,10 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="prometheus", description="Your personal AI brain.")
     sub = parser.add_subparsers(dest="command", required=True)
     p_init = sub.add_parser("init", help="set the password")
-    p_init.add_argument("--password-stdin", action="store_true", help="read the password from standard input")
+    p_init.add_argument("--password-stdin", action="store_true", help="read the password from standard input "
+                        "(when one is set: the current one on the first line, the new one on the second)")
+    p_init.add_argument("--reset", action="store_true", help="forgot the password: set a new one without the old one "
+                        "(recorded; every remembered device logs in again)")
     p_serve = sub.add_parser("serve", help="start the browser app")
     p_serve.add_argument("--host")
     p_serve.add_argument("--port", type=int)
