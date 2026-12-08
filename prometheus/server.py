@@ -248,10 +248,18 @@ def create_app(services: Services, background: bool = False) -> FastAPI:
         if csrf is None:
             if request.headers.get("HX-Request") or request.method != "GET":
                 return Response(status_code=401)
-            if devices.check(request.cookies.get(DEVICE_COOKIE), current_password_hash()):
+            device_id = devices.check(request.cookies.get(DEVICE_COOKIE), current_password_hash())
+            if device_id:
                 resp = RedirectResponse(request.url.path + ("?" + request.url.query if request.url.query else ""),
                                         status_code=303)
                 start_session(request, resp)             # a remembered device: a fresh 12 hours, same page
+                try:                                     # recorded like a typed login (M7 review Q20)
+                    name = next((d["name"] for d in devices.devices(current_password_hash())
+                                 if d["id"] == device_id), "")
+                    services.store.audit("user", "login", {"client": _client_ip(request), "device": name,
+                                                           "how": "remembered device"})
+                except Exception:                        # noqa: BLE001 - the record never blocks a login
+                    pass
                 return resp
             resp = RedirectResponse("/login", status_code=303)
             if request.cookies.get(DEVICE_COOKIE):
