@@ -317,8 +317,10 @@ def _save_to_keystore(name: str, value: str) -> None:
         raise keystore.KeystoreError(f"Could not verify key {name!r} after saving to Credential Manager.")
 
 
-def set_secret(name: str, value: str) -> None:
-    value = value.strip()
+def checked_secret(name: str, value: str) -> str:
+    """The value as it would be saved, or ValueError for an unknown name or a value that isn't a key (one line, no
+    spaces). Used by set_secret and by a backup restore (review Q37)."""
+    value = str(value).strip()
     if name in SPACES_ALLOWED:
         value = "".join(value.split())
     if name in LINK_LIST:
@@ -327,6 +329,11 @@ def set_secret(name: str, value: str) -> None:
         raise ValueError(f"Unknown key name: {name}")
     if not _KEY_VALUE.match(value):
         raise ValueError("That doesn't look like a valid key.")
+    return value
+
+
+def set_secret(name: str, value: str) -> None:
+    value = checked_secret(name, value)
     with _SECRETS_LOCK:
         if _use_keystore():
             _save_to_keystore(name, value)

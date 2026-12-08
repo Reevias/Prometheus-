@@ -508,3 +508,25 @@ def test_q36_a_key_that_can_never_move_is_said_once_not_on_every_start(app_clien
     failing["failed"] = [{"name": "GOOGLE_CLIENT", "error": "too long"}]
     app_client()
     assert len(rows()) == 2                                         # a new failure is told
+
+
+def test_q37_keys_restored_into_dot_env_get_the_same_checks(tmp_home, tmp_path, monkeypatch):
+    """Q37 (review of Q2): with no Credential Manager, keys from a backup go into .env only with a known name and a
+    one-line value (no line break can add a second setting); the file's comment lines stay."""
+    import io
+
+    from prometheus import backup, config
+
+    monkeypatch.setattr(config, "_use_keystore", lambda: False)
+    code = backup.set_up()
+    salt, key = backup._stored_key()
+    sealed = backup.encrypt_bytes(json.dumps({"OPENROUTER_API_KEY": "sk-or-test-key-123",
+                                              "NOT_A_KEY": "x" * 20,
+                                              "GITHUB_TOKEN": "ghp_abc\nPROMETHEUS_ALLOW_LAN=1"}).encode(), salt, key)
+    data = tmp_path / "restored"
+    data.mkdir()
+    (data / ".env").write_text("# Prometheus keys\nGROQ_API_KEY=gsk_keep_me_123\n", encoding="utf-8")
+    assert backup._restore_keys(sealed, code, data) == 1
+    text = (data / ".env").read_text(encoding="utf-8")
+    assert text.startswith("# Prometheus keys\n") and "gsk_keep_me_123" in text and "sk-or-test-key-123" in text
+    assert "NOT_A_KEY" not in text and "ALLOW_LAN" not in text and "ghp_abc" not in text

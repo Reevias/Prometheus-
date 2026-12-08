@@ -125,16 +125,27 @@ def _restore_keys(sealed: bytes, code: str, data: Path) -> int:
             except (ValueError, OSError):
                 pass
         return n
+    # no Credential Manager (the cloud copy, Linux): into <data>/.env, with the same name and value checks as a key
+    # typed in Settings, and the file's own comment lines kept (review Q37)
+    good = {}
+    for name, value in values.items():
+        try:
+            good[str(name)] = config.checked_secret(str(name), value)
+        except ValueError:
+            continue
     env = Path(data) / ".env"
-    have = {}
+    comments, have = [], {}
     if env.exists():
         for line in env.read_text(encoding="utf-8").splitlines():
             k, _, v = line.partition("=")
-            if k.strip() and not k.startswith("#") and v.strip():
+            if line.lstrip().startswith("#"):
+                comments.append(line)
+            elif k.strip() and v.strip():
                 have[k.strip()] = v.strip()
-    have.update(values)
-    env.write_text("".join(f"{k}={v}\n" for k, v in have.items()), encoding="utf-8")
-    return len(values)
+    have.update(good)
+    env.write_text("".join(f"{c}\n" for c in comments) + "".join(f"{k}={v}\n" for k, v in have.items()),
+                   encoding="utf-8")
+    return len(good)
 
 
 def build_zip(data: Path, home: Path, memory_folder: Path | None, out: Path, keys_sealed: bytes | None = None) -> dict:
