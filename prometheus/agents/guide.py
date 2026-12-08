@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import json
 
-from prometheus.agents.base import Agent, AgentContext, StepResult, register
+from prometheus.agents.base import UNTRUSTED_RULE, Agent, AgentContext, StepResult, register, untrusted
 
 PICK_SCHEMA = {"type": "object", "properties": {"files": {"type": "array", "items": {"type": "string"}}},
                "required": ["files"], "additionalProperties": False}
@@ -32,22 +32,29 @@ class Guide(Agent):
             known = ", ".join(s.name for s in book.catalog()) if book else "none"
             return StepResult("failed", f"There is no skill called '{name}'. Available skills: {known}.")
         refs = skill.references()
+        outside = getattr(skill, "source", "builtin") != "builtin"     # a guide from outside is data (M7 review Q51)
+
+        def fenced(text: str, where: str) -> str:
+            return untrusted(text, where) if outside else text
+
+        rule = f" {UNTRUSTED_RULE}" if outside else ""
         chosen: list[str] = []
         if refs:
-            ask = (f"Question: {question}\n\nSkill guide:\n{skill.body}\n\nReference files: {', '.join(refs)}\n\n"
+            ask = (f"Question: {question}\n\nSkill guide:\n{fenced(skill.body, name)}\n\n"
+                   f"Reference files: {fenced(', '.join(refs), name + ' file names')}\n\n"
                    f"Which reference files (at most {MAX_FILES}) are needed to answer? Reply as JSON.")
             reply = ctx.router.complete("plan", [{"role": "user", "content": ask}],
-                                        "You pick which reference files to read. Choose as few as possible.",
+                                        "You pick which reference files to read. Choose as few as possible." + rule,
                                         json_schema=PICK_SCHEMA, max_tokens=200)
             try:
                 wanted = json.loads(reply.text).get("files", [])
             except (ValueError, AttributeError):
                 wanted = []
             chosen = [f for f in wanted if isinstance(f, str) and f in refs][:MAX_FILES]
-        material = "\n\n".join(f"## {ref}\n{book.reference(name, ref)}" for ref in chosen)
-        prompt = f"Question: {question}\n\nSkill guide ({name}):\n{skill.body}\n\n{material}".strip()
+        material = "\n\n".join(f"## {ref}\n{fenced(book.reference(name, ref), name + '/' + ref)}" for ref in chosen)
+        prompt = f"Question: {question}\n\nSkill guide ({name}):\n{fenced(skill.body, name)}\n\n{material}".strip()
         answer = ctx.router.complete(
             "plan", [{"role": "user", "content": prompt}],
             "You are Prometheus. Answer the question for a beginner using only the guide and references given. "
-            "Give numbered steps where it helps. If the guide doesn't cover it, say so.", max_tokens=1500)
+            "Give numbered steps where it helps. If the guide doesn't cover it, say so." + rule, max_tokens=1500)
         return StepResult("done", answer.text.strip(), {"skill": name, "read": chosen})

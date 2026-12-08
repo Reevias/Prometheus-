@@ -10,6 +10,7 @@
 - Earlier M8 steps (8.1 project memory layers, 8.4 one search over facts, notes and files, 8.6 guessed memories) are described in `docs/m8/M8_PLAN.md`.
 
 ## Prometheus 3.0, M7 (on the prometheus-v3 branch, not released yet)
+- Skills from outside are always marked as data for the AI, also when you ask how to use one
 - The activity record check now also catches an entry whose link was blanked in the middle
 - Approving phone-driven clicks or typing on the laptop, or an app install from the chat, now asks for your password again
 - The nightly jobs no longer stop for good after a night with an update; one failed night is logged and the next one runs
