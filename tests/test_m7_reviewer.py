@@ -357,3 +357,47 @@ def test_q21_restoring_an_older_backup_does_not_bring_back_removed_devices(tmp_h
     new_data.mkdir()
     assert "Restored 1 files" in backup.restore(sealed, code, new_data, new_home)
     assert (new_data / "settings.json").exists() and not (new_data / "devices.json").exists()
+
+
+def test_q45_a_screen_yes_only_counts_in_the_chat_it_was_given_in(tmp_path, monkeypatch, make_ctx):
+    """Q45 (review of Q12): a one-time yes to send the screen to a cloud AI is used only by a look from the same chat;
+    an automation, the phone or another chat in those 10 minutes asks again."""
+    import json as _json
+
+    from PIL import Image
+
+    import prometheus.agents.screen_agent as sa
+
+    shot = tmp_path / "look.png"
+
+    class Laptop:
+        def window_shot(self):
+            Image.new("RGB", (200, 100), "white").save(shot)
+            return {"path": str(shot), "left": 0, "top": 0, "width": 200, "height": 100, "cx": 5, "cy": 5,
+                    "title": "Notepad", "app": "notepad"}
+
+    class Router:
+        def __init__(self):
+            self.calls, self.routes = [], {"vision": ["anthropic"]}
+            self.providers = {"anthropic": type("P", (), {"is_local": False})()}
+
+        def complete(self, purpose, messages, system, json_schema=None, max_tokens=0):
+            self.calls.append(purpose)
+            return type("R", (), {"text": _json.dumps({"answer": "a note", "pointing_at": "", "github_repo": "",
+                                                       "url": ""})})()
+
+    services = type("S", (), {})()
+    services.laptop = Laptop()
+    monkeypatch.setattr(sa, "SERVICES", services)
+    ctx = make_ctx()
+    ctx.router = Router()
+    assert sa.ScreenAgent().run("x", {"action": "look"}, ctx).status == "waiting_approval"
+    ask = next(a for a in ctx.store.asks_for_chat(ctx.chat_id()) if a.kind == "screen_to_cloud")
+    ctx.approvals.resolve(ask.id, True)
+    other_chat = ctx.store.create_chat("another chat")                       # a look started somewhere else
+    other_task = ctx.store.create_task(other_chat, "look")
+    other = type(ctx)(**{**ctx.__dict__, "task_id": other_task, "step_id": ctx.store.add_step(other_task, "x", "x", {})})
+    assert sa.ScreenAgent().run("x", {"action": "look"}, other).status == "waiting_approval"
+    assert ctx.router.calls == []                                           # the yes wasn't used there
+    assert sa.ScreenAgent().run("x", {"action": "look"}, ctx).status == "done"  # but still works where it was given
+    assert ctx.router.calls == ["vision"]

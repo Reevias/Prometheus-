@@ -92,10 +92,18 @@ class ScreenAgent(Agent):
         if names and all(getattr(providers.get(n), "is_local", False) for n in names):
             return None
         ctx.approvals.register(CLOUD_KIND, lambda payload: "Allowed. Ask me again and I'll look at your screen.")
-        for row in ctx.store._rows("SELECT id FROM approvals WHERE kind = ? AND status = 'approved' AND created > ?",
-                                   (CLOUD_KIND, _t.time() - 600)):
+        chat = ctx.chat_id()
+        # a yes counts only in the chat it was given in (an automation, the phone or another chat asks again: Q45)
+        for row in ctx.store._rows("SELECT id, payload FROM approvals WHERE kind = ? AND status = 'approved' "
+                                   "AND created > ? AND chat_id = ?", (CLOUD_KIND, _t.time() - 600, chat)):
+            try:
+                keys = json.loads(row["payload"]).get("_keys") or []
+            except (TypeError, ValueError):
+                keys = []
+            if not chat or keys[:1] != ["screen_cloud"]:
+                continue
             ctx.store.set_approval_status(row["id"], "used")         # one yes, one look
-            ctx.store.audit("approvals", "screen_to_cloud_yes_used", {"id": row["id"]})
+            ctx.store.audit("approvals", "screen_to_cloud_yes_used", {"id": row["id"], "chat": chat})
             return None
         res = ctx.ask(CLOUD_KIND, "Send a picture of the window in front to a cloud AI (Claude) to answer this", {},
                       exact="screen_cloud", broad="screen_cloud", broad_label="Pictures of my screen to a cloud AI",
