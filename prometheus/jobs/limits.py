@@ -274,11 +274,12 @@ def _end(entry: dict) -> None:
 
     pid, pgid, job = entry["pid"], entry.get("pgid"), entry.get("win_job")
     if sys.platform == "win32":
-        # the program's own process is ended first (its owner still holds its handle, so the pid can't have been
-        # reused yet), then the Job Object is closed, which ends whatever is left of the tree (kill-on-close)
-        kill_process_tree(pid)
+        # the Job Object is closed first: kill-on-close ends the whole tree at once, even when the machine is busy
+        # (review Q31: taskkill /T alone could take its full 5 s and leave the children). Then taskkill ends anything
+        # outside the job; its owner still holds the program's handle, so the pid can't have been reused yet.
         if job is not None:
             job.close()
+        kill_process_tree(pid)
         return
     end_tree_posix(pid, pgid, entry.get("tag"), entry.get("created"))
 

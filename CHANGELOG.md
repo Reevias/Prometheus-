@@ -10,6 +10,7 @@
 - Earlier M8 steps (8.1 project memory layers, 8.4 one search over facts, notes and files, 8.6 guessed memories) are described in `docs/m8/M8_PLAN.md`.
 
 ## Prometheus 3.0, M7 (on the prometheus-v3 branch, not released yet)
+- Q31: two flaky Windows checks fixed: the click-through waits for its server, and stopping a program on Windows closes its Job Object first (the whole tree ends at once).
 - Q46: after a password change in a terminal, Resume and the other "password again" checks take the new password at once.
 - Q29: if the chat's project can't be looked up, tools a project could turn off are refused instead of allowed.
 - Q28: a project's ask-first tool is refused when the request can't be matched to a yes.
