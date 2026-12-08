@@ -251,7 +251,7 @@ def test_keystore_oversized_value_fails_without_leaking_value(monkeypatch):
     from prometheus.safety import keystore
 
     monkeypatch.setattr(keystore, "available", lambda: True)
-    huge = "secret-" + ("x" * (keystore.MAX_BLOB_BYTES + 20))
+    huge = "secret-" + ("x" * (keystore.MAX_BLOB_BYTES * keystore.MAX_PARTS + 20))   # longer than 16 parts (Q22)
     with pytest.raises(keystore.KeystoreError) as exc_info:
         keystore.save("CALENDAR_LINKS", huge, prefix=f"PrometheusTest-{uuid.uuid4().hex[:8]}/")
     assert huge not in str(exc_info.value) and "CALENDAR_LINKS" in str(exc_info.value)

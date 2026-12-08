@@ -563,3 +563,66 @@ def test_q23_a_credential_manager_read_error_is_told_and_never_falls_back_to_mov
         assert config.get_secret("GITHUB_TOKEN") is None
     said = [r.getMessage() for r in caplog.records if "GITHUB_TOKEN" in r.getMessage()]
     assert len(said) == 1 and "1312" in said[0] and "ghp_" not in caplog.text
+
+
+@pytest.fixture
+def fake_entries(monkeypatch):
+    """The Windows Credential Manager calls faked one entry at a time (each holds at most MAX_BLOB_BYTES)."""
+    from prometheus.safety import keystore
+
+    store = {}
+
+    def write(target, user, data):
+        assert len(data) <= keystore.MAX_BLOB_BYTES, "one entry can't hold that much"
+        store[target] = bytes(data)
+
+    monkeypatch.setattr(keystore, "available", lambda: True)
+    monkeypatch.setattr(keystore, "_write_entry", write)
+    monkeypatch.setattr(keystore, "_read_entry", lambda target, user: store.get(target))
+    monkeypatch.setattr(keystore, "_delete_entry", lambda target, user: store.pop(target, None) is not None)
+    monkeypatch.setattr(keystore, "_enumerate_entries",
+                        lambda pfx: {t[len(pfx):]: v for t, v in store.items() if t.startswith(pfx)})
+    return store
+
+
+def test_q22_a_key_longer_than_one_entry_is_split_and_joined_again(fake_entries):
+    """Q22 (7.2 review): a key over 2560 bytes (CALENDAR_LINKS with 5 links, GOOGLE_CLIENT) is kept as NAME, NAME#2...
+    and read back whole; a shorter value later removes the extra parts; names never show the parts."""
+    from prometheus.safety import keystore
+
+    pfx = "PrometheusTest-q22/"
+    long = "|".join(f"https://calendar.google.com/calendar/ical/{'a' * 560}{i}/basic.ics" for i in range(5)) + "é" * 300
+    assert len(long.encode()) > 3000
+    keystore.save("CALENDAR_LINKS", long, prefix=pfx)
+    assert len([t for t in fake_entries if "CALENDAR_LINKS" in t]) == 2
+    assert keystore.read("CALENDAR_LINKS", prefix=pfx) == long
+    assert keystore.list_names(prefix=pfx) == ["CALENDAR_LINKS"]
+    assert keystore.read_all(prefix=pfx) == {"CALENDAR_LINKS": long}
+    keystore.save("CALENDAR_LINKS", "https://example.com/one.ics", prefix=pfx)
+    assert [t for t in fake_entries if "CALENDAR_LINKS" in t] == [pfx + "CALENDAR_LINKS"]
+    assert keystore.read("CALENDAR_LINKS", prefix=pfx) == "https://example.com/one.ics"
+    keystore.save("GOOGLE_CLIENT", "x" * (keystore.MAX_BLOB_BYTES * 2), prefix=pfx)      # exactly two full parts
+    assert keystore.read("GOOGLE_CLIENT", prefix=pfx) == "x" * (keystore.MAX_BLOB_BYTES * 2)
+    assert keystore.delete("GOOGLE_CLIENT", prefix=pfx) is True and not any("GOOGLE" in t for t in fake_entries)
+    with pytest.raises(ValueError):
+        keystore.save("BAD#2", "x", prefix=pfx)                     # a key name can't look like a part
+
+
+@pytest.mark.skipif(not __import__("sys").platform.startswith("win"), reason="Windows Credential Manager only")
+def test_q22_on_windows_a_3000_byte_key_round_trips():
+    """Q22 on real Windows (GitHub's windows-latest run): a 3000-byte key is saved and read back whole."""
+    import uuid
+
+    from prometheus.safety import keystore
+
+    pfx = f"PrometheusTest-{uuid.uuid4().hex[:12]}/"
+    value = ("https://calendar.example.com/" + uuid.uuid4().hex) * 60
+    assert len(value.encode()) > 3000
+    try:
+        keystore.save("CALENDAR_LINKS", value, prefix=pfx)
+        assert keystore.read("CALENDAR_LINKS", prefix=pfx) == value
+        assert keystore.list_names(prefix=pfx) == ["CALENDAR_LINKS"]
+        assert keystore.read_all(prefix=pfx) == {"CALENDAR_LINKS": value}
+    finally:
+        keystore.delete("CALENDAR_LINKS", prefix=pfx)
+    assert keystore.read("CALENDAR_LINKS", prefix=pfx) is None

@@ -90,28 +90,30 @@ if sys.platform == "win32":
         return _ADVAPI32
 
 
+PART = "#"            # a long key is kept as NAME, NAME#2, NAME#3... (review Q22: one entry holds 2560 bytes)
+MAX_PARTS = 16
+
+
 def _target(name: str, prefix: str | None) -> str:
     clean = (name or "").strip()
-    if not clean or "/" in clean or "\\" in clean or "*" in clean:
+    if not clean or "/" in clean or "\\" in clean or "*" in clean or PART in clean:
         raise ValueError(f"Invalid key name: {name!r}")
     return f"{current_prefix() if prefix is None else prefix}{clean}"
 
 
-def _decode_blob(cred: _CREDENTIALW) -> str:
+def _blob(cred: _CREDENTIALW) -> bytes:
     size = int(cred.CredentialBlobSize or 0)
     if size <= 0 or not cred.CredentialBlob:
-        return ""
-    return ctypes.string_at(cred.CredentialBlob, size).decode("utf-8")
+        return b""
+    return ctypes.string_at(cred.CredentialBlob, size)
 
 
-def save(name: str, value: str, prefix: str | None = None) -> None:
-    """Store or overwrite `name` in Windows Credential Manager (never logs or echoes `value`)."""
-    if not available():
-        raise KeystoreError("Windows Credential Manager is only available on Windows.")
-    target = _target(name, prefix)
-    data = value.encode("utf-8")
-    if len(data) > MAX_BLOB_BYTES:
-        raise KeystoreError(f"Key {name!r} is too long for Windows Credential Manager ({len(data)} bytes).")
+def _decode_blob(cred: _CREDENTIALW) -> str:
+    return _blob(cred).decode("utf-8")
+
+
+# -- one Credential Manager entry (Windows only) -----------------------------------------------------------------------
+def _write_entry(target: str, user: str, data: bytes) -> None:
     buf = (ctypes.c_ubyte * max(len(data), 1))()
     if data:
         ctypes.memmove(buf, data, len(data))
@@ -122,48 +124,37 @@ def save(name: str, value: str, prefix: str | None = None) -> None:
         CredentialBlobSize=len(data),
         CredentialBlob=buf if data else None,
         Persist=CRED_PERSIST_LOCAL_MACHINE,
-        UserName=name.strip(),
+        UserName=user,
     )
     if not _advapi32().CredWriteW(ctypes.byref(cred), 0):
         err = ctypes.get_last_error()
-        raise KeystoreError(f"Could not save key {name!r} to Windows Credential Manager (Windows error {err}).")
+        raise KeystoreError(f"Could not save key {user!r} to Windows Credential Manager (Windows error {err}).")
 
 
-def read(name: str, prefix: str | None = None) -> str | None:
-    """Return the stored key value for `name`, or None if not found."""
-    if not available():
-        return None
-    target = _target(name, prefix)
+def _read_entry(target: str, user: str) -> bytes | None:
     pcred = _PCREDENTIALW()
     adv = _advapi32()
     if not adv.CredReadW(target, CRED_TYPE_GENERIC, 0, ctypes.byref(pcred)):
         err = ctypes.get_last_error()
         if err == ERROR_NOT_FOUND:
             return None
-        raise KeystoreError(f"Could not read key {name!r} from Windows Credential Manager (Windows error {err}).")
+        raise KeystoreError(f"Could not read key {user!r} from Windows Credential Manager (Windows error {err}).")
     try:
-        return _decode_blob(pcred.contents)
+        return _blob(pcred.contents)
     finally:
         adv.CredFree(pcred)
 
 
-def delete(name: str, prefix: str | None = None) -> bool:
-    """Remove `name` from Windows Credential Manager. True if deleted, False if absent."""
-    if not available():
-        return False
-    target = _target(name, prefix)
+def _delete_entry(target: str, user: str) -> bool:
     if not _advapi32().CredDeleteW(target, CRED_TYPE_GENERIC, 0):
         err = ctypes.get_last_error()
         if err == ERROR_NOT_FOUND:
             return False
-        raise KeystoreError(f"Could not delete key {name!r} from Windows Credential Manager (Windows error {err}).")
+        raise KeystoreError(f"Could not delete key {user!r} from Windows Credential Manager (Windows error {err}).")
     return True
 
 
-def _enumerate(prefix: str | None = None, include_values: bool = False) -> dict[str, str]:
-    if not available():
-        return {}
-    pfx = current_prefix() if prefix is None else prefix
+def _enumerate_entries(pfx: str) -> dict[str, bytes]:
     adv = _advapi32()
     count = wintypes.DWORD(0)
     pcreds = _PPCREDENTIALW()
@@ -172,16 +163,89 @@ def _enumerate(prefix: str | None = None, include_values: bool = False) -> dict[
         if err == ERROR_NOT_FOUND:
             return {}
         raise KeystoreError(f"Could not list keys in Windows Credential Manager (Windows error {err}).")
-    out: dict[str, str] = {}
+    out: dict[str, bytes] = {}
     try:
         for i in range(count.value):
             cred = pcreds[i].contents
             target = cred.TargetName or ""
             if cred.Type == CRED_TYPE_GENERIC and target.startswith(pfx):
-                key_name = target[len(pfx):]
-                out[key_name] = _decode_blob(cred) if include_values else ""
+                out[target[len(pfx):]] = _blob(cred)
     finally:
         adv.CredFree(pcreds)
+    return out
+
+
+# -- keys (a long one spread over several entries) ---------------------------------------------------------------------
+def _part_target(target: str, k: int) -> str:
+    return target if k == 1 else f"{target}{PART}{k}"
+
+
+def save(name: str, value: str, prefix: str | None = None) -> None:
+    """Store or overwrite `name` in Windows Credential Manager (never logs or echoes `value`). A value longer than
+    one entry holds (2560 bytes) is split over NAME, NAME#2, ... and joined again when read (review Q22)."""
+    if not available():
+        raise KeystoreError("Windows Credential Manager is only available on Windows.")
+    target, user = _target(name, prefix), name.strip()
+    data = value.encode("utf-8")
+    chunks = [data[i:i + MAX_BLOB_BYTES] for i in range(0, len(data), MAX_BLOB_BYTES)] or [b""]
+    if len(chunks) > MAX_PARTS:
+        raise KeystoreError(f"Key {name!r} is too long for Windows Credential Manager ({len(data)} bytes).")
+    for k in range(len(chunks), 0, -1):            # the first entry last: a reader never sees a half-new key start
+        _write_entry(_part_target(target, k), user, chunks[k - 1])
+    k = len(chunks) + 1
+    while k <= MAX_PARTS and _delete_entry(_part_target(target, k), user):    # parts left from a longer value
+        k += 1
+
+
+def read(name: str, prefix: str | None = None) -> str | None:
+    """Return the stored key value for `name`, or None if not found."""
+    if not available():
+        return None
+    target, user = _target(name, prefix), name.strip()
+    first = _read_entry(target, user)
+    if first is None:
+        return None
+    data = [first]
+    for k in range(2, MAX_PARTS + 1):
+        if len(data[-1]) < MAX_BLOB_BYTES:         # a part that isn't full is the last one
+            break
+        more = _read_entry(_part_target(target, k), user)
+        if more is None:
+            break
+        data.append(more)
+    return b"".join(data).decode("utf-8")
+
+
+def delete(name: str, prefix: str | None = None) -> bool:
+    """Remove `name` (and any parts of it) from Windows Credential Manager. True if deleted, False if absent."""
+    if not available():
+        return False
+    target, user = _target(name, prefix), name.strip()
+    found = _delete_entry(target, user)
+    for k in range(2, MAX_PARTS + 1):
+        if not _delete_entry(_part_target(target, k), user):
+            break
+    return found
+
+
+def _enumerate(prefix: str | None = None, include_values: bool = False) -> dict[str, str]:
+    if not available():
+        return {}
+    pfx = current_prefix() if prefix is None else prefix
+    entries = _enumerate_entries(pfx)
+    out: dict[str, str] = {}
+    for key_name, first in entries.items():
+        if PART in key_name:                        # a later part of a long key: joined into its key below
+            continue
+        if not include_values:
+            out[key_name] = ""
+            continue
+        data = [first]
+        for k in range(2, MAX_PARTS + 1):
+            if len(data[-1]) < MAX_BLOB_BYTES or f"{key_name}{PART}{k}" not in entries:
+                break
+            data.append(entries[f"{key_name}{PART}{k}"])
+        out[key_name] = b"".join(data).decode("utf-8")
     return out
 
 
