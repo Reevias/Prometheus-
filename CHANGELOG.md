@@ -10,6 +10,7 @@
 - Earlier M8 steps (8.1 project memory layers, 8.4 one search over facts, notes and files, 8.6 guessed memories) are described in `docs/m8/M8_PLAN.md`.
 
 ## Prometheus 3.0, M7 (on the prometheus-v3 branch, not released yet)
+- Approving phone-driven clicks or typing on the laptop, or an app install from the chat, now asks for your password again
 - The nightly jobs no longer stop for good after a night with an update; one failed night is logged and the next one runs
 - Undo (System → Activity, or "undo that") now also brings back a deleted chat or task, a removed skill, a moved calendar event's old time and an Anki export you had edited; a backup restore keeps each document it writes over
 - STOP ALL and the end of a git clone or sandbox run now also end programs those started in a session of their own (Linux; on Windows the Job Object already covers them, NOT VERIFIED here)

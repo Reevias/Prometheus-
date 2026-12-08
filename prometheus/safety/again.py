@@ -5,7 +5,8 @@ from __future__ import annotations
 
 # approvals that run code, change code, or drive the laptop or the phone
 RISKY_KINDS = frozenset({"code_run", "code_network", "apply_patch", "antigravity_job", "laptop_job", "laptop_action",
-                         "pc_control_input", "pc_control_read", "phone_action", "phone_read", "screen_click"})
+                         "pc_control_input", "pc_control_read", "phone_action", "phone_read", "screen_click",
+                         "remote_action", "install_app_chat"})       # phone-driven clicks/typing, app installs (Q49)
 WRONG = "Wrong password. Nothing was changed."
 LOCKED = "Too many wrong passwords. You have been logged out; wait 5 minutes."
 

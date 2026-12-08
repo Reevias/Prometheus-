@@ -1091,3 +1091,10 @@ def test_q48_one_failed_night_doesnt_end_the_nightly_loop(monkeypatch):
     assert len(runs) == 2
 
 
+# -- Q49: approving phone-driven clicks/typing or an app install needs the password again -----------------------------
+def test_q49_phone_driven_actions_and_app_installs_need_the_password_again():
+    from prometheus.safety.again import RISKY_KINDS
+
+    assert {"remote_action", "install_app_chat"} <= RISKY_KINDS
+
+
