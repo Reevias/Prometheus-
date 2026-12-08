@@ -230,6 +230,29 @@ def create_app(services: Services, background: bool = False) -> FastAPI:
             pass
         return services.settings.password_hash
 
+    _password = {"stamp": (), "hash": services.settings.password_hash}
+
+    def password_now() -> str:
+        """The password in use now, read again only when settings.json changes. When it changed (`prometheus init`
+        or `--reset` in a terminal while this runs), every open session ends at once, so a reset after a stolen
+        password locks the thief out without a restart (M7 review Q41)."""
+        try:
+            st = (data_dir() / "settings.json").stat()
+            stamp = (st.st_mtime_ns, st.st_size)
+        except OSError:
+            stamp = None
+        if stamp != _password["stamp"]:
+            now = current_password_hash()
+            _password["stamp"] = stamp
+            if now != _password["hash"]:
+                _password["hash"] = now
+                sessions.drop_all()
+                try:
+                    services.store.audit("system", "sessions_ended", {"why": "the password changed"})
+                except Exception:                       # noqa: BLE001 - the record never blocks this
+                    pass
+        return _password["hash"]
+
     def start_session(request: Request, resp: Response) -> None:
         sid, csrf = sessions.create()
         secure = request.url.scheme == "https" or request.headers.get("x-forwarded-proto", "").lower() == "https"
@@ -244,6 +267,7 @@ def create_app(services: Services, background: bool = False) -> FastAPI:
                 "/hooks", "/api/mcp", "/api/sync", "/api/notify", "/api/laptop-jobs"):
             # hooks and the tool server check their own secret
             return await call_next(request)
+        password_now()                                   # a password changed in a terminal ends open sessions (Q41)
         csrf = sessions.get(request.cookies.get(SESSION_COOKIE))
         if csrf is None:
             if request.headers.get("HX-Request") or request.method != "GET":
@@ -299,7 +323,8 @@ def create_app(services: Services, background: bool = False) -> FastAPI:
         client = _client_ip(request)
         if not limiter.attempt(client):
             return HTMLResponse(_login_page("Too many tries. Wait 5 minutes."), status_code=429)
-        if not services.settings.password_hash or not verify_password(password, services.settings.password_hash):
+        current = password_now()                         # the password in use now, not the one at start (Q41)
+        if not current or not verify_password(password, current):
             return HTMLResponse(_login_page("Wrong password."), status_code=401)
         limiter.reset(client)
         resp = RedirectResponse("/", status_code=303)

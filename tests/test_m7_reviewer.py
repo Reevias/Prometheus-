@@ -415,3 +415,28 @@ def test_q43_a_link_with_a_user_name_and_password_is_refused(monkeypatch):
     for url in ("https://user:pass@example.com/", "https://user@example.com/", "https://:pw@example.com/"):
         with pytest.raises(UnsafeURL):
             check_url(url)
+
+
+def test_q41_a_password_changed_in_a_terminal_works_at_once_and_ends_open_sessions(app_client):
+    """Q41 (review of Q9): after `prometheus init` (or --reset) while Prometheus runs, the old password stops
+    working, the new one works, and sessions that were open end, so a reset after a stolen password locks the thief
+    out without a restart."""
+    from fastapi.testclient import TestClient
+
+    from prometheus.auth import hash_password
+    from prometheus.config import save_settings
+    from tests.conftest import login
+
+    client, services = app_client()
+    thief = TestClient(client.app, base_url="http://127.0.0.1:8000")
+    login(thief)                                                    # the old password, stolen
+    assert thief.get("/health").status_code == 200
+    from dataclasses import replace
+
+    save_settings(replace(services.settings, password_hash=hash_password("a brand new password 9")))   # `init`
+    assert thief.get("/health", follow_redirects=False).status_code == 303          # their session ended
+    r = thief.post("/login", data={"password": "correct horse battery"}, follow_redirects=False)
+    assert r.status_code == 401                                                     # the old password is refused
+    login(client, "a brand new password 9")                                         # the new one works
+    assert client.get("/health").status_code == 200
+    assert any(r["action"] == "sessions_ended" for r in services.store.audit_log(20))
