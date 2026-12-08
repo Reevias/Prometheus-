@@ -401,3 +401,17 @@ def test_q45_a_screen_yes_only_counts_in_the_chat_it_was_given_in(tmp_path, monk
     assert ctx.router.calls == []                                           # the yes wasn't used there
     assert sa.ScreenAgent().run("x", {"action": "look"}, ctx).status == "done"  # but still works where it was given
     assert ctx.router.calls == ["vision"]
+
+
+def test_q43_a_link_with_a_user_name_and_password_is_refused(monkeypatch):
+    """Q43: check_url refuses https://user:pass@host even when the host is a real public address (A17 only passed
+    because its made-up host didn't resolve)."""
+    import socket
+
+    from prometheus.safety.web import UnsafeURL, check_url
+
+    monkeypatch.setattr(socket, "getaddrinfo", lambda *a, **k: [(2, 1, 6, "", ("93.184.216.34", 443))])
+    assert check_url("https://example.com/page") == "https://example.com/page"          # a public host is fine
+    for url in ("https://user:pass@example.com/", "https://user@example.com/", "https://:pw@example.com/"):
+        with pytest.raises(UnsafeURL):
+            check_url(url)

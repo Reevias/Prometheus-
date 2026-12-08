@@ -10,6 +10,7 @@
 - Earlier M8 steps (8.1 project memory layers, 8.4 one search over facts, notes and files, 8.6 guessed memories) are described in `docs/m8/M8_PLAN.md`.
 
 ## Prometheus 3.0, M7 (on the prometheus-v3 branch, not released yet)
+- Q43: links with a user name or password in them are refused.
 - Q45: a yes to send your screen to a cloud AI only counts in the chat where you gave it.
 - Q21: backups leave out the remembered devices, and restoring an older backup skips them, so a removed device stays removed.
 - Q20: getting in through a remembered device is written in the record, like a typed login.

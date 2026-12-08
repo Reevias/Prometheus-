@@ -25,6 +25,8 @@ def _checked_address(url: str) -> tuple[str, str]:
     parts = urlsplit(url)
     if parts.scheme not in ("http", "https"):
         raise UnsafeURL(f"Only http(s) links are allowed: {url}")
+    if parts.username is not None or parts.password is not None:    # never send a name or password in a link (Q43)
+        raise UnsafeURL("Links with a user name or password in them are not allowed.")
     host = parts.hostname
     if not host or host.lower() in ("localhost", "localhost.localdomain") or host.lower().endswith(".local"):
         raise UnsafeURL(f"Local addresses are not allowed: {url}")
