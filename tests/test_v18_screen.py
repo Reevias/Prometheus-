@@ -33,6 +33,7 @@ def screen(tmp_path, monkeypatch):
     services = type("S", (), {})()
     services.laptop = Laptop(shot)
     monkeypatch.setattr(sa, "SERVICES", services)
+    monkeypatch.setattr(sa.ScreenAgent, "_cloud_yes", lambda self, ctx: None)   # the owner said yes (M7 review Q12)
     return services
 
 

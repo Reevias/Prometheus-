@@ -758,6 +758,7 @@ def build_services(settings: Settings, providers: dict[str, Provider] | None = N
 
     _scr.SERVICES = services
     approvals.register("screen_click", _scr.screen_click_handler)
+    approvals.register(_scr.CLOUD_KIND, lambda payload: "Allowed. Ask me again and I'll look at your screen.")
     approvals.register("clone_and_check", lambda payload: _scr.clone_and_check_handler(payload, data / "quarantine"))
 
     def _health_fix(payload: dict) -> str:

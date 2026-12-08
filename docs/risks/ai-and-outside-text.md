@@ -18,12 +18,13 @@
 - **What could happen:** library skills reach the planner with no trial run, and their checksum list sits in the same
   repo, so whoever can change one can change the other (F27).
 
-## R-30 Screen-agent screenshots go to a cloud AI without asking — **Medium** · bug
-- **What could happen:** a screenshot of whatever is on screen can go to a cloud model under an "allowed" class
-  (F30 leftover, `screen_agent.py`).
-
 ## Closed
 
 ### R-29 The jobs agent can send private text to web search — **Medium** · bug
 - (F30 leftover, `jobs_agent.py`.)
 - **Closed 8 Dec (reviewer, Q11, d68e700): the digest refuses topics from private files.**
+
+### R-30 Screen-agent screenshots go to a cloud AI without asking — **Medium** · bug
+- **What could happen:** a screenshot of whatever is on screen can go to a cloud model under an "allowed" class
+  (F30 leftover, `screen_agent.py`).
+- **Closed 8 Dec (reviewer, Q12): a cloud model only gets the picture after a yes.**

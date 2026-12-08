@@ -241,3 +241,57 @@ def test_q11_the_news_digest_refuses_topics_from_private_files(make_ctx):
     ctx = make_ctx()
     res = agent.run("news", {"action": "digest", "topics": "my bank account 1234", "_from_private": True}, ctx)
     assert res.status == "failed" and "private" in res.summary.lower() and searched == []
+
+
+def test_q12_screenshots_go_to_a_cloud_ai_only_after_a_yes(tmp_path, monkeypatch, make_ctx):
+    """Q12 (F30): a picture of the screen is private. With a cloud vision model it is only sent after the owner says
+    yes (once, or "always"); with a local vision model it never needs to ask."""
+    import json as _json
+
+    from PIL import Image
+
+    import prometheus.agents.screen_agent as sa
+    from prometheus.safety.approvals import OWNER_TYPED
+
+    shot = tmp_path / "look.png"
+
+    class Laptop:
+        def window_shot(self):
+            Image.new("RGB", (200, 100), "white").save(shot)
+            return {"path": str(shot), "left": 0, "top": 0, "width": 200, "height": 100, "cx": 5, "cy": 5,
+                    "title": "Notepad", "app": "notepad"}
+
+    class Router:
+        def __init__(self, local):
+            self.calls, self.routes = [], {"vision": ["eyes"]}
+            self.providers = {"eyes": type("P", (), {"is_local": local})()}
+
+        def complete(self, purpose, messages, system, json_schema=None, max_tokens=0):
+            self.calls.append(purpose)
+            return type("R", (), {"text": _json.dumps({"answer": "a note", "pointing_at": "", "github_repo": "",
+                                                       "url": ""})})()
+
+    services = type("S", (), {})()
+    services.laptop = Laptop()
+    monkeypatch.setattr(sa, "SERVICES", services)
+    ctx = make_ctx()
+    ctx.router = Router(local=False)
+    res = sa.ScreenAgent().run("x", {"action": "look", "question": "what is this?"}, ctx)
+    assert res.status == "waiting_approval" and ctx.router.calls == []          # nothing sent yet
+    assert not shot.exists()                                                     # and no picture taken
+    ask = next(a for a in ctx.store.asks_for_chat(ctx.chat_id()) if a.kind == "screen_to_cloud")
+    assert "cloud" in ask.summary.lower()
+    ctx.approvals.resolve(ask.id, True)                                          # yes, this once
+    res = sa.ScreenAgent().run("x", {"action": "look", "question": "what is this?"}, ctx)
+    assert res.status == "done" and ctx.router.calls == ["vision"]
+    res = sa.ScreenAgent().run("x", {"action": "look", "question": "and now?"}, ctx)
+    assert res.status == "waiting_approval" and ctx.router.calls == ["vision"]   # one yes, one look
+    ctx.router = Router(local=True)                                              # a local vision model: no ask
+    assert sa.ScreenAgent().run("x", {"action": "look"}, ctx).status == "done" and ctx.router.calls == ["vision"]
+    ctx.router = Router(local=False)
+    ctx.store.add_allow_rule("screen_to_cloud", "screen_cloud", "Pictures of my screen to a cloud AI")
+    token = OWNER_TYPED.set(True)                                                # "always" works for typed asks
+    try:
+        assert sa.ScreenAgent().run("x", {"action": "look"}, ctx).status == "done"
+    finally:
+        OWNER_TYPED.reset(token)
