@@ -169,7 +169,7 @@ In accordance with strict authorization instructions, all 7 audit findings (Find
 ```text
 ============================= test session starts =============================
 platform win32 -- Python 3.14.10, pytest-9.2.0, pluggy-1.7.0
-rootdir: C:\Users\saive\Prometheus-
+rootdir: %USERPROFILE%\Prometheus-
 configfile: pyproject.toml
 collected 109 items
 
@@ -185,7 +185,7 @@ tests/test_v3_services_integration.py ...                                       
 ```text
 ============================= test session starts =============================
 platform win32 -- Python 3.14.10, pytest-9.2.0, pluggy-1.7.0
-rootdir: C:\Users\saive\Prometheus-
+rootdir: %USERPROFILE%\Prometheus-
 configfile: pyproject.toml
 plugins: anyio-4.16.0
 collected 1031 items

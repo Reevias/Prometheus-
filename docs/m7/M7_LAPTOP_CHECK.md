@@ -1,8 +1,8 @@
 # M7 Laptop Check (`prometheus-v3`)
 
-Run live on the owner's Windows laptop (`C:\Users\saive\prometheus-m5`, branch `prometheus-v3` at `59865c7`) with `PYTHONPATH=C:\Users\saive\prometheus-m5` against an isolated server started from this clone (`http://127.0.0.1:8067`). **Do not touch `main`.**
+Run live on the owner's Windows laptop (`%USERPROFILE%\prometheus-m5`, branch `prometheus-v3` at `59865c7`) with `PYTHONPATH=%USERPROFILE%\prometheus-m5` against an isolated server started from this clone (`http://127.0.0.1:8067`). **Do not touch `main`.**
 
-> **Note for the owner:** Your Windows Start Menu shortcut runs `C:\Users\saive\Prometheus-` on `main`, which does not have step 7.2's Windows Credential Manager reader yet, so keys appear missing there until M7 is merged into `main` and pulled into `C:\Users\saive\Prometheus-`.
+> **Note for the owner:** Your Windows Start Menu shortcut runs `%USERPROFILE%\Prometheus-` on `main`, which does not have step 7.2's Windows Credential Manager reader yet, so keys appear missing there until M7 is merged into `main` and pulled into `%USERPROFILE%\Prometheus-`.
 
 ## Checklist
 

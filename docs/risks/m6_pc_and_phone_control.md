@@ -1,6 +1,6 @@
 # M6 6.4a (PC Control) and 6.5 (Phone Control via mobile-mcp): Risks
 
-From [docs/missing.md](file:///C:/Users/saive/prometheus-m5/docs/missing.md) and [CHANGELOG.md](file:///C:/Users/saive/prometheus-m5/CHANGELOG.md):
+From [docs/missing.md](../../docs/missing.md) and [CHANGELOG.md](../../CHANGELOG.md):
 
 ## 6.4a PC Control (`prometheus/pc_control/`)
 1. **Desktop locked during laptop check:** Live unlocked `ImageGrab` screen capture (`OSError: screen grab failed`), `SetForegroundWindow`, live typing into non-password controls, and live `IsPassword` refusal could not be exercised on an unlocked interactive desktop (only verified with unit fakes).

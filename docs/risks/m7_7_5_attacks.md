@@ -1,6 +1,6 @@
 # M7 7.5 (Attack Tests A1–A40): Risks and Gaps
 
-From building and running [tests/attacks/](file:///C:/Users/saive/prometheus-m5/tests/attacks) (`28 passed, 1 skipped, 11 xfailed`) without altering product code:
+From building and running [tests/attacks/](../../tests/attacks) (`28 passed, 1 skipped, 11 xfailed`) without altering product code:
 
 1. **Eleven unfixed security holes remain `xfail(strict=True)`**
    - **Where:** `tests/attacks/test_hidden_orders.py` (`A2`, `A10`, `A11`, `A12`), `tests/attacks/test_fake_yes_and_rights.py` (`A14`, `A15`, `A16`), `tests/attacks/test_update_network_remote.py` (`A32`, `A35`, `A36`, `A40`).

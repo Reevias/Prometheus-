@@ -1,26 +1,26 @@
 # M6 Laptop Check (`prometheus-v3`)
 
-Checked on the owner's Windows laptop from this clone (`C:\Users\saive\prometheus-m5`, branch `prometheus-v3`, commit `d3b4cbb`) without changing any code.
+Checked on the owner's Windows laptop from this clone (`%USERPROFILE%\prometheus-m5`, branch `prometheus-v3`, commit `d3b4cbb`) without changing any code.
 
 ## Environment
 
 - **OS:** Windows 11 Home Single Language (24H2, x86_64)
 - **Hardware:** Vivobook_ASUSLaptop X1504ZA, 12th Gen Intel Core i3-1215U, 7.69 GiB RAM
-- **Python:** `C:\Users\saive\Prometheus-\.venv\Scripts\python.exe` (Python 3.14)
+- **Python:** `%USERPROFILE%\Prometheus-\.venv\Scripts\python.exe` (Python 3.14)
 - **Desktop state during live checks:** Windows screen was locked (`Logon User Interface`, `GetForegroundWindow() == 0`)
 - **Phone USB state during live checks:** `adb devices -l` was empty (`List of devices attached` had no devices) when the live `mobile-mcp` check ran (`CPH2707` / `3C15BH001TW00000` had been attached in an earlier session, then disconnected before the check)
 - **Network adapters:** `Wi-Fi` (`MediaTek Wi-Fi 6E MT7902 Wireless LAN Card`) was the only `Up` adapter (`Bluetooth Network Connection` was `Disconnected`; no Ethernet)
 
 ## Test Suite (`python -m pytest -q`)
 
-Command run from `C:\Users\saive\prometheus-m5`:
+Command run from `%USERPROFILE%\prometheus-m5`:
 
 - **Uninterrupted run (`d3b4cbb`):** `2177 passed, 49 skipped, 4 warnings in 2291.37s (0:38:11)` (`0` failed, `0` errors)
 - *Note:* An earlier run was interrupted mid-way when Windows went to sleep during `test_m5_jobs_browser.py` (`net::ERR_NETWORK_IO_SUSPENDED` in Chromium, resulting in `20 failed, 2074 passed, 45 skipped, 5 warnings, 35 errors`). Re-running without sleep passed cleanly.
 
 ## Live Checks (from this clone)
 
-Server started with `PYTHONPATH=C:\Users\saive\prometheus-m5` via `python -m prometheus.cli serve --host 127.0.0.1 --port 8065` against a fresh `PROMETHEUS_HOME` temp folder (`prometheus.__file__` resolved to `C:\Users\saive\prometheus-m5\prometheus\__init__.py`; `GET /healthz` returned `200 {"app": "prometheus"}`).
+Server started with `PYTHONPATH=%USERPROFILE%\prometheus-m5` via `python -m prometheus.cli serve --host 127.0.0.1 --port 8065` against a fresh `PROMETHEUS_HOME` temp folder (`prometheus.__file__` resolved to `%USERPROFILE%\prometheus-m5\prometheus\__init__.py`; `GET /healthz` returned `200 {"app": "prometheus"}`).
 
 | Check | Status | What was observed |
 | --- | --- | --- |
@@ -34,7 +34,7 @@ Server started with `PYTHONPATH=C:\Users\saive\prometheus-m5` via `python -m pro
 ### Details
 
 1. **Click and type in Notepad (each asks first) — Failed / Partial**
-   - Running from outside the clone without `PYTHONPATH` fell back to the installed copy (`C:\Users\saive\Prometheus-`), which raised `ModuleNotFoundError: No module named 'prometheus.pc_control'`. Setting `PYTHONPATH=C:\Users\saive\prometheus-m5` imported the clone.
+   - Running from outside the clone without `PYTHONPATH` fell back to the installed copy (`%USERPROFILE%\Prometheus-`), which raised `ModuleNotFoundError: No module named 'prometheus.pc_control'`. Setting `PYTHONPATH=%USERPROFILE%\prometheus-m5` imported the clone.
    - `notepad.exe` launched (`apps_running` saw `Untitled - Notepad`).
    - `PCControlAgent` paused and asked before both actions (`status == "waiting_approval"`):
      - `Approval #1 required: Click left (1x) at (300, 300) on the PC screen`

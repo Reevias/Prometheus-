@@ -17,7 +17,7 @@ Not yet run end to end on the owner's real laptop.
 - By default during `pytest` (`PYTEST_CURRENT_TEST` set without `PROMETHEUS_TEST_KEYSTORE=1`), `config.py` keeps keys in the temporary `.env` so older tests that inspect `.env` or overwrite `OPENROUTER_API_KEY` / `GITHUB_TOKEN` never alter your real Windows Credential Manager entries.
 - Each credential blob in Windows Credential Manager uses UTF-8 encoding with Windows' 2560-byte cap (`CRED_MAX_CREDENTIAL_BLOB_SIZE`); longer values refuse cleanly and stay in `.env`.
 - Because `.env` no longer holds keys after migration, future encrypted backups (`backup.py`) only zip files inside the data folder and won't automatically export Windows Credential Manager entries unless backup adds support; older M6 encrypted backups still keep sealed copies.
-- The installed copy at `C:\Users\saive\Prometheus-` (`main`) reads `.env` until step 7.2 is merged into `main` and pulled there.
+- The installed copy at `%USERPROFILE%\Prometheus-` (`main`) reads `.env` until step 7.2 is merged into `main` and pulled there.
 
 ## M7 safe-stop, record and bug fixes, 4 December 2026 (Opus) — still missing or leftover
 - **NOT VERIFIED on Windows:** all of this was tested on Linux only (Python 3.14 here, no internet). Stopping the
