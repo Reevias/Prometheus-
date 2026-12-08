@@ -39,6 +39,16 @@ def isolated_keystore(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def no_key_recorder_left_over(monkeypatch):
+    """M7 review Q38: build_services points config.KEY_RECORDER at its own store; each test starts without one, so
+    a key saved in one test is never recorded into another test's store."""
+    from prometheus import config
+
+    monkeypatch.setattr(config, "KEY_RECORDER", None)
+    yield
+
+
+@pytest.fixture(autouse=True)
 def fixed_free_memory(monkeypatch):
     """M5 audit: the job limits read the machine's real free RAM, so on the 8 GB laptop (0.3 GB free) tests behaved
     differently and one hung. Every test gets its own limits with a fixed, roomy 4 GB reading; tests about the

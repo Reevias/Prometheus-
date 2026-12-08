@@ -530,3 +530,10 @@ def test_q37_keys_restored_into_dot_env_get_the_same_checks(tmp_home, tmp_path, 
     text = (data / ".env").read_text(encoding="utf-8")
     assert text.startswith("# Prometheus keys\n") and "gsk_keep_me_123" in text and "sk-or-test-key-123" in text
     assert "NOT_A_KEY" not in text and "ALLOW_LAN" not in text and "ghp_abc" not in text
+
+
+def test_q38_each_test_starts_without_another_tests_key_recorder():
+    """Q38 (review of Q3): runs after tests that built services (Q36 above); the recorder they set is gone."""
+    from prometheus import config
+
+    assert config.KEY_RECORDER is None
