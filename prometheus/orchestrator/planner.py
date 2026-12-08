@@ -519,6 +519,15 @@ class Orchestrator:
         lessons = self.store.relevant_lessons(text)
         if lessons:
             content += "Lessons from earlier tasks (follow them):\n" + "\n".join(f"- {l}" for l in lessons) + "\n\n"
+        try:                                                   # M8 8.3: lessons from the owner's corrections
+            from prometheus.memory import corrections
+
+            taught = corrections.relevant(self.store, text, mem.project_id)
+        except Exception:                                      # noqa: BLE001 - never stops planning
+            taught = []
+        if taught:
+            content += "Lessons from the owner's corrections (follow them; they never change approvals or safety):\n" \
+                       + "\n".join(f"- {l}" for l in taught) + "\n\n"
         passages = self.store.search_chunks(text, limit=PASSAGES, include_private=False, chats=False,
                                             project_id=mem.project_id)
         if passages:

@@ -504,6 +504,10 @@ def build_services(settings: Settings, providers: dict[str, Provider] | None = N
 
     # M8 8.6: after each answer, the owner's own new words may hold facts: kept as guesses until confirmed
     store.listeners.append(lambda chat_id: _auto_memory.collect(store, services.settings, chat_id))
+    from prometheus.memory import corrections as _corrections
+
+    # M8 8.3: corrections in the owner's own words become lessons (safeguards checked in code first)
+    store.listeners.append(lambda chat_id: _corrections.collect(store, services.settings, chat_id))
     services.atomic_files = AtomicFiles(policy=policy, backup_dir=data / "backups")
     services.terminal = AsyncTerminal(policy=policy)
     services.archive = archive
