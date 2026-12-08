@@ -176,3 +176,19 @@ def test_q6_nothing_goes_to_cloudroom_when_the_keys_cant_be_checked(monkeypatch)
     monkeypatch.setattr(secrets, "known_secret_values", unreadable)
     with pytest.raises(cloudroom.RuntimeRefused):
         cloudroom._other_secrets()
+
+
+# -- Q7: removing a device or logging out everywhere says which device --------------------------------------------------
+def test_q7_device_removal_and_log_out_everywhere_name_the_devices(app_client):
+    from tests.test_remember_me import _csrf, _my_device_id, _remember
+
+    client, services = app_client()
+    _remember(client)
+    dev_id = _my_device_id(client)
+    assert client.post(f"/security/devices/{dev_id}/remove", headers=_csrf(client)).status_code == 200
+    removed = [r for r in services.store.audit_log(200) if r["action"] == "device_removed"]
+    assert removed and "Chrome" in json.dumps(removed[0]) and "Windows" in json.dumps(removed[0])
+    _remember(client)
+    assert client.post("/security/logout-all", headers=_csrf(client)).status_code == 200
+    everywhere = [r for r in services.store.audit_log(200) if r["action"] == "logout_everywhere"]
+    assert everywhere and "Chrome" in json.dumps(everywhere[0])

@@ -328,16 +328,18 @@ def create_app(services: Services, background: bool = False) -> FastAPI:
 
     @app.post("/security/devices/{device_id}/remove")
     def security_remove_device(device_id: str):
+        names = {d["id"]: d["name"] for d in devices.devices(current_password_hash())}
         if not devices.remove(device_id):
             return Response("No such device.", status_code=404)
-        services.store.audit("user", "device_removed", {})
+        services.store.audit("user", "device_removed", {"device": names.get(device_id, "unknown device")})
         return Response(status_code=200)
 
     @app.post("/security/logout-all")
     def security_logout_all():
+        names = [d["name"] for d in devices.devices(current_password_hash())]
         devices.clear()
         sessions.drop_all()
-        services.store.audit("user", "logout_everywhere", {})
+        services.store.audit("user", "logout_everywhere", {"devices": names})
         return Response(status_code=200)
 
     @app.post("/security/pwned")
