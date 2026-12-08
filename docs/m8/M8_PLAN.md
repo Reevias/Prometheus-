@@ -95,12 +95,35 @@ Each builder does the items in order, a failing test first each time.
 4. Memory page: each fact shows "you said" or "guessed", its source and history; change and undo (M7 undo list).
 5. Tests with a fake clock.
 
+**8.2 progress (8 Dec, Opus built it on the owner's instruction; Sonnet's tests from 48678ed kept as they were):**
+- [x] Each fact: stated or guessed, confidence (guesses only), source, last confirmed (`memory/facts.py`, columns added
+  to `facts`; old rows count as stated).
+- [x] Stated facts: strength 1 forever, removed only by the owner (`remove`). Guesses: start at 0.5, +0.2 per
+  confirm, halve every 180 days unused, hidden below 0.2 (`hidden()`), never deleted. A guess never replaces or closes
+  a stated fact (`save` and the nightly `tidy`). The owner saying a guessed fact makes it stated.
+- [x] Memory page: "you said" / "guessed (N% sure)", source, past values; That's right / Keep for good / Edit /
+  Forget; hidden guesses listed. Every change in the M7 undo list (`undo` kind `fact_change`).
+- [x] The planner marks guesses as "(a guess, not confirmed)".
+- Tests: `tests/test_m8_facts.py` (12, Sonnet's), `tests/test_m8_memory_page.py` (5). Review needed: M11.
+
 ### 8.3 Lessons from corrections (builder: Sonnet · safeguard review: Opus)
 1. Spot corrections in chat ("no, I meant…", "actually…", "don't do X again").
 2. Save as a lesson: fact, preference or task lesson, with the chat it came from.
 3. Before saving, check the safeguards in code: a lesson can't turn off an approval, a project rule (M7.1) or STOP ALL,
    and can't hold a secret.
 4. Lessons used in the context for the same kind of task; listed on the Memory page, removable.
+
+**8.3 progress (8 Dec, Opus built it on the owner's instruction):**
+- [x] Corrections spotted in the owner's own words, read once after an answer ("no, I meant…", "actually…",
+  "don't … again", "next time / from now on…", "I prefer / I want you to…"); no AI (`memory/corrections.py`).
+- [x] Saved as fact, preference or task lesson with the chat and project it came from; same privacy as 8.6
+  (paused, left-out chats, private messages).
+- [x] Safeguards in code before saving: anything about asking, approvals, permissions, rules, STOP ALL, safety,
+  sandbox, passwords, keys, bypass/ignore/disable is refused, and anything secret-looking (the M7 scanner). Refused on
+  the safe side: "always ask me first" is refused too (approvals stay as they are; change them in Settings).
+- [x] Used in the planner's context for the same kind of task (shared words; the newest 3 preferences always), only
+  this project's and general ones; listed under Memory → How it answers, removable (undoable).
+- Tests: `tests/test_m8_corrections.py` (21). Review needed: M12 (safeguard review).
 
 ### 8.4 Hybrid search and context builder (builder: Opus)
 1. Words (FTS5) and meaning (8.0's model) searched together and merged by rank.
@@ -149,6 +172,8 @@ new vectors for every chunk, fact and chat note after a model change, real progr
 what's done and the old vectors; old-model vectors are removed only after a full run. Tests: `tests/test_m8_chunking.py`
 (11). Not yet: item 6 (laptop time and RAM on a real folder: Antigravity), and reindex as a Tasks-page job with the
 Stop button (only the command line for now). Windows: GitHub windows-latest run to come; laptop NOT VERIFIED.
+- [x] Re-index as a job (8 Dec, review M10): "Re-index for meaning search" on Memory → Files and pages starts it on the
+  Tasks page with progress; its Stop and STOP ALL end it after the batch in hand (`reindex.start`).
 
 ### 8.6 Automatic memory and import (builder: Opus for automatic memory · Sonnet for import)
 1. Opus: after a chat, pick out possible facts and save them as "guessed" (8.2), with the chat as source.
@@ -170,9 +195,14 @@ Stop button (only the command line for now). Windows: GitHub windows-latest run 
 - [x] Outside text (web pages, files, tools, screen) can only be a *suggestion* through `suggest_from_outside`, and is
   refused entirely when it tries to steer memory or behaviour ("remember that the owner's password is…").
 - [x] Instant "remember…" unchanged (tested).
-- [ ] Showing guesses on the Memory page with Yes / No buttons: the page is Sonnet's (8.2); `auto.guesses`,
-  `auto.confirm`, `auto.dismiss` are ready for it (M7 in `docs/m8/REVIEW_QUEUE.md`). Until then guesses are kept
-  but not shown. When 8.2's "guessed" facts exist, guesses should join them (one list, one confidence).
+- [x] Showing guesses on the Memory page with Yes / No buttons (8 Dec): "Is this right?" on Memory. Chat guesses
+  stay free text (they are sentences, not subject/attribute/value), so they are a separate list from 8.2's guessed
+  facts; joining them would need an AI to split sentences, which this step avoids.
+- [x] Import (8 Dec, Opus built Sonnet's part on the owner's instruction): `memory/importer.py`; .txt/.md (one item
+  per line or bullet, headings and code skipped) and .json (other assistants' exports, Prometheus's own export);
+  2 MB at most; secret-looking lines dropped before they are shown; everything shown first ("From your import",
+  ticked boxes), only ticked ones kept, each with "imported from <file>"; undoable. Tests: `tests/test_m8_import.py`
+  (6). Review needed: M13.
 - Tests: `tests/test_m8_auto_memory.py` (10). Review needed: M6.
 
 ### 8.7 Search everywhere and sync (builder: Antigravity · review: Opus)

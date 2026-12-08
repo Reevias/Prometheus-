@@ -3,6 +3,14 @@
 Updated 11 November 2026. Version 2.3. Built and tested here: 883 tests pass.
 Not yet run end to end on the owner's real laptop.
 
+## M8 8.2, 8.3, import and the Memory page, 8 December 2026 (Opus, built instead of Sonnet on the owner's instruction) — still missing or leftover
+- Not yet run on the owner's laptop (NOT VERIFIED); GitHub Windows run to come with the push.
+- Chat guesses (8.6, free sentences) and guessed facts (8.2, subject/attribute/value) are two lists on the Memory page, not one: joining them needs sentences split into facts, which would need an AI.
+- Lessons from corrections refuse anything about asking/approvals/rules/safety, including lessons that would make Prometheus *stricter* ("always ask me first"): safe, but those wishes are not kept; Settings is the place for them.
+- Correction spotting is English-only patterns; Hindi or mixed-language corrections are not caught.
+- Re-indexing from the Memory page runs as a job; resuming a paused re-index doesn't carry on (start it again: work already done is kept).
+- All of it needs an independent review (M8 review queue M11–M14).
+
 ## M7 Windows Credential Manager (7.2), 6 December 2026 (Antigravity) — still missing or leftover
 - `webhook_token` (F28) still lives in `settings.json` (`routes.py` / `server.py` were untouched per step 7.2 build boundaries).
 - `migrate_env_to_keystore()` is in `prometheus/config.py`, but `app.py` / `cli.py` startup does not call it automatically yet (moved the laptop's 11 `.env` keys directly with your permission; an automatic startup hook or restored backups wait on app wiring).
