@@ -774,7 +774,7 @@
       Notification.requestPermission().then(function (perm) {
         if (perm !== "granted") { window.promToast && promToast("Notifications are off for this browser.", true); return; }
         return navigator.serviceWorker.ready.then(function (reg) {
-          return fetch("/push/key", { credentials: "same-origin" }).then(function (r) { return r.text(); }).then(function (key) {
+          return fetch("/push/key", { method: "POST", credentials: "same-origin", headers: { "X-CSRF-Token": csrf } }).then(function (r) { return r.text(); }).then(function (key) {
             var raw = atob(key.replace(/-/g, "+").replace(/_/g, "/") + "==".slice(0, (4 - key.length % 4) % 4));
             return reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: Uint8Array.from(raw, function (c) { return c.charCodeAt(0); }) });
           }).then(function (sub) {

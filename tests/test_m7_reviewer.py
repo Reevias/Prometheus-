@@ -217,3 +217,16 @@ def test_q9_init_needs_the_current_password_and_is_recorded(tmp_home, monkeypatc
     assert "brand new password" not in out and "forgot it" not in out
     rows = [r for r in Store(data_dir() / "memory.db").audit_log(50) if r["action"] == "password_changed"]
     assert len(rows) == 2 and any(r["detail"].get("reset") for r in rows)
+
+
+# -- Q10: pages that change something can't be triggered by a plain link ----------------------------------------------
+def test_q10_push_key_and_voice_preview_need_a_post_with_the_csrf_check(app_client):
+    from conftest import login
+
+    client, _ = app_client()
+    h = {"X-CSRF-Token": login(client)}
+    assert client.get("/push/key").status_code == 405                    # a link or an <img> can't make the keys
+    assert client.get("/voice/preview?engine=eleven&voice=x").status_code == 405   # nor spend ElevenLabs credit
+    assert client.post("/push/key").status_code == 403                    # another site's form: no CSRF token
+    assert client.post("/voice/preview", data={"engine": "eleven", "voice": "x"}).status_code == 403
+    assert len(client.post("/push/key", headers=h).text) > 80

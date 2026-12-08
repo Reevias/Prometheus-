@@ -6,12 +6,6 @@ Everything below was observed directly in [keystore.py](file:///C:/Users/saive/p
 
 ## Things Not Made Cleanly / Shortcuts Taken
 
-### 1. `pytest` bypasses Credential Manager by default (`PYTEST_CURRENT_TEST`)
-- **Where:** [config.py](file:///C:/Users/saive/prometheus-m5/prometheus/config.py#L228) (`if os.environ.get("PYTEST_CURRENT_TEST") and os.environ.get("PROMETHEUS_TEST_KEYSTORE") != "1": return False`).
-- **Why this shortcut was taken:** Three existing tests (`test_v11_models.py`, `test_v11_review.py`, `test_v18_backup.py`) expect `.env` files on disk and overwrite/delete `OPENROUTER_API_KEY`, `ANTHROPIC_API_KEY`, and `GITHUB_TOKEN`. Editing old tests or `conftest.py` was outside step 7.2's allowed files, and letting `pytest` write to `Prometheus/*` on your laptop would wipe your real keys.
-- **Why it isn't clean:** Any test run inside `pytest` silently tests `.env` instead of Windows Credential Manager unless `PROMETHEUS_TEST_KEYSTORE=1` is set.
-- **Proper fix:** Add an `autouse` fixture in `tests/conftest.py` that points `keystore.TARGET_PREFIX` to a unique temporary prefix (`PrometheusTest-<id>/`) for every test and updates the 3 legacy `.env` assertions.
-
 ### 3. UTF-8 stored in `CredentialBlob` breaks viewing/editing in Windows Control Panel GUI
 - **Where:** [keystore.py](file:///C:/Users/saive/prometheus-m5/prometheus/safety/keystore.py#L88-L90) and `_decode_blob` ([keystore.py](file:///C:/Users/saive/prometheus-m5/prometheus/safety/keystore.py#L76-L80)).
 - **Why:** Windows caps `CredentialBlobSize` at `2560` bytes (`CRED_MAX_CREDENTIAL_BLOB_SIZE`), while Prometheus allows keys up to `2000` ASCII characters (`_KEY_VALUE` in [config.py](file:///C:/Users/saive/prometheus-m5/prometheus/config.py#L216)). Encoding in UTF-16LE would fail on keys longer than `1280` characters, so UTF-8 was chosen to fit all `2000`-char keys.
@@ -57,3 +51,10 @@ Everything below was observed directly in [keystore.py](file:///C:/Users/saive/p
   - `get_secret()` silently falls back to `.env`/`os.environ` (returns `None` if `.env` was cleared) without telling the owner why.
   - Worse, `saved_secret_values()` catches `OSError` with `pass` — meaning if `CredEnumerateW` fails, [secrets.py](file:///C:/Users/saive/prometheus-m5/prometheus/safety/secrets.py#L40-L47)'s `find_secrets()` secretly loses awareness of stored keys until the next call succeeds (only built-in regex patterns like `sk-ant-...` would still match).
 - **Closed 8 Dec 2026 (Q6, reviewer, the scanner part): the last good list is used, and with none outgoing text and Cloudroom uploads are refused; `get_secret`'s fallback is Q23.**
+
+### 1. `pytest` bypasses Credential Manager by default (`PYTEST_CURRENT_TEST`)
+- **Where:** [config.py](file:///C:/Users/saive/prometheus-m5/prometheus/config.py#L228) (`if os.environ.get("PYTEST_CURRENT_TEST") and os.environ.get("PROMETHEUS_TEST_KEYSTORE") != "1": return False`).
+- **Why this shortcut was taken:** Three existing tests (`test_v11_models.py`, `test_v11_review.py`, `test_v18_backup.py`) expect `.env` files on disk and overwrite/delete `OPENROUTER_API_KEY`, `ANTHROPIC_API_KEY`, and `GITHUB_TOKEN`. Editing old tests or `conftest.py` was outside step 7.2's allowed files, and letting `pytest` write to `Prometheus/*` on your laptop would wipe your real keys.
+- **Why it isn't clean:** Any test run inside `pytest` silently tests `.env` instead of Windows Credential Manager unless `PROMETHEUS_TEST_KEYSTORE=1` is set.
+- **Proper fix:** Add an `autouse` fixture in `tests/conftest.py` that points `keystore.TARGET_PREFIX` to a unique temporary prefix (`PrometheusTest-<id>/`) for every test and updates the 3 legacy `.env` assertions.
+- **Closed 8 Dec 2026 (Q4, reviewer): on Windows every test uses Credential Manager under its own prefix; GitHub windows-latest green on 61d047d.**

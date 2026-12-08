@@ -6,6 +6,7 @@
 - Earlier M8 steps (8.1 project memory layers, 8.4 one search over facts, notes and files, 8.6 guessed memories) are described in `docs/m8/M8_PLAN.md`.
 
 ## Prometheus 3.0, M7 (on the prometheus-v3 branch, not released yet)
+- **No changes from a plain link (M7 review Q10):** turning on phone notifications and hearing a voice sample now only work from Prometheus's own buttons, never from a link.
 - **Changing the password in a terminal (M7 review Q9):** `prometheus init` now asks for your current password first. Forgot it? `prometheus init --reset` sets a new one and says what that does. Both are written in the activity record.
 - **Device changes name the device (M7 review Q7):** the activity record now says which remembered device you removed, or which ones "Log out everywhere" ended.
 - **Keys can't slip out during a Windows hiccup (M7 review Q6):** if Windows Credential Manager doesn't answer for a moment, Prometheus keeps checking against the keys it saw last; if it never saw them, it refuses to send the text rather than risk a key.

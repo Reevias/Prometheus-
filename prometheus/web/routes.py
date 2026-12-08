@@ -760,7 +760,7 @@ def register_routes(app: FastAPI, services: Services) -> None:
     def show_chat(chat_id: int):
         return RedirectResponse(f"/c/{chat_id}", status_code=303)      # the old screen's new home (M2.4)
 
-    @app.get("/push/key")
+    @app.post("/push/key")              # POST + CSRF: it can make and save the keys (M7 review Q10)
     def push_key():
         from prometheus.phone import vapid_keys
 
@@ -1452,8 +1452,8 @@ def register_routes(app: FastAPI, services: Services) -> None:
         store.audit("user", "voice_name", {"name": name})
         return settings_page(request, saved=True)
 
-    @app.get("/voice/preview")
-    def voice_preview(engine: str = "eleven", voice: str = ""):
+    @app.post("/voice/preview")         # POST + CSRF: it spends ElevenLabs credit and writes files (Q10)
+    def voice_preview(engine: str = Form("eleven"), voice: str = Form("")):
         """A short sample of a voice, to hear it before choosing it. Errors come back as plain text to show."""
         from prometheus.config import data_dir
 

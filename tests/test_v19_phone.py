@@ -28,7 +28,7 @@ def test_installable_app(app_client):
 def test_push_subscribe_and_send(app_client):
     client, services = app_client()
     h = {"X-CSRF-Token": login(client)}
-    key = client.get("/push/key").text
+    key = client.post("/push/key", headers=h).text            # a POST since the M7 review (Q10)
     assert len(key) > 80                                            # a P-256 public key for the browser
     sub = {"endpoint": "https://fcm.googleapis.com/fcm/send/abc", "keys": {"p256dh": "x", "auth": "y"}}
     assert client.post("/push/subscribe", content=json.dumps(sub), headers=h).status_code == 200
