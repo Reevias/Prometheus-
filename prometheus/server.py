@@ -379,6 +379,9 @@ def create_app(services: Services, background: bool = False) -> FastAPI:
     def security_pwned(request: Request, password: str = Form("")):
         from prometheus.safety import pwned
 
+        if services.killswitch.is_set:                  # stopped means nothing goes out (M7 review Q25)
+            return JSONResponse({"ok": False, "message": "Everything is stopped, so nothing was checked. Press Resume "
+                                 "first."}, status_code=423)
         client_key = "pwned:" + _client_ip(request)
         if not limiter.attempt(client_key):
             return JSONResponse({"ok": False, "message": "Too many checks. Wait 5 minutes and try again."}, status_code=429)

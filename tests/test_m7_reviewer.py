@@ -440,3 +440,17 @@ def test_q41_a_password_changed_in_a_terminal_works_at_once_and_ends_open_sessio
     login(client, "a brand new password 9")                                         # the new one works
     assert client.get("/health").status_code == 200
     assert any(r["action"] == "sessions_ended" for r in services.store.audit_log(20))
+
+
+def test_q25_the_leak_check_sends_nothing_while_stopped(app_client, monkeypatch):
+    """Q25 (7.7 review): while STOP ALL is on, the leak check refuses with the usual message; nothing goes out."""
+    from prometheus.safety import pwned
+    from tests.conftest import login
+
+    client, services = app_client()
+    calls = []
+    monkeypatch.setattr(pwned, "check_password", lambda password, **kw: calls.append(1) or {"ok": True})
+    h = {"X-CSRF-Token": login(client)}
+    client.post("/kill", headers=h)
+    r = client.post("/security/pwned", data={"password": "Tr0ub4dor&3"}, headers=h)
+    assert r.status_code == 423 and "Resume" in r.json()["message"] and calls == []
