@@ -2,12 +2,13 @@
 
 Every bug found and fixed, newest first, so the count is always exact. Add a line for each new one.
 
-**Total fixed: 297** (as of 8 December 2026). M5 accounts for 28 of them (171–198); see `docs/reports/M5_REPORT.md`. M6 accounts for 39 (199–237); see `docs/reports/M6_REPORT.md`. M7 so far: 18 (238–255), from the 7.0 findings in `docs/m7/M7_PLAN.md`.
+**Total fixed: 298** (as of 8 December 2026). M5 accounts for 28 of them (171–198); see `docs/reports/M5_REPORT.md`. M6 accounts for 39 (199–237); see `docs/reports/M6_REPORT.md`. M7 so far: 18 (238–255), from the 7.0 findings in `docs/m7/M7_PLAN.md`.
 
 ## 8 December 2026, M7 review fixes (reviewer)
 
 | # | Bug | Fixed by |
 |---|---|---|
+| 298 | Deleting a chat left out of memory still kept its messages on the undo list for 90 days (Q57) | web/routes.py chat delete |
 | 297 | The webhook token sat in settings.json instead of with the other keys (R-19, F28 leftover) | config.py, app.py, server.py, web/routes.py |
 | 296 | A deleted chat's copy in the undo list kept its private messages for 90 days, and Forget everything didn't clear it (Q56) | undo.py, web/pages_v3.py, chats/tasks/system templates |
 | 295 | Stopping Windows Sandbox ended only the launcher, and a timed-out run was not ended at all (Q54) | sandbox.py |

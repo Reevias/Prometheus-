@@ -806,8 +806,10 @@ def register_routes(app: FastAPI, services: Services) -> None:
             from prometheus import undo
 
             title = dict(store.chats())[chat_id]
-            undo.record(store, "chat", f"deleted the chat \u201c{title[:80]}\u201d",       # M7 review Q19
-                        {"chat_id": chat_id, "rows": undo.snapshot_chat(store, chat_id)})
+            if chat_id not in (getattr(services.settings, "memory_off_chats", None) or []):
+                # a chat left out of memory is never kept, not even for undo (review Q57)
+                undo.record(store, "chat", f"deleted the chat \u201c{title[:80]}\u201d",       # M7 review Q19
+                            {"chat_id": chat_id, "rows": undo.snapshot_chat(store, chat_id)})
             topics = store.delete_chat(chat_id)
             if services.archive:
                 services.archive.forget(chat_id, topics)

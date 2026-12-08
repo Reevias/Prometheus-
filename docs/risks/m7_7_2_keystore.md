@@ -22,6 +22,12 @@ Everything below was observed directly in [keystore.py](../../prometheus/safety/
 - **Keys longer than `2560` bytes / non-ASCII keys:** Rejected cleanly by [keystore.py](../../prometheus/safety/keystore.py#L89-L90) in mocked unit tests; not hit by any of the 11 laptop keys.
 - **No direct key-change audit row:** `config.set_secret` / `delete_secret` / `migrate_env_to_keystore` do not write entries into SQLite `audit_log`.
 
+### 10. A long key saved on 8 Dec between two fixes is read short — **Low** (review Q57)
+- A key over 2560 bytes saved by the code between `603b8cb` (Q22) and `4406eab` (Q47) has no header, so it is now read
+  as its first 2560 bytes only. The laptop never ran that code (its last check was at `59865c7`), and no key of the
+  owner's is that long today, so nothing is expected to be affected. If a long key (calendar links, Google client)
+  ever looks cut off, save it again in Settings → Keys.
+
 ## Closed
 
 ### 5. `migrate_env_to_keystore()` is never triggered automatically on app start

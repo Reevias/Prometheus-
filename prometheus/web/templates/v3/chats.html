@@ -10,7 +10,7 @@
     <button type="button" hx-post="/chats/{{ cid }}/rename" hx-prompt="New name for this chat" title="Rename">Rename</button>
     <button type="button" data-flag="archive" title="{{ 'Bring back' if archived else 'Hide from Home and search' }}">{{ "Unarchive" if archived else "Archive" }}</button>
     <button type="button" class="danger" hx-post="/chats/{{ cid }}/delete"
-            hx-confirm="Delete this chat and everything Prometheus kept from it? It can be undone for 90 days on System → Activity (private messages aren't kept), where you can also forget it for good." title="Delete">Delete</button>
+            hx-confirm="Delete this chat and everything Prometheus kept from it? It can be undone for 90 days on System → Activity (private messages and chats left out of memory aren't kept), where you can also forget it for good." title="Delete">Delete</button>
   </div>
 </div>
 {%- endmacro %}

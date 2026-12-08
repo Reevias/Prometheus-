@@ -1402,3 +1402,19 @@ def test_r19_an_old_token_in_settings_moves_to_the_keys_at_start(tmp_home):
     assert services.settings.webhook_token == ""
     assert "old-hook-token-1234" not in (config.data_dir() / "settings.json").read_text(encoding="utf-8")
     assert config.webhook_token(services.settings) == "old-hook-token-1234"
+
+
+# -- Q57: a chat left out of memory keeps no copy on the undo list when it is deleted ---------------------------------
+def test_q57_a_left_out_chat_keeps_no_undo_copy(app_client):
+    from prometheus import undo
+    from tests.conftest import login
+
+    client, services = app_client()
+    h = {"X-CSRF-Token": login(client)}
+    store = services.store
+    chat = store.create_chat("Not to be remembered")
+    store.add_message(chat, "user", "a line never to be remembered")
+    assert client.post(f"/api/v3/memory/chats/{chat}/leave-out", data={"on": "1"}, headers=h).status_code == 200
+    assert client.post(f"/chats/{chat}/delete", headers=h).status_code == 204
+    undo._ready(store)
+    assert not [r for r in store._rows("SELECT data FROM undo_log") if "never to be remembered" in r["data"]]
