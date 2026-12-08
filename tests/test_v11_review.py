@@ -110,6 +110,7 @@ def test_htmx_is_told_to_show_error_responses(app_client):
 
 # R5: the key file is written safely and leftovers are unreadable to agents
 def test_key_save_retries_and_never_leaves_a_copy(tmp_home, monkeypatch):
+    monkeypatch.setattr(config, "_use_keystore", lambda: False)   # this is about the .env file (Windows: M7 Q4)
     real, calls = os.replace, []
 
     def flaky(src, dst):
