@@ -886,6 +886,15 @@ class Orchestrator:
 
         for_chat(chat_id)                         # costs from this task count for this chat
         history = self._history(chat_id)          # taken before this message is added
+        from prometheus.quick import PASSWORD_CHECK_ANSWER, looks_like_password_check
+
+        if looks_like_password_check(text):
+            # it may hold the password itself: never kept and never sent to an AI (M7 review Q24)
+            hidden = "(hidden: possible password)"
+            self.store.add_message(chat_id, "user", hidden)
+            task_id = self.store.create_task(chat_id, hidden)
+            self.store.audit("user", "password_in_chat_hidden", {"chat": chat_id})
+            return self._finish(chat_id, task_id, "done", PASSWORD_CHECK_ANSWER, "instant")
         user_msg = self.store.add_message(chat_id, "user", text)
         task_id = self.store.create_task(chat_id, text)
         self.store.set_task_status(task_id, "running")

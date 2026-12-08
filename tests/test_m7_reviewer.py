@@ -468,3 +468,26 @@ def test_q40_cloudroom_sends_nothing_when_the_key_check_fails_any_way(monkeypatc
     monkeypatch.setattr(_secrets, "known_secret_values", broken)
     with pytest.raises(RuntimeRefused):
         cloudroom._other_secrets()
+
+
+def test_q24_a_password_typed_in_the_chat_is_never_kept_or_sent_to_an_ai(app_client):
+    """Q24 (7.7 review): "check if <password> has been pwned", or a long message about a leaked password, is answered
+    with the Security page button, never reaches an AI, and is saved as "(hidden: possible password)"."""
+    from prometheus.models.fake import FakeProvider
+
+    seen = []
+    fake = FakeProvider(lambda messages, system: seen.append(messages) or '{"steps": []}', name="fake")
+    client, services = app_client(providers=[fake])
+    chat = services.store.create_chat("c")
+    long = "hi, I am worried because " + "a lot of things happened today, " * 5 + "is my password Hunter2!x leaked?"
+    for text in ("check if Tr0ub4dor&3 has been pwned", long, "has Tr0ub4dor&3 been breached?"):
+        out = services.orchestrator.run(chat, text)
+        assert "Security page" in out.answer, text
+    assert seen == []                                                        # no AI saw any of them
+    saved = " ".join(m.text for m in services.store.messages(chat))
+    tasks = " ".join(str(r["text"]) for r in services.store._rows("SELECT text FROM tasks"))
+    for secret in ("Tr0ub4dor&3", "Hunter2!x"):
+        assert secret not in saved and secret not in tasks
+    assert "(hidden: possible password)" in saved
+    out = services.orchestrator.run(chat, "what was leaked in the news today?")    # an ordinary question still works
+    assert "Security page" not in out.answer

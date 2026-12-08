@@ -176,6 +176,24 @@ def _translate(text: str) -> "Quick | None":
     return None
 
 
+PASSWORD_CHECK_ANSWER = "Use the button on the Security page"
+_LEAK = r"(?:leaked|pwned|breached|compromised|hacked)"
+
+
+def looks_like_password_check(text: str) -> bool:
+    """A message that asks whether a password leaked, which may hold the password itself (M7 review Q24): any
+    "pwned"; a password word with a leak word; or "has/is/was/check if <word with a digit or symbol> ... leaked"."""
+    low = (text or "").lower()
+    if re.search(r"\bpwned\b", low):
+        return True
+    if re.search(r"\b(?:password|passcode|passphrase|pass\s+word)s?\b", low) and re.search(rf"\b{_LEAK}\b", low):
+        return True
+    for m in re.finditer(rf"\b(?:has|is|was|if|whether)\s+(\S+)\s+(?:\S+\s+){{0,2}}{_LEAK}\b", low):
+        if re.search(r"[0-9\W_]", m.group(1).strip("\"'?.,!")):
+            return True
+    return False
+
+
 def understand(text: str, store=None, now: float | None = None) -> Quick | None:
     """An instant answer or plan for a common command, or None to let the AI handle it."""
     now = time.time() if now is None else now
@@ -184,10 +202,10 @@ def understand(text: str, store=None, now: float | None = None) -> Quick | None:
     tr = _translate(text or "")
     if tr is not None:
         return tr
+    if looks_like_password_check(text):                # before the length limit: a long message counts too (Q24)
+        return Quick(answer=PASSWORD_CHECK_ANSWER)
     if not t or len(t) > 120:
         return None
-    if re.search(r"\b(?:has\s+my\s+password|my\s+password|password)\b.*\b(?:leaked|pwned|breached|compromised)\b", low):
-        return Quick(answer="Use the button on the Security page")
     m = TIME.search(low)
     if m and ENDS_OK.match(low[m.end():]):              # "what is the time complexity…" isn't a clock question
         return Quick(answer=f"It's {_clock(now)}.")

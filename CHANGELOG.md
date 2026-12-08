@@ -10,6 +10,7 @@
 - Earlier M8 steps (8.1 project memory layers, 8.4 one search over facts, notes and files, 8.6 guessed memories) are described in `docs/m8/M8_PLAN.md`.
 
 ## Prometheus 3.0, M7 (on the prometheus-v3 branch, not released yet)
+- Q24: a message that may hold a password ("has X been pwned?") is never saved or sent to an AI: it's kept as "(hidden: possible password)" and you're pointed to the Security page.
 - Q40: if your keys can't be checked for any reason, nothing goes to Cloudroom.
 - Q25: the password leak check sends nothing while everything is stopped.
 - Q42: the Linux stop-all attack test waits for the child's pid before checking (no more flaky failures).
