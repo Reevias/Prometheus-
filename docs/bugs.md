@@ -2,12 +2,15 @@
 
 Every bug found and fixed, newest first, so the count is always exact. Add a line for each new one.
 
-**Total fixed: 279** (as of 8 December 2026). M5 accounts for 28 of them (171–198); see `docs/reports/M5_REPORT.md`. M6 accounts for 39 (199–237); see `docs/reports/M6_REPORT.md`. M7 so far: 18 (238–255), from the 7.0 findings in `docs/m7/M7_PLAN.md`.
+**Total fixed: 282** (as of 8 December 2026). M5 accounts for 28 of them (171–198); see `docs/reports/M5_REPORT.md`. M6 accounts for 39 (199–237); see `docs/reports/M6_REPORT.md`. M7 so far: 18 (238–255), from the 7.0 findings in `docs/m7/M7_PLAN.md`.
 
 ## 8 December 2026, M7 review fixes (reviewer)
 
 | # | Bug | Fixed by |
 |---|---|---|
+| 282 | If finding the chat's project failed, the check point used the looser rules (failed open) (Q29) | Fails closed for tools a project can turn off, and is recorded; test |
+| 281 | With no step to match (quick path, automations), one yes let the next call with any inputs run (Q28) | Refused when the step can't be found, and recorded; test |
+| 280 | A step using the same asking tool twice stopped again on the second use and could never finish (Q27) | One yes covers the whole run of that step; test |
 | 279 | A key longer than 2560 bytes (CALENDAR_LINKS, GOOGLE_CLIENT) couldn't be saved on Windows at all (Q22) | Split over NAME, NAME#2… and joined again when read; tests (Windows round trip on GitHub's windows-latest) |
 | 278 | A Credential Manager read error silently fell back to an old value in .env, and nobody was told (Q23) | The key name and error are logged once; after the move, .env isn't used instead; test |
 | 277 | In tests, a key save could be recorded into another test's store (KEY_RECORDER left over) (Q38) | Each test starts without a recorder; test |

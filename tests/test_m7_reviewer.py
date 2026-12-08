@@ -626,3 +626,82 @@ def test_q22_on_windows_a_3000_byte_key_round_trips():
     finally:
         keystore.delete("CALENDAR_LINKS", prefix=pfx)
     assert keystore.read("CALENDAR_LINKS", prefix=pfx) is None
+
+
+# -- Q27-Q29: the 7.1 check point ----------------------------------------------------------------------------------------
+@pytest.fixture
+def probe_ctx(make_ctx):
+    from prometheus.agents.base import Agent, StepResult
+
+    class Twice(Agent):
+        name = "twiceprobe"
+        description = "test probe"
+        tools = {"read_files", "web_fetch"}
+        ran: list = []
+
+        def run(self, goal, inputs, ctx):
+            ctx.use(self.name, "read_files")
+            ctx.use(self.name, "read_files")             # the same tool twice in one step (two reads, two searches)
+            Twice.ran.append(goal)
+            return StepResult("done", "did it")
+
+    c = make_ctx()
+    c.permissions.agent_tools["twiceprobe"] = set(Twice.tools)
+    Twice.ran = []
+    return c, Twice
+
+
+def _project_that_asks(ctx, tool="read_files"):
+    import time as _t
+
+    from prometheus import projects as pj
+    from prometheus.safety.permissions import ProjectRules
+
+    pj.ready(ctx.store)
+    pid = ctx.store._write("INSERT INTO projects (name, folder, about, created) VALUES ('P', '/nowhere/P', '', ?)",
+                           (_t.time(),))
+    ProjectRules(ctx.store).set(pid, tool, "ask")
+    pj.set_chat_project(ctx.store, ctx.chat_id(), pid)
+    return pid
+
+
+def test_q27_one_yes_covers_the_same_tool_used_twice_in_one_step(probe_ctx):
+    """Q27: a step that uses the asking tool twice finishes after one yes (it used to stop again on the 2nd use)."""
+    ctx, Twice = probe_ctx
+    _project_that_asks(ctx)
+    assert Twice().run("read two notes", {}, ctx).status == "waiting_approval"
+    ctx.approvals.resolve(ctx.store.approvals()[0].id, True)
+    assert Twice().run("read two notes", {}, ctx).status == "done" and Twice.ran == ["read two notes"]
+    assert Twice().run("read two notes", {}, ctx).status == "waiting_approval"       # a new run asks again
+
+
+def test_q28_with_no_step_to_match_a_yes_to_nothing_runs_on_an_old_yes(probe_ctx):
+    """Q28: when the step can't be found (quick path, an automation with no step), a yes can't be tied to the call,
+    so it is refused rather than letting one yes run the next call with any inputs."""
+    import dataclasses
+
+    ctx, Twice = probe_ctx
+    _project_that_asks(ctx)
+    loose = dataclasses.replace(ctx, step_id=987654)
+    assert Twice().run("read my notes", {}, loose).status == "waiting_approval"
+    for a in ctx.store.approvals():
+        ctx.approvals.resolve(a.id, True)
+    assert Twice().run("read my bank letters", {"path": "bank"}, loose).status == "waiting_approval"
+    assert Twice.ran == []
+    assert any(e["action"] == "refused_no_step" for e in ctx.store.audit_log(50))
+
+
+def test_q29_if_the_project_lookup_fails_project_tools_are_refused(probe_ctx, monkeypatch):
+    """Q29: an error while finding the chat's project fails closed for tools a project can turn off, and is recorded."""
+    from prometheus import projects as pj
+
+    ctx, Twice = probe_ctx
+
+    def broken(*a, **k):
+        raise RuntimeError("database is locked")
+
+    monkeypatch.setattr(pj, "chat_project", broken)
+    with pytest.raises(PermissionError, match="project rules"):
+        Twice().run("read my notes", {}, ctx)
+    assert Twice.ran == []
+    assert any(e["action"] == "project_lookup_failed" for e in ctx.store.audit_log(50))

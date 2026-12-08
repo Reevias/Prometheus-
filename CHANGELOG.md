@@ -10,6 +10,9 @@
 - Earlier M8 steps (8.1 project memory layers, 8.4 one search over facts, notes and files, 8.6 guessed memories) are described in `docs/m8/M8_PLAN.md`.
 
 ## Prometheus 3.0, M7 (on the prometheus-v3 branch, not released yet)
+- Q29: if the chat's project can't be looked up, tools a project could turn off are refused instead of allowed.
+- Q28: a project's ask-first tool is refused when the request can't be matched to a yes.
+- Q27: one yes now covers a tool used twice in the same step (two searches no longer get stuck).
 - Q22: long keys (several calendar links, the Google client) are split over several Credential Manager entries and read back whole.
 - Q23: if Credential Manager can't be read, the key's name and the error are logged once, and an old value left in .env isn't used instead.
 - Q38: tests no longer record key saves into another test's store.
