@@ -10,6 +10,7 @@
 - Earlier M8 steps (8.1 project memory layers, 8.4 one search over facts, notes and files, 8.6 guessed memories) are described in `docs/m8/M8_PLAN.md`.
 
 ## Prometheus 3.0, M7 (on the prometheus-v3 branch, not released yet)
+- Q21: backups leave out the remembered devices, and restoring an older backup skips them, so a removed device stays removed.
 - Q20: getting in through a remembered device is written in the record, like a typed login.
 - Q12: a picture of your screen only goes to a cloud AI after you say yes (a local model needs no ask).
 - Q11: the news digest won't send topics from your private files to a web search.

@@ -31,6 +31,8 @@ KEEP = 14
 FOLDER = "Prometheus Backups"
 KEY_NAME = "BACKUP_KEY"                    # the key made from the recovery code, kept on this laptop
 SKIP_DIRS = {"models", "quarantine", "scripts", "screen", "browser", "__pycache__", "voice-models", "whisper"}
+# remembered devices stay out: restoring an older backup must not bring back a device the owner removed (review Q21)
+SKIP_FILES = {"devices.json"}
 DOC_FOLDERS = ("Prometheus Study", "Prometheus Money", "Prometheus Lectures")
 MAX_FILE = 200 * 1024 * 1024
 UPLOAD = "https://www.googleapis.com/upload/drive/v3/files"
@@ -152,7 +154,7 @@ def build_zip(data: Path, home: Path, memory_folder: Path | None, out: Path, key
             dirs[:] = [d for d in dirs if d not in SKIP_DIRS and not d.startswith((".git", "vosk-model"))]
             for n in names:
                 p = Path(root) / n
-                if n.startswith("memory.db") or p.suffix in (".part", ".tmp", ".onnx", ".bin", ".pbak"):
+                if n.startswith("memory.db") or n in SKIP_FILES or p.suffix in (".part", ".tmp", ".onnx", ".bin", ".pbak"):
                     continue
                 try:
                     st = p.stat()
@@ -394,6 +396,8 @@ def restore(file: Path, code: str, data: Path, home: Path, overwrite: bool = Fal
 
                 if name.startswith("data/"):
                     base, rest = data, name[5:]
+                    if Path(rest).name in SKIP_FILES:          # an older backup's devices stay gone (review Q21)
+                        continue
                 elif name.startswith("documents/"):
                     base, rest = home / "Documents", name[10:]
                 elif name.startswith("memory-folder/"):

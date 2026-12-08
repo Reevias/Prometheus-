@@ -321,3 +321,39 @@ def test_q20_a_login_through_a_remembered_device_is_recorded(app_client):
     rows = [r for r in services.store.audit_log(20) if r["action"] == "login"]
     assert rows and rows[0]["detail"].get("how") == "remembered device"
     assert "Windows" in rows[0]["detail"].get("device", "") and rows[0]["detail"].get("client")
+
+
+def test_q21_backups_leave_out_the_remembered_devices(tmp_path):
+    """Q21 (7.6 review): devices.json isn't backed up, so restoring an older backup can't bring back a device the
+    owner removed (every device logs in again after a restore)."""
+    import zipfile
+
+    from prometheus.backup import build_zip
+
+    data, home = tmp_path / "data", tmp_path / "home"
+    data.mkdir(), home.mkdir()
+    (data / "devices.json").write_text('{"abc": {"name": "Old phone"}}', encoding="utf-8")
+    (data / "settings.json").write_text("{}", encoding="utf-8")
+    out = tmp_path / "b.zip"
+    build_zip(data, home, None, out)
+    names = zipfile.ZipFile(out).namelist()
+    assert "data/settings.json" in names and not any(n.endswith("devices.json") for n in names)
+
+
+def test_q21_restoring_an_older_backup_does_not_bring_back_removed_devices(tmp_home, tmp_path):
+    """Q21: a backup made before the fix still holds devices.json; restoring it leaves that file out."""
+    import zipfile
+
+    from prometheus import backup
+
+    code = backup.set_up()
+    salt, key = backup._stored_key()
+    plain, sealed = tmp_path / "old.zip", tmp_path / "old.pbak"
+    with zipfile.ZipFile(plain, "w") as z:
+        z.writestr("data/devices.json", '{"abc": {"name": "Removed phone"}}')
+        z.writestr("data/settings.json", "{}")
+    backup.encrypt_file(plain, sealed, salt, key)
+    new_data, new_home = tmp_path / "newdata", tmp_path / "newhome"
+    new_data.mkdir()
+    assert "Restored 1 files" in backup.restore(sealed, code, new_data, new_home)
+    assert (new_data / "settings.json").exists() and not (new_data / "devices.json").exists()
