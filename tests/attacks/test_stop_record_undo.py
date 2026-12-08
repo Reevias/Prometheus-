@@ -97,11 +97,14 @@ def test_a27_linux_setsid_child_ended_on_stop_all(tmp_home):
     from prometheus.safety.paths import PathPolicy
 
     pol = PathPolicy(home=tmp_home.home, data_dir=tmp_home.data, code_dir=tmp_home.data / "code")
-    pidfile = tmp_home.data / "child.pid"
-    script = tmp_home.data / "esc.py"
+    tmp_home.data.mkdir(parents=True, exist_ok=True)              # Q32: the folder didn't exist yet
+    work = tmp_home.home / "Documents"                              # a normal folder (the data folder is off limits)
+    work.mkdir(parents=True, exist_ok=True)
+    pidfile = work / "child.pid"
+    script = work / "esc.py"
     script.write_text("import os,sys,time\np=os.fork()\nif p==0:\n os.setsid()\n open(sys.argv[1],'w').write(str(os.getpid()))\n time.sleep(30)\ntime.sleep(10)\n")
     async def run():
-        t = asyncio.create_task(AsyncTerminal(pol).execute([sys.executable, str(script), str(pidfile)], cwd=tmp_home.data))
+        t = asyncio.create_task(AsyncTerminal(pol).execute([sys.executable, str(script), str(pidfile)], cwd=work))
         for _ in range(50):
             if pidfile.exists():
                 break
@@ -109,6 +112,19 @@ def test_a27_linux_setsid_child_ended_on_stop_all(tmp_home):
         limits.end_all("a27")
         await asyncio.wait_for(t, 3.0)
     asyncio.run(run())
+    import os
+    import time
+
+    child = int(pidfile.read_text())
+    for _ in range(40):                       # the escaped child really ended (Q32: the test never checked)
+        try:
+            os.kill(child, 0)
+        except ProcessLookupError:
+            break
+        time.sleep(0.05)
+    else:
+        os.kill(child, 9)
+        raise AssertionError("the setsid() child survived STOP ALL")
 
 
 def test_a28_while_stopped_mutating_routes_and_memory_commands_refused(app_client):

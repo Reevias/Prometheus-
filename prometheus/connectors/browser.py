@@ -251,6 +251,14 @@ class BrowserSession:
             return f"Clicked {ref}. {_now_on(page)}"
         return self.run(press)
 
+    def check_field(self, label: str = "", ref: str = "") -> None:
+        """Before asking the owner to let Prometheus type (M7 round 4): the field must exist and not be a password."""
+        def look(page):
+            loc = self._by_ref(page, ref) if ref else self._field(page, label)
+            if (loc.get_attribute("type") or "").lower() == "password":
+                raise BrowserError("Passwords are never typed by Prometheus. Use 'login' and type it yourself.")
+        self.run(look)
+
     def type_ref(self, ref: str, text: str) -> str:
         def fill(page):
             loc = self._by_ref(page, ref)

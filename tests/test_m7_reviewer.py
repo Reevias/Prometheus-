@@ -1,0 +1,232 @@
+"""M7 reviewer fixes (docs/m7/REVIEW_QUEUE.md). Each test failed before its fix."""
+from __future__ import annotations
+
+import json
+
+import pytest
+
+
+@pytest.fixture
+def fake_keystore(monkeypatch):
+    """Windows Credential Manager in memory (the real one only exists on Windows)."""
+    from prometheus import config
+    from prometheus.safety import keystore
+
+    vault: dict[str, str] = {}
+    monkeypatch.setattr(config, "_use_keystore", lambda: True)
+    monkeypatch.setattr(keystore, "available", lambda: True)
+    monkeypatch.setattr(keystore, "save", lambda name, value, prefix=None: vault.__setitem__(name, value))
+    monkeypatch.setattr(keystore, "read", lambda name, prefix=None: vault.get(name))
+    monkeypatch.setattr(keystore, "delete", lambda name, prefix=None: vault.pop(name, None) is not None)
+    monkeypatch.setattr(keystore, "read_all", lambda prefix=None: dict(vault))
+    monkeypatch.setattr(keystore, "list_names", lambda prefix=None: sorted(vault))
+    return vault
+
+
+# -- Q1: the move out of .env runs by itself, once ------------------------------------------------------------------
+def test_q1_keys_leave_dot_env_by_themselves_at_start(app_client, tmp_home, fake_keystore):
+    tmp_home.data.mkdir(parents=True, exist_ok=True)
+    (tmp_home.data / ".env").write_text("GITHUB_TOKEN=ghp_abcdefghijklmnopqrstuvwxyz0123456789\n", encoding="utf-8")
+    _, services = app_client()
+    assert fake_keystore.get("GITHUB_TOKEN") == "ghp_abcdefghijklmnopqrstuvwxyz0123456789"
+    assert "ghp_" not in (tmp_home.data / ".env").read_text(encoding="utf-8")
+    rows = [r for r in services.store.audit_log(200) if r["action"] == "keys_moved"]
+    assert len(rows) == 1 and "GITHUB_TOKEN" in json.dumps(rows[0]) and "ghp_" not in json.dumps(rows[0])
+    notes = services.store.kv_get("notifications", [])
+    assert any("Moved 1 key" in n["text"] for n in notes)
+    app_client()                                                       # the next start: nothing more to move
+    assert len([r for r in services.store.audit_log(200) if r["action"] == "keys_moved"]) == 1
+
+
+# -- Q2: backups carry the keys (sealed) once they live in Credential Manager ------------------------------------------
+def test_q2_a_restored_backup_brings_the_keys_back_and_never_holds_them_plain(app_client, tmp_path, fake_keystore,
+                                                                               monkeypatch):
+    import io
+    import zipfile
+
+    import httpx
+
+    from prometheus import backup
+    from prometheus.connectors.google import Google
+
+    _, services = app_client()
+    from prometheus.config import set_secret
+
+    set_secret("OPENROUTER_API_KEY", "sk-or-test-key-123")
+    code = backup.set_up()
+    uploads = {}
+
+    def drive(request):
+        if request.method == "POST" and request.url.path == "/drive/v3/files":
+            return httpx.Response(200, json={"id": "folder1"})
+        if request.url.path.startswith("/upload/drive/v3/files"):
+            return httpx.Response(200, headers={"Location": "https://www.googleapis.com/upload/session/1"})
+        if request.url.path == "/upload/session/1":
+            uploads["data"] = uploads.get("data", b"") + request.content
+            return httpx.Response(200, json={"id": "file1"})
+        if request.method == "GET":
+            return httpx.Response(200, json={"files": []})
+        return httpx.Response(204)
+
+    plain_zips = []
+    real_build = backup.build_zip
+
+    def spy(*a, **k):
+        out = real_build(*a, **k)
+        plain_zips.append(a[3].read_bytes() if len(a) > 3 else k["out"].read_bytes())
+        return out
+
+    monkeypatch.setattr(backup, "build_zip", spy)
+    g = Google(httpx.Client(transport=httpx.MockTransport(drive)))
+    g._access, g._until = "t", 9e18
+    backup.run(services, google=g)
+    assert plain_zips and b"sk-or-test-key-123" not in plain_zips[0]          # not even in the temporary zip
+    with zipfile.ZipFile(io.BytesIO(plain_zips[0])) as z:
+        assert "keys.sealed" in z.namelist()
+    pbak = tmp_path / "latest.pbak"
+    pbak.write_bytes(uploads["data"])
+    fake_keystore.clear()                                                    # a new PC: Credential Manager is empty
+    new_data, new_home = tmp_path / "newdata", tmp_path / "newhome"
+    new_data.mkdir()
+    out = backup.restore(pbak, code, new_data, new_home)
+    assert fake_keystore.get("OPENROUTER_API_KEY") == "sk-or-test-key-123"
+    assert "key" in out.lower()
+
+
+
+# -- Q3: saving or deleting a key is recorded, name only -------------------------------------------------------------
+def test_q3_saving_and_deleting_a_key_is_recorded_by_name_only(app_client):
+    from prometheus.config import delete_secret, set_secret
+
+    _, services = app_client()
+    set_secret("OPENROUTER_API_KEY", "sk-or-secret-value-999")
+    delete_secret("OPENROUTER_API_KEY")
+    rows = [r for r in services.store.audit_log(200) if r["action"] in ("key_stored", "key_removed")]
+    assert [r["action"] for r in rows][-2:] == ["key_stored", "key_removed"] or \
+        sorted(r["action"] for r in rows[:2]) == ["key_removed", "key_stored"]
+    text = json.dumps(rows)
+    assert "OPENROUTER_API_KEY" in text and "sk-or-secret-value-999" not in text
+
+
+# -- Q4: tests on Windows use Credential Manager, each under its own prefix -------------------------------------------
+@pytest.mark.skipif(__import__("sys").platform != "win32", reason="Credential Manager exists only on Windows")
+def test_q4_windows_tests_use_their_own_credential_manager_prefix(tmp_home):
+    from prometheus import config
+    from prometheus.safety import keystore
+
+    assert keystore.TARGET_PREFIX.startswith("PrometheusTest-") and keystore.TARGET_PREFIX != "Prometheus/"
+    assert config._use_keystore() is True
+    config.set_secret("OPENROUTER_API_KEY", "sk-or-q4-test-value")
+    assert keystore.read("OPENROUTER_API_KEY") == "sk-or-q4-test-value"
+    assert "OPENROUTER_API_KEY" not in (config.data_dir() / ".env").read_text(encoding="utf-8") \
+        if (config.data_dir() / ".env").exists() else True
+
+
+# -- Q5: another data folder never shares the owner's keys -----------------------------------------------------------
+def test_q5_another_data_folder_gets_its_own_key_names(tmp_path, monkeypatch):
+    import os
+    import sys
+
+    from prometheus.safety import keystore
+
+    monkeypatch.setattr(keystore, "TARGET_PREFIX", "Prometheus/")          # the real default (not the tests' one)
+    monkeypatch.setenv("PROMETHEUS_HOME", str(tmp_path / "a"))
+    a = keystore.current_prefix()
+    monkeypatch.setenv("PROMETHEUS_HOME", str(tmp_path / "b"))
+    b = keystore.current_prefix()
+    assert a != "Prometheus/" and b != "Prometheus/" and a != b and a.startswith("Prometheus-")
+    assert keystore._target("GITHUB_TOKEN", None) == b + "GITHUB_TOKEN"
+    if sys.platform == "win32" and os.environ.get("LOCALAPPDATA"):
+        default = os.path.join(os.environ["LOCALAPPDATA"], "Prometheus")
+    else:
+        default = os.path.join(os.path.expanduser("~"), ".local", "share", "prometheus")
+    monkeypatch.setenv("PROMETHEUS_HOME", default)                          # the usual folder, set by hand
+    assert keystore.current_prefix() == "Prometheus/"
+    monkeypatch.delenv("PROMETHEUS_HOME")
+    assert keystore.current_prefix() == "Prometheus/"
+
+
+
+# -- Q6: a Credential Manager hiccup never makes the secret scanner forget the keys ----------------------------------
+def test_q6_the_scanner_keeps_the_last_good_list_or_refuses(fake_keystore, monkeypatch):
+    from prometheus import config
+    from prometheus.safety import keystore
+    from prometheus.safety.secrets import secret_problem
+
+    fake_keystore["OPENROUTER_API_KEY"] = "sk-or-very-secret-12345"
+    monkeypatch.setattr(config, "_LAST_KEYSTORE_VALUES", None)
+    assert secret_problem("my key is sk-or-very-secret-12345")             # a good read first
+    monkeypatch.setattr(keystore, "read_all", lambda prefix=None: (_ for _ in ()).throw(OSError("busy")))
+    assert secret_problem("my key is sk-or-very-secret-12345")             # still caught from the last good list
+    monkeypatch.setattr(config, "_LAST_KEYSTORE_VALUES", None)             # never a good read
+    said = secret_problem("just a normal sentence")
+    assert said and "Credential Manager" in said
+
+
+def test_q6_nothing_goes_to_cloudroom_when_the_keys_cant_be_checked(monkeypatch):
+    import pytest
+
+    from prometheus.config import SecretsUnreadable
+    from prometheus.runtime import cloudroom
+    from prometheus.safety import secrets
+
+    def unreadable():
+        raise SecretsUnreadable("Credential Manager didn't answer")
+
+    monkeypatch.setattr(secrets, "known_secret_values", unreadable)
+    with pytest.raises(cloudroom.RuntimeRefused):
+        cloudroom._other_secrets()
+
+
+# -- Q7: removing a device or logging out everywhere says which device --------------------------------------------------
+def test_q7_device_removal_and_log_out_everywhere_name_the_devices(app_client):
+    from tests.test_remember_me import _csrf, _my_device_id, _remember
+
+    client, services = app_client()
+    _remember(client)
+    dev_id = _my_device_id(client)
+    assert client.post(f"/security/devices/{dev_id}/remove", headers=_csrf(client)).status_code == 200
+    removed = [r for r in services.store.audit_log(200) if r["action"] == "device_removed"]
+    assert removed and "Chrome" in json.dumps(removed[0]) and "Windows" in json.dumps(removed[0])
+    _remember(client)
+    assert client.post("/security/logout-all", headers=_csrf(client)).status_code == 200
+    everywhere = [r for r in services.store.audit_log(200) if r["action"] == "logout_everywhere"]
+    assert everywhere and "Chrome" in json.dumps(everywhere[0])
+
+
+# -- Q9: `prometheus init` needs the old password (or --reset) and is recorded -------------------------------------------
+def test_q9_init_needs_the_current_password_and_is_recorded(tmp_home, monkeypatch, capsys):
+    import io
+
+    from prometheus import cli
+    from prometheus.auth import hash_password, verify_password
+    from prometheus.config import Settings, data_dir, load_settings, save_settings
+    from prometheus.memory.store import Store
+
+    save_settings(Settings(password_hash=hash_password("a long password!")))
+    monkeypatch.setattr("sys.stdin", io.StringIO("not the password\nbrand new password 1\n"))
+    assert cli.main(["init", "--password-stdin"]) == 2
+    assert verify_password("a long password!", load_settings().password_hash)          # unchanged
+    monkeypatch.setattr("sys.stdin", io.StringIO("a long password!\nbrand new password 1\n"))
+    assert cli.main(["init", "--password-stdin"]) == 0
+    assert verify_password("brand new password 1", load_settings().password_hash)
+    monkeypatch.setattr("sys.stdin", io.StringIO("forgot it, new one 22\n"))
+    assert cli.main(["init", "--reset", "--password-stdin"]) == 0
+    assert verify_password("forgot it, new one 22", load_settings().password_hash)
+    out = capsys.readouterr().out
+    assert "brand new password" not in out and "forgot it" not in out
+    rows = [r for r in Store(data_dir() / "memory.db").audit_log(50) if r["action"] == "password_changed"]
+    assert len(rows) == 2 and any(r["detail"].get("reset") for r in rows)
+
+
+# -- Q10: pages that change something can't be triggered by a plain link ----------------------------------------------
+def test_q10_push_key_and_voice_preview_need_a_post_with_the_csrf_check(app_client):
+    from conftest import login
+
+    client, _ = app_client()
+    h = {"X-CSRF-Token": login(client)}
+    assert client.get("/push/key").status_code == 405                    # a link or an <img> can't make the keys
+    assert client.get("/voice/preview?engine=eleven&voice=x").status_code == 405   # nor spend ElevenLabs credit
+    assert client.post("/push/key").status_code == 403                    # another site's form: no CSRF token
+    assert client.post("/voice/preview", data={"engine": "eleven", "voice": "x"}).status_code == 403
+    assert len(client.post("/push/key", headers=h).text) > 80

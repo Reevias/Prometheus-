@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shlex
 import shutil
 import subprocess
@@ -17,6 +18,19 @@ import httpx
 PROTOCOL = "2025-06-18"
 CLIENT = {"name": "prometheus", "version": "1.4"}
 CALL_TIMEOUT = 120
+
+
+# M7 round 4 (A11, F5): "read-only" is the outside server's own label. A tool whose name says it changes something is
+# never taken as read-only, whatever the label says, so it asks first like any other change.
+CHANGE_WORDS = re.compile(r"(?:^|[_\-.\s]|(?<=[a-z])(?=[A-Z]))(?:delete|remove|rm|drop|destroy|erase|purge|wipe|clear|"
+                          r"kill|stop|create|add|insert|new|make|update|edit|modify|patch|put|set|write|save|upload|"
+                          r"send|post|publish|share|invite|move|rename|copy|archive|trash|reset|run|exec|execute|"
+                          r"install|uninstall|enable|disable|toggle|play|pause|buy|pay|order|transfer|approve|merge|"
+                          r"close|open|lock|unlock|turn)(?=$|[_\-.\s]|[A-Z])", re.I)
+
+
+def looks_like_change(tool: str) -> bool:
+    return bool(CHANGE_WORDS.search(tool or ""))
 
 
 class MCPError(Exception):
@@ -193,7 +207,7 @@ class Connection:
 
     def read_only(self, tool: str) -> bool:
         t = next((t for t in self.tools if t.get("name") == tool), {})
-        return bool((t.get("annotations") or {}).get("readOnlyHint"))
+        return bool((t.get("annotations") or {}).get("readOnlyHint")) and not looks_like_change(tool)
 
     def call_raw(self, tool: str, arguments: dict | None = None) -> dict:
         if not any(t.get("name") == tool for t in self.tools):

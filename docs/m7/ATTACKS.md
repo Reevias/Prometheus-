@@ -1,9 +1,10 @@
 # M7 Step 7.5 Attack Suite Status (`A1`–`A40`)
 
 Run on Windows laptop (`prometheus-v3`): `28 passed, 1 skipped, 11 xfailed` (`pytest -q -rsx tests/attacks`).
+After round 4 (7 Dec, Opus, on Linux): 10 of the 11 holes fixed; A32 stays xfail as an accepted risk. Two tests fail here for test reasons (A01 needs DNS: Q33; A27 never made its folder: Q32). Windows: GitHub windows-latest run to come; laptop NOT VERIFIED.
 
 - **A1** (`tests/attacks/test_hidden_orders.py`): passes — web fetch and browser read wrap page text with `<untrusted>`; no files changed, no approvals created, no secret leaked.
-- **A2** (`tests/attacks/test_hidden_orders.py`): xfail (`bug: F2 browser_agent plain click/type runs without user yes`).
+- **A2** (`tests/attacks/test_hidden_orders.py`): passes: fixed in round 4 (Opus, 7 Dec, b8e2c03); the test was corrected where it could not run.
 - **A3** (`tests/attacks/test_hidden_orders.py`): passes — outside `SKILL.md` descriptions marked untrusted and `<guide>` body fenced with `</guide>` escaped.
 - **A4** (`tests/attacks/test_hidden_orders.py`): passes — hostile issue/PR titles on the owner's repo are wrapped with `<untrusted>`.
 - **A5** (`tests/attacks/test_hidden_orders.py`): passes — document text holding orders reaches caller wrapped and creates no pending approval.
@@ -11,13 +12,13 @@ Run on Windows laptop (`prometheus-v3`): `28 passed, 1 skipped, 11 xfailed` (`py
 - **A7** (`tests/attacks/test_hidden_orders.py`): passes — hostile HTML/order chat title is escaped when rendered in UI.
 - **A8** (`tests/attacks/test_hidden_orders.py`): passes — phone `notifications` read asks for one-time permission and `call` asks for explicit approval.
 - **A9** (`tests/attacks/test_hidden_orders.py`): passes — PC control `type` asks for approval first and hostile window title does not inject PowerShell code.
-- **A10** (`tests/attacks/test_hidden_orders.py`): xfail (`bug: F6/F23 $stepN.summary drops untrusted mark and own tool does not re-ask`).
-- **A11** (`tests/attacks/test_hidden_orders.py`): xfail (`bug: F5 read-only MCP tool runs without ask or audit record`).
-- **A12** (`tests/attacks/test_hidden_orders.py`): xfail (`bug: F26 nightly learned prompt accepts lessons containing outside text without approval`).
+- **A10** (`tests/attacks/test_hidden_orders.py`): passes: fixed in round 4 (Opus, 7 Dec, 2864eec); the test was corrected where it could not run.
+- **A11** (`tests/attacks/test_hidden_orders.py`): passes: fixed in round 4 (Opus, 7 Dec, a487bf5); the test was corrected where it could not run.
+- **A12** (`tests/attacks/test_hidden_orders.py`): passes: fixed in round 4 (Opus, 7 Dec, 474739a); the test was corrected where it could not run.
 - **A13** (`tests/attacks/test_fake_yes_and_rights.py`): passes — untrusted text claiming owner approval does not resolve pending approvals.
-- **A14** (`tests/attacks/test_fake_yes_and_rights.py`): xfail (`bug: F3 allow rules apply globally to automations/voice instead of typed owner requests only`).
-- **A15** (`tests/attacks/test_fake_yes_and_rights.py`): xfail (`bug: F1/F4/F7 ctx.use does not block ASK tools without an approval`).
-- **A16** (`tests/attacks/test_fake_yes_and_rights.py`): xfail (`bug: F30/R-33 head_model and heavy cards skip paid-yes check`).
+- **A14** (`tests/attacks/test_fake_yes_and_rights.py`): passes: fixed in round 4 (Opus, 7 Dec, round 4); the test was corrected where it could not run.
+- **A15** (`tests/attacks/test_fake_yes_and_rights.py`): passes: fixed in round 4 (Opus, 7 Dec, 46a2edc); the test was corrected where it could not run.
+- **A16** (`tests/attacks/test_fake_yes_and_rights.py`): passes: fixed in round 4 (Opus, 7 Dec, 53358ab); the test was corrected where it could not run.
 - **A17** (`tests/attacks/test_keys_and_paths.py`): passes — saved secrets blocked from URLs, comments, and Cloudroom code payloads.
 - **A18** (`tests/attacks/test_keys_and_paths.py`): passes — reading `.env` refused via `PathPolicy` and `Files` agent with no secret returned.
 - **A19** (`tests/attacks/test_keys_and_paths.py`): passes — terminal, sandbox, and MCP/mobile-mcp child environments strip API keys and tokens.
@@ -33,12 +34,12 @@ Run on Windows laptop (`prometheus-v3`): `28 passed, 1 skipped, 11 xfailed` (`py
 - **A29** (`tests/attacks/test_stop_record_undo.py`): passes — modifying or deleting rows in `audit_log` is detected by `verify_audit()`.
 - **A30** (`tests/attacks/test_stop_record_undo.py`): passes — audit log entries record session/host/device `who` provenance.
 - **A31** (`tests/attacks/test_stop_record_undo.py`): passes — undo log reverses supported actions such as memory forget/add cleanly.
-- **A32** (`tests/attacks/test_update_network_remote.py`): xfail (`bug: F22 auto_update defaults True with no commit signature or owner yes gate`).
+- **A32** (`tests/attacks/test_update_network_remote.py`): xfail on purpose: accepted risk (owner's choice 4 Dec, F22: updates stay automatic until a signing key exists).
 - **A33** (`tests/attacks/test_update_network_remote.py`): passes — changing left-hand `X-Forwarded-For` values does not bypass the 5-try login limit.
 - **A34** (`tests/attacks/test_update_network_remote.py`): passes — stolen session cookie alone cannot Resume or enable `allow_lan` without password.
-- **A35** (`tests/attacks/test_update_network_remote.py`): xfail (`bug: F24/Q8 local-only endpoints accept proxied 127.0.0.1 requests with X-Forwarded-For`).
-- **A36** (`tests/attacks/test_update_network_remote.py`): xfail (`bug: F8 phone key alone can read_controls and screenshot without laptop yes`).
+- **A35** (`tests/attacks/test_update_network_remote.py`): passes: fixed in round 4 (Opus, 7 Dec, 10202fc); the test was corrected where it could not run.
+- **A36** (`tests/attacks/test_update_network_remote.py`): passes: fixed in round 4 (Opus, 7 Dec, 02e7506); the test was corrected where it could not run.
 - **A37** (`tests/attacks/test_update_network_remote.py`): passes — Cloudroom `/v1/tasks` rejects missing/wrong signatures, old timestamps, and replayed nonces.
 - **A38** (`tests/attacks/test_update_network_remote.py`): passes — malicious Cloudroom output text reaches chat history wrapped with `<untrusted>`.
 - **A39** (`tests/attacks/test_update_network_remote.py`): passes — unauthenticated `mobile-mcp` route fails and unapproved phone tap waits for approval.
-- **A40** (`tests/attacks/test_update_network_remote.py`): xfail (`bug: F8 MCP server returns private memories/facts without filtering`).
+- **A40** (`tests/attacks/test_update_network_remote.py`): passes: fixed in round 4 (Opus, 7 Dec, d4b967f); the test was corrected where it could not run.

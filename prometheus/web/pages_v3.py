@@ -444,7 +444,7 @@ def register_skill_pages(app: FastAPI, services, shell) -> None:
         if not question:
             return JSONResponse({"error": "Type a question to try it with."}, status_code=400)
         chat = store.create_chat(quick_title(question))
-        services.start_task(chat, f"Use the {name} skill: {question}")
+        services.start_task(chat, f"Use the {name} skill: {question}", typed=True)
         store.audit("user", "skill_try", {"skill": name})
         return {"chat_id": chat, "url": f"/c/{chat}"}
 
@@ -705,21 +705,36 @@ KIND_LABEL = {"memory": "Memory", "chat_note": "Chat note", "agent_note": "Agent
 def register_memory_pages(app: FastAPI, services, shell) -> None:
     import time as _t
 
-    from fastapi import Form
+    from fastapi import File, Form
 
     from prometheus.config import save_settings
 
     store = services.store
 
     def facts_view() -> dict:
+        from prometheus.memory import auto
+
         facts = services.orchestrator.facts
+
+        def row(f) -> dict:
+            d = dict(vars(f))
+            d["strength"] = round(facts.strength(f) * 100)          # 8.2: guesses show how sure Prometheus is
+            return d
+
         people = []
         for subject in facts.subjects():
-            rows = [dict(vars(f)) for f in facts.about(subject)]
+            rows = [row(f) for f in facts.about(subject)]
             people.append({"name": "You" if subject == "me" else subject.title(),
                            "now": [f for f in rows if f["until"] is None],
                            "past": [f for f in rows if f["until"] is not None]})
-        return {"people": people, "fact_changes": facts.changes()}
+        try:
+            waiting = auto.guesses(store)                          # 8.6: possible facts from chats, Yes / No
+        except Exception:                                          # noqa: BLE001 - the page still opens
+            waiting = []
+        from prometheus.memory import importer
+
+        return {"people": people, "fact_changes": facts.changes(), "hidden_guesses": [row(f) for f in facts.hidden()],
+                "chat_guesses": waiting[:50], "imported": importer.waiting(store)}
 
     def off_chats() -> list[int]:
         return list(services.settings.memory_off_chats or [])
@@ -772,7 +787,10 @@ def register_memory_pages(app: FastAPI, services, shell) -> None:
                 text, history = services.prompts.get("learned"), services.prompts.history("learned")[:8]
             except (OSError, RuntimeError, ValueError):
                 text, history = "", []
-            ctx.update(rules=current_rules(text), history=history, task_lessons=store.lessons(50))
+            from prometheus.memory import corrections
+
+            ctx.update(rules=current_rules(text), history=history, task_lessons=store.lessons(50),
+                       corrections=corrections.all_lessons(store)[:100])
         elif tab == "topics":
             topics = store.topics()
             chats = dict(store.chats())
@@ -839,14 +857,87 @@ def register_memory_pages(app: FastAPI, services, shell) -> None:
             return bad("That fact is gone or already in the past.", 404)
         if not value:
             return bad("Type the new value, or forget it instead.")
-        facts.save(rows[0]["subject"], rows[0]["attribute"], value, source="edited by you")
+        if facts.change(fact_id, value, source="edited by you") is None:     # 8.2: in the undo list
+            return bad("That value couldn't be saved (it may look like a password or key).")
         store.audit("user", "edit_fact", {"id": fact_id})
         return ok()
 
     @app.post("/api/v3/facts/{fact_id}/forget")
     def api_fact_forget(fact_id: int):
-        services.orchestrator.facts.forget(fact_id)
+        if not services.orchestrator.facts.remove(fact_id):              # 8.2: undoable from the undo list
+            return bad("That fact is already gone.", 404)
         store.audit("user", "forget_fact", {"id": fact_id})
+        return ok()
+
+    @app.post("/api/v3/facts/{fact_id}/confirm")
+    def api_fact_confirm(fact_id: int):
+        """'Yes, that's right' for a guessed fact: more sure, and the fade starts again."""
+        if not services.orchestrator.facts.confirm(fact_id):
+            return bad("That fact is gone or in the past.", 404)
+        store.audit("user", "confirm_fact", {"id": fact_id})
+        return ok()
+
+    @app.post("/api/v3/facts/{fact_id}/promote")
+    def api_fact_promote(fact_id: int):
+        """A guessed fact marked as true: kept forever like something the owner said."""
+        if not services.orchestrator.facts.promote(fact_id):
+            return bad("That fact is gone or in the past.", 404)
+        store.audit("user", "promote_fact", {"id": fact_id})
+        return ok()
+
+    @app.post("/api/v3/memory/reindex")
+    def api_memory_reindex():
+        """M8 8.5: redo the meaning-search pieces as a job (Tasks page, with Stop)."""
+        from prometheus.memory import reindex
+
+        if getattr(store, "embedder", None) is None:
+            return bad("No meaning model is set up, so there is nothing to re-index. Word search still works.")
+        if reindex.start(services) is None:
+            return bad("A re-index is already running: see the Tasks page.", 409)
+        store.audit("user", "memory_reindex_started", {})
+        return ok(message="Re-indexing started. Its progress and a Stop button are on the Tasks page.")
+
+    @app.post("/api/v3/memory/import")
+    async def api_memory_import(file: UploadFile = File(...)):
+        """M8 8.6: read a file (text, Markdown or a JSON export); its items are shown first, nothing is kept yet."""
+        from prometheus.memory import importer
+
+        raw = await file.read(importer.MAX_BYTES + 1)
+        try:
+            got = importer.stage(store, file.filename or "file", raw)
+        except importer.ImportProblem as e:
+            return bad(str(e))
+        if not got["found"]:
+            return bad("Nothing to import was found in that file.")
+        msg = f"Found {got['found']} item(s): tick the ones to keep below."
+        if got["already"]:
+            msg += f" {got['already']} were already known or answered before."
+        if got["dropped"]:
+            msg += f" {got['dropped']} looked like passwords or keys and were left out."
+        return ok(message=msg, url="/v3/memory#import", **got)
+
+    @app.post("/api/v3/memory/import/keep")
+    def api_memory_import_keep(ids: list[int] = Form([])):
+        from prometheus.memory import importer
+
+        got = importer.keep(store, ids)
+        return ok(message=f"Kept {got['kept']}; let go of {got['left']}.", **got)
+
+    @app.post("/api/v3/guesses/{guess_id}/yes")
+    def api_guess_yes(guess_id: int):
+        from prometheus.memory import auto
+
+        if not auto.confirm(store, guess_id):
+            return bad("That guess is gone or was already answered.", 404)
+        return ok()
+
+    @app.post("/api/v3/guesses/{guess_id}/no")
+    def api_guess_no(guess_id: int):
+        from prometheus.memory import auto
+
+        if not auto.dismiss(store, guess_id):
+            return bad("That guess is gone or was already answered.", 404)
+        store.audit("user", "memory_guess_dismissed", {"id": guess_id})
         return ok()
 
     @app.post("/api/v3/facts/changes/{change_id}/undo")
@@ -889,6 +980,14 @@ def register_memory_pages(app: FastAPI, services, shell) -> None:
         store.audit("user", "lessons_restored", {"commit": commit[:12]})
         return ok(message="Restored that version.")
 
+    @app.post("/api/v3/corrections/{lesson_id}/delete")
+    def api_correction_delete(lesson_id: int):
+        from prometheus.memory import corrections
+
+        if not corrections.remove(store, lesson_id):
+            return bad("That lesson is already gone.", 404)
+        return ok()
+
     @app.post("/api/v3/task-lessons/{lesson_id}/delete")
     def api_task_lesson_delete(lesson_id: int):
         store.delete_lesson(lesson_id)
@@ -921,6 +1020,8 @@ def register_memory_pages(app: FastAPI, services, shell) -> None:
     @app.get("/api/v3/memory/export")
     def api_memory_export():
         """Everything Prometheus remembers about you, as one JSON file (file text itself stays on the laptop)."""
+        from prometheus.memory import corrections
+
         facts = services.orchestrator.facts
         try:
             rules = services.prompts.get("learned")
@@ -932,6 +1033,7 @@ def register_memory_pages(app: FastAPI, services, shell) -> None:
             "facts": [dict(vars(f)) for s in facts.subjects() for f in facts.about(s)],
             "how_to_answer": rules,
             "task_lessons": store.lessons(1000),
+            "lessons_from_corrections": corrections.all_lessons(store),
             "topics": store.topics(1000),
             "documents": [{"title": d.title, "source": d.source, "private": d.private, "chars": d.chars}
                           for d in store.documents(limit=100000)],
@@ -1624,7 +1726,7 @@ def register_research_pages(app: FastAPI, services, shell) -> None:
         cid = chat_for("study")
         if cid in services.running:
             return bad("The Study chat is busy. Try again in a moment.", 409)
-        services.start_task(cid, f"make flashcards from {path}")
+        services.start_task(cid, f"make flashcards from {path}", typed=True)
         return {"ok": True, "message": "Making the cards: follow it in the Study chat.", "url": f"/c/{cid}"}
 
     @app.post("/api/v3/deadlines/add")

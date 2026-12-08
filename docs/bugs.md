@@ -2,7 +2,20 @@
 
 Every bug found and fixed, newest first, so the count is always exact. Add a line for each new one.
 
-**Total fixed: 255** (as of 4 December 2026). M5 accounts for 28 of them (171–198); see `docs/reports/M5_REPORT.md`. M6 accounts for 39 (199–237); see `docs/reports/M6_REPORT.md`. M7 so far: 18 (238–255), from the 7.0 findings in `docs/m7/M7_PLAN.md`.
+**Total fixed: 263** (as of 8 December 2026). M5 accounts for 28 of them (171–198); see `docs/reports/M5_REPORT.md`. M6 accounts for 39 (199–237); see `docs/reports/M6_REPORT.md`. M7 so far: 18 (238–255), from the 7.0 findings in `docs/m7/M7_PLAN.md`.
+
+## 8 December 2026, M7 review fixes (reviewer)
+
+| # | Bug | Fixed by |
+|---|---|---|
+| 263 | Opening `/push/key` made and saved the phone-notification keys, and opening `/voice/preview` spent ElevenLabs credit: a link could trigger them (Q10) | Both are POST with the CSRF check now; the two buttons send it |
+| 262 | `prometheus init` replaced the password without the old one and recorded nothing (Q9) | It asks for the current password first (`--reset` for a forgotten one, which says what it does); every change is recorded |
+| 261 | Removing a remembered device or "log out everywhere" was recorded without saying which device (Q7) | The device's name (or every name, for log out everywhere) is in the activity row |
+| 260 | If Windows Credential Manager couldn't be listed for a moment, the secret scanner forgot every saved key and could let one out (Cloudroom uploads too) (Q6) | The last good list is kept in memory and used; with none, outgoing text and Cloudroom uploads are refused with a plain reason |
+| 259 | A second Prometheus run with another data folder (PROMETHEUS_HOME) read, overwrote and deleted the owner's real keys: one name prefix for the whole Windows account (Q5) | The usual data folder keeps `Prometheus/`; any other folder gets `Prometheus-<hash of its path>/` |
+| 258 | Saving, deleting or moving a key wasn't recorded anywhere (Q3) | Every save and delete writes one activity row with the key's name only (never the value); the move at start writes one row with the names |
+| 257 | Backups made after the key move held no keys, so restoring on a new PC lost every key without a warning (Q2) | The keys go into the backup sealed with the backup key (never plain, not even in the temporary zip) and go back into Credential Manager on restore |
+| 256 | Keys left in `.env` (a new install, an update, a restored backup) were never moved into Windows Credential Manager: the move only ran in tests (Q1) | It runs once at start (laptop only), records the key names moved, and says "Moved N keys" once |
 
 ## 4 December 2026, M7 bugs from the 7.0 findings (18)
 

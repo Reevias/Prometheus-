@@ -59,7 +59,7 @@ class CodeAgent(Agent):
     required_inputs = ("code",)
 
     def run(self, goal: str, inputs: dict, ctx: AgentContext) -> StepResult:
-        ctx.use(self.name, "run_code")
+        ctx.use(self.name, "run_code", asks=True)
         code = str(inputs.get("code") or "").strip()
         if code.startswith("```"):
             code = code.strip("`").removeprefix("python").strip()

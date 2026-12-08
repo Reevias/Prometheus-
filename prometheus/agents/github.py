@@ -222,7 +222,7 @@ class GitHubAgent(Agent):
                 return StepResult("failed", "Prometheus only changes its own repository. For other repositories it "
                                             "can read: about, status, read_file, list_issues, list_prs.")
             if action == "update_self":
-                ctx.use(self.name, "github_write")
+                ctx.use(self.name, "github_write", asks=True)
                 try:
                     review = review_update(self.code_dir)
                 except (RuntimeError, OSError) as exc:
@@ -233,7 +233,7 @@ class GitHubAgent(Agent):
                                       {"action": action, **review})
                 return StepResult("waiting_approval", "The incoming commits are ready for your approval.")
             if action in WRITE_ACTIONS:
-                ctx.use(self.name, "github_write")
+                ctx.use(self.name, "github_write", asks=True)
                 shown = {k: str(inputs.get(k, ""))[:8000] for k in ("title", "body", "number", "path", "content")
                          if inputs.get(k) not in (None, "")}
                 from prometheus.safety.secrets import secret_problem

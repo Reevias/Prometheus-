@@ -18,6 +18,9 @@ ALLOWED_RAW_THREADS_AND_TASKS: dict[str, list[str]] = {
         "The local web server behind the PyWebView window",
         "Debounce timer that saves the window position after it stops moving",
     ],
+    "prometheus/models/fastembed_embedder.py": [
+        "Idle timer that unloads the meaning model after a few idle minutes to give the RAM back (M8 8.4)"
+    ],
     "prometheus/hotkey.py": [
         "Low-level Windows keyboard hook listener (blocking Windows message loop)"
     ],

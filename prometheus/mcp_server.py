@@ -76,7 +76,8 @@ class PrometheusMCP:
     # -- the tools -------------------------------------------------------------------------
     def search_memory(self, query: str) -> str:
         store = self.services.store
-        hits = [h.text for h in store.recall(query, limit=10, kinds=("memory", "chat_note"))]
+        # general memory only (project_id=0): a project's memories stay inside that project (M8 M1, M7 A40)
+        hits = [h.text for h in store.recall(query, limit=10, kinds=("memory", "chat_note"), project_id=0)]
         facts = self.services.orchestrator.facts.relevant(query, limit=15)
         lines = [f"- {h[:400]}" for h in hits] + [f"- {f}" for f in facts]
         return "\n".join(dict.fromkeys(lines)) or "Nothing remembered about that."

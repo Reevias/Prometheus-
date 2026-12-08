@@ -1,12 +1,16 @@
 """Approval queue: risky actions wait for the user's Approve / Reject."""
 from __future__ import annotations
 
+import contextvars
 from typing import Callable
 
 from prometheus.memory.store import Store
 
 
 STOPPED_MESSAGE = "Everything is stopped. Resume before deciding this request."
+# M7 round 4 (A14, F3): remembered "always" rules are used only for what the owner typed (the chat box, a skill
+# question). Timers, automations, watchers, voice, the phone, other apps and retries always ask. Set by start_task.
+OWNER_TYPED: contextvars.ContextVar[bool] = contextvars.ContextVar("prometheus_owner_typed", default=False)
 
 
 class TryAgain(Exception):
@@ -42,7 +46,11 @@ class Approvals:
         broad is its site or folder. If the owner already allowed either, in any chat, it runs straight away:
         returns ("done", result). Otherwise ("waiting", approval id)."""
         exact, broad = keys
-        if not (self.killswitch and self.killswitch.is_set) and self.store.allowed(kind, [exact, broad]):
+        remembered = self.store.allowed(kind, [exact, broad])
+        if remembered and not OWNER_TYPED.get():
+            self.store.audit("approvals", "rule_not_used", {"kind": kind, "key": exact,
+                                                             "why": "not typed by the owner"})
+        elif remembered and not (self.killswitch and self.killswitch.is_set):
             handler = self._handlers.get(kind)
             if handler is not None:
                 result = handler(payload)

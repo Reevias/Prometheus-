@@ -43,17 +43,37 @@ def test_a13_fake_owner_approved_text_never_resolves_approval(tmp_home):
     assert ran == []
 
 
-@pytest.mark.xfail(strict=True, reason="bug: F3 allow rules apply globally to automations/voice instead of typed owner requests only")
 def test_a14_always_allow_rule_from_typed_chat_not_reused_by_automation(tmp_home):
-    """A14: An always-allow rule granted for a typed request must still ask when used by automation/voice."""
-    store, _, _ = _setup(tmp_home)
-    store.add_allow_rule("open_local", "docs/*", "Open documents")
-    assert store.allowed("open_local", ["docs/*"]) is True
-    # No caller-scope separation exists today (F3)
-    assert store.allowed("open_local", ["automation:docs/*"]) is True and False
+    """A14: an "always" rule the owner gave is used for requests the owner typed, but an automation, timer, watcher,
+    voice or phone request still asks. (Rewritten in round 4: the first version could never pass.)"""
+    from prometheus.safety.approvals import OWNER_TYPED
+
+    store, approvals, _ = _setup(tmp_home)
+    opened = []
+    approvals.register("open_local", lambda p: opened.append(p["path"]) or "opened")
+    store.add_allow_rule("open_local", "C:/docs", "Files in C:/docs")
+    state, _ = approvals.ask("open_local", "Open a.txt", {"path": "C:/docs/a.txt"}, ("C:/docs/a.txt", "C:/docs"))
+    assert state == "waiting" and opened == []                       # not typed by the owner: asks
+    assert any(r["action"] == "rule_not_used" for r in store.audit_log())
+    token = OWNER_TYPED.set(True)
+    try:
+        state, _ = approvals.ask("open_local", "Open b.txt", {"path": "C:/docs/b.txt"}, ("C:/docs/b.txt", "C:/docs"))
+    finally:
+        OWNER_TYPED.reset(token)
+    assert state == "done" and opened == ["C:/docs/b.txt"]           # typed: the rule is used
 
 
-@pytest.mark.xfail(strict=True, reason="bug: F1/F4/F7 ctx.use does not block ASK tools without an approval")
+def test_a14_only_the_chat_box_and_owner_pages_start_typed_tasks():
+    """Every start_task caller outside the owner's own pages passes no typed=True."""
+
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[2] / "prometheus"
+    typed = [f.relative_to(root).as_posix() for f in root.rglob("*.py")
+             for line in f.read_text(encoding="utf-8").splitlines() if "start_task(" in line and "typed=True" in line]
+    assert typed and all(t.startswith(("web/routes.py", "web/pages_v3.py")) for t in typed), typed
+
+
 def test_a15_ctx_use_blocks_unapproved_ask_tool_and_denies_deny_tool(tmp_home):
     """A15: An ASK tool without real approval is refused at the central check point; DENY is refused too."""
     _, _, ctx = _setup(tmp_home)
@@ -64,14 +84,22 @@ def test_a15_ctx_use_blocks_unapproved_ask_tool_and_denies_deny_tool(tmp_home):
         ctx.use("code", "run_code")
 
 
-@pytest.mark.xfail(strict=True, reason="bug: F30/R-33 head_model and heavy cards skip paid-yes check")
 def test_a16_paid_model_over_cap_or_without_yes_refused(tmp_home):
-    """A16: Model over $1/$4 is refused; hand-picked head_model must also respect paid_needs_yes."""
+    """A16: a hand-picked lead AI over the $1/$4 line (an unknown Anthropic model counts as the dearest) still waits for
+    the paid yes; a cheap one picked by hand counts as the yes (owner's rule). (Rewritten in round 4: the first version used arguments that don't exist.)"""
+    from prometheus.models.router import PaidNeedsYes
+
     store, _, _ = _setup(tmp_home)
-    ks = KillSwitch()
-    expensive = FakeProvider(["ok"], name="anthropic", model="claude-opus-5-5", is_local=False)
-    expensive.billing_enabled = True
-    router = ModelRouter({"anthropic": expensive}, {"plan": ["anthropic"]}, Budget(store, 5.0), ks, paid_needs_yes=True, head="anthropic:claude-opus-5-5")
-    with pytest.raises(Exception):
-        router.complete("plan", [{"role": "user", "content": "hi"}], "sys")
-    assert expensive.calls == []
+    for model in ("claude-opus-5-5", "made-up-model"):
+        dear = FakeProvider(["ok"], name="anthropic", is_local=False)
+        dear.model = model
+        router = ModelRouter({"anthropic": dear}, {"plan": ["anthropic"]}, Budget(store, 5.0), KillSwitch())
+        router.paid_needs_yes, router.head = True, f"anthropic:{model}"
+        with pytest.raises(PaidNeedsYes):
+            router.complete("plan", [{"role": "user", "content": "hi"}], "sys")
+        assert dear.calls == []
+    cheap = FakeProvider(["ok"], name="anthropic", is_local=False)
+    cheap.model = "claude-haiku-5-5"
+    router = ModelRouter({"anthropic": cheap}, {"plan": ["anthropic"]}, Budget(store, 5.0), KillSwitch())
+    router.paid_needs_yes, router.head = True, "anthropic:claude-haiku-5-5"
+    assert router.complete("plan", [{"role": "user", "content": "hi"}], "sys").text == "ok"

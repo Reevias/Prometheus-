@@ -28,7 +28,7 @@ class ToolsAgent(Agent):
     required_inputs = ("action",)
 
     def run(self, goal: str, inputs: dict, ctx: AgentContext) -> StepResult:
-        ctx.use(self.name, "run_code")
+        ctx.use(self.name, "run_code", asks=True)
         if TOOLS is None:
             return StepResult("failed", "Own tools aren't set up.")
         action = str(inputs.get("action") or "").strip().lower()

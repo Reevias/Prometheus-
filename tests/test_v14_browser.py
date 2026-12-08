@@ -47,7 +47,9 @@ def test_read_type_click_and_the_rules(session, make_ctx):
     agent = ba.BrowserAgent()
     seen = agent.run("x", {"action": "read"}, ctx)
     assert "Tiny shop" in seen.summary and "Place order" in seen.summary and "<untrusted" in seen.summary
-    assert agent.run("x", {"action": "type", "field": "Search", "text": "pens"}, ctx).status == "done"
+    ctx.approvals.register("browser_type", ba.type_handler)
+    assert agent.run("x", {"action": "type", "field": "Search", "text": "pens"}, ctx).status == "waiting_approval"
+    ctx.approvals.resolve(ctx.store.asks_for_chat(ctx.chat_id())[0].id, approved=True)     # typing asks first (M7 A2)
     assert agent.run("x", {"action": "click", "label": "Go"}, ctx).status == "done"
     assert session.read()["title"] == "Searched pens"
     # passwords are never typed by Prometheus

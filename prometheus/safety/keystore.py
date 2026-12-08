@@ -6,6 +6,8 @@ Values are never printed, logged, or included in error messages.
 from __future__ import annotations
 
 import ctypes
+import hashlib
+import os
 import sys
 
 TARGET_PREFIX = "Prometheus/"
@@ -17,6 +19,28 @@ MAX_BLOB_BYTES = 2560  # Windows CRED_MAX_CREDENTIAL_BLOB_SIZE
 
 class KeystoreError(OSError):
     """Raised when Windows Credential Manager cannot read, write, or delete a key."""
+
+
+def current_prefix() -> str:
+    """The name prefix for this data folder. The usual folder keeps ``Prometheus/`` (the owner's real keys); any
+    other folder (PROMETHEUS_HOME set to somewhere else) gets ``Prometheus-<hash of its path>/``, so a second run
+    can never read, overwrite or delete the owner's keys (review Q5). A prefix set on purpose (tests) wins."""
+    if TARGET_PREFIX != "Prometheus/":
+        return TARGET_PREFIX
+    override = os.environ.get("PROMETHEUS_HOME")
+    if not override:
+        return TARGET_PREFIX
+    if sys.platform == "win32" and os.environ.get("LOCALAPPDATA"):
+        default = os.path.join(os.environ["LOCALAPPDATA"], "Prometheus")
+    else:
+        default = os.path.join(os.path.expanduser("~"), ".local", "share", "prometheus")
+
+    def norm(path: str) -> str:
+        return os.path.normcase(os.path.abspath(os.path.expanduser(path))).rstrip("\\/")
+
+    if norm(override) == norm(default):
+        return TARGET_PREFIX
+    return "Prometheus-" + hashlib.sha256(norm(override).encode("utf-8")).hexdigest()[:10] + "/"
 
 
 def available() -> bool:
@@ -70,7 +94,7 @@ def _target(name: str, prefix: str | None) -> str:
     clean = (name or "").strip()
     if not clean or "/" in clean or "\\" in clean or "*" in clean:
         raise ValueError(f"Invalid key name: {name!r}")
-    return f"{TARGET_PREFIX if prefix is None else prefix}{clean}"
+    return f"{current_prefix() if prefix is None else prefix}{clean}"
 
 
 def _decode_blob(cred: _CREDENTIALW) -> str:
@@ -139,7 +163,7 @@ def delete(name: str, prefix: str | None = None) -> bool:
 def _enumerate(prefix: str | None = None, include_values: bool = False) -> dict[str, str]:
     if not available():
         return {}
-    pfx = TARGET_PREFIX if prefix is None else prefix
+    pfx = current_prefix() if prefix is None else prefix
     adv = _advapi32()
     count = wintypes.DWORD(0)
     pcreds = _PPCREDENTIALW()

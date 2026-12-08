@@ -21,7 +21,17 @@
     <form method="get" action="/v3/memory"><input type="hidden" name="tab" value="memories">
       <input class="search" type="search" name="q" value="{{ q }}" placeholder="Search everything it remembers" aria-label="Search memory"></form>
     <button type="button" class="pill" data-api="/api/v3/memory/add" data-prompt="What should Prometheus remember?">{{ icon("plus") }}Remember something</button>
+    <label class="pill" title="A .txt, .md or .json file, e.g. notes or another assistant's memory export">{{ icon("doc") }}Import from a file<input type="file" id="memory-import-file" accept=".txt,.md,.markdown,.json" hidden></label>
   </div>
+  {% if imported %}
+  <h2 class="section" id="import">From your import <span class="muted">{{ imported|length }}</span></h2>
+  <p class="muted">Nothing is remembered until you keep it. Untick anything that's wrong or that you don't want remembered.</p>
+  <form id="import-keep-form" class="mem-list">
+    {% for g in imported %}<label class="mem-row"><div><p><input type="checkbox" name="ids" value="{{ g.id }}" checked> {{ g.text }}</p><small class="muted">{{ g.source }}</small></div></label>{% endfor %}
+    <div class="row-actions"><button type="submit">Keep the ticked ones</button>
+      <button type="button" class="danger" id="import-drop-all">Keep none</button></div>
+  </form>
+  {% endif %}
   {% if q %}
   <h2 class="section">Results for “{{ q }}”</h2>
   <div class="mem-list">
@@ -44,14 +54,16 @@
   </div>
 
   <h2 class="section">People and facts</h2>
-  <p class="muted">Saved by themselves when you mention them in a chat (unless paused in Privacy). A changed fact keeps the old value, with its date.</p>
+  <p class="muted">Saved by themselves when you mention them in a chat (unless paused in Privacy). A changed fact keeps the old value, with its date. “You said” facts are kept forever; “guessed” ones fade unless you confirm them. Every change can be taken back from the undo list on the Activity page.</p>
   {% for p in people %}
   <details class="mem-person" {{ "open" if loop.index <= 3 }}><summary><b>{{ p.name }}</b> <span class="muted">{{ p.now|length }} fact{{ "s" if p.now|length != 1 }}</span></summary>
     {% for f in p.now %}
-    <div class="mem-row"><div><p><span class="muted">{{ f.attribute }}:</span> {{ f.value }}</p><small class="muted">since {{ f.created|day }}{% if f.source %} · {{ f.source }}{% endif %}</small></div>
+    <div class="mem-row"><div><p><span class="muted">{{ f.attribute }}:</span> {{ f.value }}</p><small class="muted">{% if f.kind == "guessed" %}guessed ({{ f.strength }}% sure){% else %}you said{% endif %} · since {{ f.created|day }}{% if f.source %} · {{ f.source }}{% endif %}</small></div>
       <div class="row-actions">
+        {% if f.kind == "guessed" %}<button type="button" data-api="/api/v3/facts/{{ f.id }}/confirm">That's right</button>
+        <button type="button" data-api="/api/v3/facts/{{ f.id }}/promote">Keep for good</button>{% endif %}
         <button type="button" data-api="/api/v3/facts/{{ f.id }}/edit" data-prompt="New value for “{{ f.attribute }}”" data-value="{{ f.value }}">Edit</button>
-        <button type="button" class="danger" data-api="/api/v3/facts/{{ f.id }}/forget" data-confirm="Forget this fact? If it replaced an older value, that one becomes current again.">Forget</button>
+        <button type="button" class="danger" data-api="/api/v3/facts/{{ f.id }}/forget" data-confirm="Forget this fact? You can take it back from the undo list on the Activity page.">Forget</button>
       </div></div>
     {% endfor %}
     {% for f in p.past %}
@@ -60,6 +72,20 @@
     {% endfor %}
   </details>
   {% else %}<p class="muted empty">No facts yet. Tell Prometheus about yourself or the people in your life.</p>{% endfor %}
+  {% if chat_guesses %}
+  <h2 class="section">Is this right?</h2>
+  <p class="muted">Things you said in a chat that might be worth remembering, and suggestions from pages or files. Nothing is remembered until you say yes.</p>
+  <div class="mem-list">{% for g in chat_guesses %}<div class="mem-row"><div><p>{{ g.text }}</p><small class="muted">{{ "suggested" if g.status == "suggested" else "guessed" }} · {{ g.source }}</small></div>
+    <div class="row-actions"><button type="button" data-api="/api/v3/guesses/{{ g.id }}/yes">Yes, remember</button>
+    <button type="button" class="danger" data-api="/api/v3/guesses/{{ g.id }}/no">No</button></div></div>{% endfor %}</div>
+  {% endif %}
+  {% if hidden_guesses %}
+  <details class="mem-person"><summary><b>Hidden guesses</b> <span class="muted">{{ hidden_guesses|length }} faded (kept, not used)</span></summary>
+    {% for f in hidden_guesses %}<div class="mem-row past"><div><p><span class="muted">{{ f.subject if f.subject != "me" else "You" }} · {{ f.attribute }}:</span> {{ f.value }}</p><small class="muted">guessed ({{ f.strength }}% sure){% if f.source %} · {{ f.source }}{% endif %}</small></div>
+      <div class="row-actions"><button type="button" data-api="/api/v3/facts/{{ f.id }}/confirm">That's right</button>
+      <button type="button" class="danger" data-api="/api/v3/facts/{{ f.id }}/forget" data-confirm="Forget this guess?">Forget</button></div></div>{% endfor %}
+  </details>
+  {% endif %}
   {% if fact_changes %}
   <h2 class="section">Last tidy-up</h2>
   <div class="mem-list">{% for c in fact_changes %}<div class="mem-row"><div><p>{{ c.text }}</p></div>
@@ -75,6 +101,7 @@
       <a class="{{ 'on' if show == key }}" href="/v3/memory?tab=files&show={{ key }}{% if q %}&q={{ q|urlencode }}{% endif %}">{{ label }}</a>
       {% endfor %}
     </div>
+    <button type="button" class="pill" data-api="/api/v3/memory/reindex" data-confirm="Work out the meaning of every saved piece again (after the meaning model changed)? It runs as a job on the Tasks page and can be stopped there.">Re-index for meaning search</button>
   </div>
   {% if q and show != "made" %}
   <h2 class="section">Inside your files for “{{ q }}”</h2>
@@ -122,6 +149,12 @@
     <div class="row-actions"><button type="button" class="danger" data-api="/api/v3/task-lessons/{{ l.id }}/delete">Delete</button></div></div>
   {% else %}<p class="muted empty">None yet.</p>{% endfor %}</div>
 
+  <h2 class="section">Lessons from your corrections</h2>
+  <p class="muted">When you correct Prometheus (“no, I meant…”, “actually…”, “don't do that again”, “I prefer…”), it keeps a lesson and uses it for the same kind of task. A lesson can never change approvals, project rules, STOP ALL or any safety setting: those are only changed in Settings.</p>
+  <div class="mem-list">{% for l in corrections %}<div class="mem-row"><div><p>{{ l.text }}</p><small class="muted">{{ {"fact": "fact", "preference": "preference", "task": "task lesson"}[l.kind] }}{% if l.source %} · {{ l.source }}{% endif %} · {{ l.created|day }}</small></div>
+    <div class="row-actions"><button type="button" class="danger" data-api="/api/v3/corrections/{{ l.id }}/delete" data-confirm="Remove this lesson? You can take it back from the undo list on the Activity page.">Remove</button></div></div>
+  {% else %}<p class="muted empty">None yet.</p>{% endfor %}</div>
+
 {% elif tab == "topics" %}
   <p class="muted">Every chat is split by topic, and chats about the same topic are linked.{% if folder %} All chats are also saved as files in <code>{{ folder }}</code>.{% endif %}</p>
   <div class="mem-list">
@@ -164,6 +197,28 @@
 </section>
 <script>
 (function () {
+  var csrf = document.body.dataset.csrf;
+  function post(url, body) {
+    return fetch(url, { method: "POST", credentials: "same-origin", body: body, headers: { "X-CSRF-Token": csrf } })
+      .then(function (r) { return r.json().then(function (j) { return [r.ok, j]; }); })
+      .then(function (x) {
+        if (!x[0]) { promToast(x[1].error || "That didn't work.", true); return; }
+        try { sessionStorage.setItem("prom-said", x[1].message || ""); } catch (z) {}
+        location.reload();
+      });
+  }
+  var imp = document.getElementById("memory-import-file");
+  if (imp) imp.addEventListener("change", function (e) {
+    if (!e.target.files.length) return;
+    var b = new FormData(); b.append("file", e.target.files[0]); post("/api/v3/memory/import", b);
+  });
+  var keep = document.getElementById("import-keep-form");
+  if (keep) {
+    keep.addEventListener("submit", function (e) { e.preventDefault(); post("/api/v3/memory/import/keep", new FormData(keep)); });
+    document.getElementById("import-drop-all").addEventListener("click", function () {
+      if (confirm("Let go of everything from this import?")) post("/api/v3/memory/import/keep", new FormData());
+    });
+  }
   var f = document.getElementById("leave-out-form");
   if (f) f.addEventListener("submit", function (e) {
     e.preventDefault();

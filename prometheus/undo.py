@@ -25,10 +25,10 @@ def _ready(store) -> None:
         store._db.commit()
 
 
-def record(store, kind: str, summary: str, data: dict) -> None:
+def record(store, kind: str, summary: str, data: dict, now: float | None = None) -> None:
     try:
         _ready(store)
-        now = time.time()
+        now = time.time() if now is None else now
         store._write("INSERT INTO undo_log (created, kind, summary, data) VALUES (?, ?, ?, ?)",
                      (now, kind, summary[:300], json.dumps(data)))
         store._write("DELETE FROM undo_log WHERE created < ?", (now - KEEP_DAYS * 86400,))
@@ -91,6 +91,12 @@ def perform(services, item: dict) -> str:
     elif kind == "fact":
         for fid in data.get("ids", []):
             services.orchestrator.facts.forget(int(fid))
+    elif kind == "fact_change":                  # M8 8.2: change, forget, confirm or promote a fact
+        services.orchestrator.facts.apply_undo(data)
+    elif kind == "correction_lesson":            # M8 8.3: a removed lesson comes back (safeguards checked again)
+        from prometheus.memory import corrections
+
+        corrections.restore(store, data)
     elif kind == "google_event":
         from prometheus.agents.google_agent import google
 

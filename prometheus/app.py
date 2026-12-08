@@ -140,10 +140,14 @@ class Services:
             report_progress("")
         return ok
 
-    def start_task(self, chat_id: int, text: str, read_only: bool = False) -> threading.Thread:
-        """Run a task in the background so the browser can keep polling. read_only: only reading steps run."""
+    def start_task(self, chat_id: int, text: str, read_only: bool = False, typed: bool = False) -> threading.Thread:
+        """Run a task in the background so the browser can keep polling. read_only: only reading steps run.
+        typed: the owner typed this request themselves (only then are remembered "always" rules used: M7 A14)."""
         def work():
             from prometheus.jobs import limits
+            from prometheus.safety.approvals import OWNER_TYPED
+
+            OWNER_TYPED.set(bool(typed))
 
             started, outcome = time.monotonic(), None
             self.running[chat_id] = True
@@ -299,6 +303,21 @@ def build_services(settings: Settings, providers: dict[str, Provider] | None = N
     home = Path(home or Path.home())
     store = Store(data / "memory.db")
     store.prune_audit()                 # the record is kept for 90 days (M7 7.3)
+    # keys still in .env (a new install, an update, a restored backup) move into Windows Credential Manager once;
+    # the function itself does nothing on the cloud copy, without Credential Manager, or under tests (review Q1)
+    from prometheus import config as _config
+    from prometheus.config import migrate_env_to_keystore
+
+    # every save or delete of a key is recorded by name only (review Q3)
+    _config.KEY_RECORDER = lambda action, name: store.audit("user", action, {"key": str(name)})
+
+    try:
+        keys_moved = migrate_env_to_keystore()
+    except Exception:                    # noqa: BLE001 - a failed move leaves the keys where they were
+        keys_moved = {}
+    if keys_moved.get("moved") or keys_moved.get("failed"):
+        store.audit("system", "keys_moved", {"moved": list(keys_moved.get("moved") or []),
+                                             "failed": [f.get("name", "") for f in keys_moved.get("failed") or []]})
     store.mark_interrupted()
     from prometheus.jobs.store import JobStore
 
@@ -321,12 +340,10 @@ def build_services(settings: Settings, providers: dict[str, Provider] | None = N
     runtimes = setup_local(job_store)       # M6 6.1: every job starts through the runtime (the laptop by default)
     job_runner = runtimes.local.runner
     if providers is None and settings.embed_model:
-        try:
-            from prometheus.models.ollama import OllamaEmbedder
+        from prometheus.models.fastembed_embedder import pick
 
-            store.embedder = OllamaEmbedder(settings.embed_model, settings.ollama_url)
-        except ValueError:   # Ollama is not on this laptop: never send file text elsewhere to embed it
-            store.embedder = None
+        # a built-in fastembed model ("fastembed:<name>", M8) or a local Ollama one; never anything off the laptop
+        store.embedder = pick(settings.embed_model, settings.ollama_url)
     sweep_wifi_profiles()
     from prometheus.memory.archive import ChatArchive, default_folder
 
@@ -418,6 +435,7 @@ def build_services(settings: Settings, providers: dict[str, Provider] | None = N
 
     browser_agent.SESSION = BrowserSession(data / "browser")
     approvals.register("browser_click", browser_agent.click_handler)
+    approvals.register("browser_type", browser_agent.type_handler)          # M7 round 4 (A2)
     approvals.register("browser_password", browser_agent.password_handler, needs_secret=True)
     from prometheus.agents import code_agent
 
@@ -464,6 +482,8 @@ def build_services(settings: Settings, providers: dict[str, Provider] | None = N
     orchestrator.task_budget = max(0.01, min(float(settings.task_budget_usd), 10.0))
     services = Services(settings, home, store, policy, journal, files, permissions, approvals, budget, killswitch,
                         router, orchestrator, patcher, prompts, skills)
+    if keys_moved.get("moved") or keys_moved.get("failed"):
+        services.notify("update", str(keys_moved.get("message", "")))       # said once: next time nothing moves
     from prometheus import own_agents as _own
 
     _own.install(orchestrator.registry, permissions, settings, set(REGISTRY))     # the owner's own agents (M5 5.4)
@@ -484,6 +504,10 @@ def build_services(settings: Settings, providers: dict[str, Provider] | None = N
 
     # M8 8.6: after each answer, the owner's own new words may hold facts: kept as guesses until confirmed
     store.listeners.append(lambda chat_id: _auto_memory.collect(store, services.settings, chat_id))
+    from prometheus.memory import corrections as _corrections
+
+    # M8 8.3: corrections in the owner's own words become lessons (safeguards checked in code first)
+    store.listeners.append(lambda chat_id: _corrections.collect(store, services.settings, chat_id))
     services.atomic_files = AtomicFiles(policy=policy, backup_dir=data / "backups")
     services.terminal = AsyncTerminal(policy=policy)
     services.archive = archive

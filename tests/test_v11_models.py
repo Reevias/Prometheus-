@@ -22,7 +22,10 @@ def test_set_secret_saved_and_wins_over_environment(tmp_home, monkeypatch):
     assert get_secret("OPENROUTER_API_KEY") == "sk-or-test-1"
     set_secret("OPENROUTER_API_KEY", "sk-or-test-2")
     assert get_secret("OPENROUTER_API_KEY") == "sk-or-test-2"
-    assert (data_dir() / ".env").read_text().count("OPENROUTER_API_KEY") == 1
+    from prometheus.config import _use_keystore
+
+    if not _use_keystore():                                   # on Windows the key is in Credential Manager (M7 7.2)
+        assert (data_dir() / ".env").read_text().count("OPENROUTER_API_KEY") == 1
     delete_secret("OPENROUTER_API_KEY")
     assert get_secret("OPENROUTER_API_KEY") is None          # Remove removes it everywhere (setx too)
 

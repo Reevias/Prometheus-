@@ -9,7 +9,7 @@ risks in `docs/risks/` (one file per step, plus a line in `docs/risks/README.md`
 |---|---|---|
 | Opus | 8.0 (done), 8.1 (done), 8.4 search and context builder, 8.6 automatic memory | `memory/store.py` (search, layers), `memory/layers.py`, `memory/search.py` (new), `memory/auto.py` (new), `orchestrator/planner.py` `_context`, `tests/memory_bench/` |
 | Sonnet | 8.2 facts that fade, 8.3 lessons, 8.6 import, docs, the report | `memory/facts.py`, `memory/lessons.py` (new), `memory/importer.py` (new), the Memory page (`web/pages_v3.py` memory routes, `templates/v3/memory*.html`) |
-| Antigravity | 8.0 laptop numbers, 8.5 chunking, 8.7 search everywhere and sync, laptop check | `memory/chunking.py`, `file_index.py` (Opus touched `places()`/`project_folders()` in 8.1: keep them), the `prometheus memory reindex` command (`cli.py`), `sync.py`, `repos/knowledge.py` search |
+| Antigravity | 8.0 laptop numbers, 8.5 laptop timing (Opus built the 8.5 code on 7 Dec), 8.7 search everywhere and sync, laptop check | `memory/chunking.py`, `file_index.py` (Opus touched `places()`/`project_folders()` in 8.1: keep them), the `prometheus memory reindex` command (`cli.py`), `sync.py`, `repos/knowledge.py` search |
 | Reviewer | `docs/m7/REVIEW_QUEUE.md`, then `docs/m8/REVIEW_QUEUE.md` | anything else; for a file in someone's list: `git pull` just before, keep the change small |
 
 ---
@@ -72,7 +72,7 @@ package (photos); install it into Prometheus's own environment only. Write real 
 under "8.0 progress". Also run the test set with today's search on the laptop:
 python -m tests.memory_bench.bench, and write the number.
 
-Job 2: 8.5 chunking (memory/chunking.py, file_index.py, cli.py): project_id on documents and chunks is already there
+Job 2 (UPDATE 7 Dec: Opus built the 8.5 code and tests already: chunking.chunk_for, chunk path/hash, memory/reindex.py, `prometheus memory reindex`. Only do the laptop part: time and RAM of indexing a real folder and of `prometheus memory reindex`, written under 8.5 in M8_PLAN.) Original job, for reference: 8.5 chunking (memory/chunking.py, file_index.py, cli.py): project_id on documents and chunks is already there
 (8.1: documents.project_id); code split at functions and classes with M4's Tree-Sitter languages, notes and docs at
 headings, everything else with today's splitter, chosen by file type (no setting); each chunk keeps its heading path
 (or file > class > function); a hash per chunk so only changed chunks are re-embedded; `prometheus memory reindex`

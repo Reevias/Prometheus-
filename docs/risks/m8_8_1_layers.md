@@ -33,7 +33,11 @@
 - On the cloud machine there's no embedding model, so the new search only matches today's 74%; the exit gate's
   "beats today's search" isn't met until the laptop run with a real model. Not faked: `docs/m8/M8_PLAN.md` says so.
 
-## R-M8-8 Meaning search reads every vector each time — **Low** · 8.4
+## R-M8-8 Meaning search reads every vector each time — **closed 7 Dec** (cache in `search._all_vectors`); left: the
+cache can miss a vector replaced in place under the same chunk id (count and newest row unchanged). Chunks get new ids
+when a document is saved again, so this shouldn't happen today; 8.5's "re-embed only changed chunks" must keep it so
+or clear `store._m8_vectors`. The cached vectors stay in RAM (about 1.5 KB each: 10,000 chunks ≈ 15 MB). · 8.4
+(old text below)
 - `search._meaning_ranks` loads all memory and chunk vectors per search (`memory/search.py`). With a big file index
   (tens of thousands of chunks) this is slow and uses memory on the 8 GB laptop. Fix: keep vectors in a NumPy array
   cached in memory, or an approximate index, refreshed when vectors change. Measure on the laptop first.
@@ -54,3 +58,17 @@
 ## R-M8-12 Guesses aren't shown yet — **Low** · 8.6
 - Until the Memory page shows them (M7 in the M8 queue), guesses pile up in `memory_guesses` unseen. Nothing uses them
   in the AI's context, so they have no effect yet.
+
+## R-M8-13 The first use of the built-in model downloads it — **Low** · 8.4
+- `FastEmbedder` downloads the model files (about 30–120 MB) from Hugging Face the first time, into
+  `<data>/models/memory`. Only the model is fetched; no text leaves. Without internet that first time, search stays
+  words-only until it works. Not switched on by default yet (waits for 8.0).
+
+## R-M8-14 Reused vectors are matched by text hash only — **Low** · 8.5
+- When a file is saved again, a chunk whose text hash matches an old chunk of the same document keeps the old vector
+  (same model only). Two identical chunks share one vector, which is correct. A hash collision (SHA-256) is not a
+  real concern.
+
+## R-M8-15 A stopped reindex leaves two models' vectors — **Low** · 8.5
+- Old vectors are deleted only after a full run, so a stopped run leaves a mix. Search only uses the current model's
+  vectors, so pieces not yet done are found by words only until the run is finished.

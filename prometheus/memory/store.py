@@ -230,6 +230,12 @@ class Store:
             for table in ("memories", "documents", "chats"):
                 if "project_id" not in {r["name"] for r in self._db.execute(f"PRAGMA table_info({table})")}:
                     self._db.execute(f"ALTER TABLE {table} ADD COLUMN project_id INTEGER NOT NULL DEFAULT 0")
+            # M8 8.5: each chunk keeps where it sits (heading path, or file › class › function) and a hash of its
+            # text, so saving a changed file again only gives new vectors to the chunks that really changed
+            chunk_cols = {r["name"] for r in self._db.execute("PRAGMA table_info(chunks)")}
+            for col in ("path", "hash"):
+                if col not in chunk_cols:
+                    self._db.execute(f"ALTER TABLE chunks ADD COLUMN {col} TEXT NOT NULL DEFAULT ''")
             if self._db.execute("PRAGMA user_version").fetchone()[0] < INDEX_VERSION:
                 self._rebuild_index()
             self._db.commit()
@@ -1071,7 +1077,7 @@ class Store:
     # -- documents: long text split into chunks ------------------------------------
     def add_document(self, key: str, title: str, source: str, text: str, private: bool, project_id: int = 0) -> int:
         """Save a long text (a web page, a file) as searchable chunks. Saving the same text again does nothing."""
-        from prometheus.memory.chunking import MAX_DOC_CHARS, chunk_text, text_hash
+        from prometheus.memory.chunking import MAX_DOC_CHARS, chunk_for, text_hash
 
         text = (text or "")[:MAX_DOC_CHARS]
         digest, now = text_hash(text), time.time()
@@ -1081,11 +1087,20 @@ class Store:
             if int(old[0]["project_id"]) != project_id:
                 self._write("UPDATE documents SET project_id = ? WHERE id = ?", (project_id, int(old[0]["id"])))
             return int(old[0]["id"])
-        parents = chunk_text(text)
+        # M8 8.5: split by file type (code at functions and classes, notes at headings, the rest as before)
+        parents = chunk_for(key[5:] if key.startswith("file:") else title, text)
         children: list[tuple[int, str]] = []
+        embedder = self.embedder
+        model = getattr(embedder, "model", "") if embedder is not None else ""
         with self._lock:
+            reuse: dict[str, bytes] = {}
             if old:
                 doc_id = int(old[0]["id"])
+                if model:   # vectors of chunks whose text did not change are kept, not worked out again
+                    reuse = {r["hash"]: r["vec"] for r in self._db.execute(
+                        "SELECT c.hash, v.vec FROM chunks c JOIN chunk_vectors v ON v.chunk_id = c.id "
+                        "WHERE c.doc_id = ? AND c.parent_id IS NOT NULL AND v.model = ? AND c.hash != ''",
+                        (doc_id, model))}
                 self._drop_chunks(doc_id)
                 self._db.execute("UPDATE documents SET title = ?, source = ?, private = ?, hash = ?, chars = ?, "
                                  "updated = ?, project_id = ? WHERE id = ?",
@@ -1097,18 +1112,25 @@ class Store:
                     (key, title, source, int(private), digest, len(text), now, now, project_id)).lastrowid
             seq = 0
             for parent in parents:
-                pid = self._db.execute("INSERT INTO chunks (doc_id, parent_id, seq, text, start, end) "
-                                       "VALUES (?, NULL, ?, ?, ?, ?)",
-                                       (doc_id, seq, parent.text, parent.start, parent.end)).lastrowid
+                pid = self._db.execute("INSERT INTO chunks (doc_id, parent_id, seq, text, start, end, path, hash) "
+                                       "VALUES (?, NULL, ?, ?, ?, ?, ?, ?)",
+                                       (doc_id, seq, parent.text, parent.start, parent.end, parent.path,
+                                        text_hash(parent.text))).lastrowid
                 seq += 1
                 for child in parent.children:
-                    cid = self._db.execute("INSERT INTO chunks (doc_id, parent_id, seq, text, start, end) "
-                                           "VALUES (?, ?, ?, ?, ?, ?)",
-                                           (doc_id, pid, seq, child.text, child.start, child.end)).lastrowid
+                    child_hash = text_hash(child.text)
+                    cid = self._db.execute("INSERT INTO chunks (doc_id, parent_id, seq, text, start, end, path, hash) "
+                                           "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                                           (doc_id, pid, seq, child.text, child.start, child.end,
+                                            child.path or parent.path, child_hash)).lastrowid
                     seq += 1
                     self._db.execute("INSERT INTO search_index (kind, ref_id, body) VALUES ('chunk', ?, ?)",
                                      (cid, child.text))
-                    children.append((cid, child.text))
+                    if child_hash in reuse:
+                        self._db.execute("INSERT OR REPLACE INTO chunk_vectors (chunk_id, model, vec) VALUES (?, ?, ?)",
+                                         (cid, model, reuse[child_hash]))
+                    else:
+                        children.append((cid, child.text))
             self._db.commit()
         self._embed_chunks(children)
         return int(doc_id)

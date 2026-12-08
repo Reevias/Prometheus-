@@ -94,7 +94,8 @@ test each one and tell me what breaks. Everything that can change something on y
   password fields. Stop all stops it within a second.
 - **Control the laptop from the phone:** Settings → Features → "Control the laptop from the phone", then System →
   Devices → "New pairing code" and type it on the phone within 5 minutes. Only a paired phone works, only over your
-  private link (Tailscale), and every action asks on the phone first. Mouse and keyboard actions also ask on the laptop.
+  private link (Tailscale), and every action asks on the phone first. Mouse and keyboard actions, screenshots, reading
+  or listing windows and closing apps also ask on the laptop (since 7 Dec).
   There is no phone screen for it yet: it works through the phone side's web address.
 - **Controlling your Android phone from Prometheus:** Settings → Connections → Phone control, with the phone plugged in
   and USB debugging on. Reading the screen asks once; taps, typed text and changes ask every time.
