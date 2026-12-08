@@ -105,8 +105,8 @@ def test_a27_linux_setsid_child_ended_on_stop_all(tmp_home):
     script.write_text("import os,sys,time\np=os.fork()\nif p==0:\n os.setsid()\n open(sys.argv[1],'w').write(str(os.getpid()))\n time.sleep(30)\ntime.sleep(10)\n")
     async def run():
         t = asyncio.create_task(AsyncTerminal(pol).execute([sys.executable, str(script), str(pidfile)], cwd=work))
-        for _ in range(50):
-            if pidfile.exists():
+        for _ in range(100):                   # Q42: the child writes the file in two steps; wait for the number
+            if pidfile.exists() and pidfile.read_text().strip().isdigit():
                 break
             await asyncio.sleep(0.05)
         limits.end_all("a27")
@@ -115,7 +115,7 @@ def test_a27_linux_setsid_child_ended_on_stop_all(tmp_home):
     import os
     import time
 
-    child = int(pidfile.read_text())
+    child = int(pidfile.read_text().strip())
     for _ in range(40):                       # the escaped child really ended (Q32: the test never checked)
         try:
             os.kill(child, 0)
