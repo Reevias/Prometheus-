@@ -9,6 +9,7 @@ import ctypes
 import hashlib
 import os
 import sys
+import time
 
 TARGET_PREFIX = "Prometheus/"
 CRED_TYPE_GENERIC = 1
@@ -91,6 +92,12 @@ if sys.platform == "win32":
 
 
 PART = "#"            # a long key is kept as NAME, NAME#2, NAME#3... (review Q22: one entry holds 2560 bytes)
+# The first entry of a long key starts with a small header: a mark, the number of parts and a fingerprint of the
+# whole value, so a read while the key is being saved can tell old and new parts apart (review Q47). A key itself
+# never starts with a NUL byte (keys are printable), so a one-entry key is read as before.
+LONG_MARK = b"\x00P"
+HEADER = len(LONG_MARK) + 1 + 16
+RETRY_WAIT = 0.05
 MAX_PARTS = 16
 
 
@@ -187,9 +194,15 @@ def save(name: str, value: str, prefix: str | None = None) -> None:
         raise KeystoreError("Windows Credential Manager is only available on Windows.")
     target, user = _target(name, prefix), name.strip()
     data = value.encode("utf-8")
-    chunks = [data[i:i + MAX_BLOB_BYTES] for i in range(0, len(data), MAX_BLOB_BYTES)] or [b""]
-    if len(chunks) > MAX_PARTS:
-        raise KeystoreError(f"Key {name!r} is too long for Windows Credential Manager ({len(data)} bytes).")
+    if len(data) <= MAX_BLOB_BYTES:
+        chunks = [data]
+    else:
+        room = MAX_BLOB_BYTES - HEADER
+        rest = [data[i:i + MAX_BLOB_BYTES] for i in range(room, len(data), MAX_BLOB_BYTES)]
+        if 1 + len(rest) > MAX_PARTS:
+            raise KeystoreError(f"Key {name!r} is too long for Windows Credential Manager ({len(data)} bytes).")
+        head = LONG_MARK + bytes([1 + len(rest)]) + hashlib.sha256(data).digest()[:16]
+        chunks = [head + data[:room]] + rest
     for k in range(len(chunks), 0, -1):            # the first entry last: a reader never sees a half-new key start
         _write_entry(_part_target(target, k), user, chunks[k - 1])
     k = len(chunks) + 1
@@ -202,18 +215,33 @@ def read(name: str, prefix: str | None = None) -> str | None:
     if not available():
         return None
     target, user = _target(name, prefix), name.strip()
-    first = _read_entry(target, user)
-    if first is None:
-        return None
-    data = [first]
-    for k in range(2, MAX_PARTS + 1):
-        if len(data[-1]) < MAX_BLOB_BYTES:         # a part that isn't full is the last one
-            break
-        more = _read_entry(_part_target(target, k), user)
+    for attempt in range(5):
+        first = _read_entry(target, user)
+        if first is None:
+            return None
+        value = _joined(name, first, lambda k: _read_entry(_part_target(target, k), user))
+        if value is not None:
+            return value
+        time.sleep(RETRY_WAIT)                     # being saved right now: look again in a moment
+    raise KeystoreError(f"Key {name!r} is being changed in Windows Credential Manager; try again.")
+
+
+def _joined(name: str, first: bytes, part) -> str | None:
+    """The whole value from its first entry and part(k) for the rest; None when the parts don't belong together
+    (a save is under way)."""
+    if not first.startswith(LONG_MARK) or len(first) < HEADER:
+        return first.decode("utf-8")
+    count, digest = first[len(LONG_MARK)], first[len(LONG_MARK) + 1:HEADER]
+    data = [first[HEADER:]]
+    for k in range(2, min(count, MAX_PARTS) + 1):
+        more = part(k)
         if more is None:
-            break
+            return None
         data.append(more)
-    return b"".join(data).decode("utf-8")
+    whole = b"".join(data)
+    if hashlib.sha256(whole).digest()[:16] != digest:
+        return None
+    return whole.decode("utf-8")
 
 
 def delete(name: str, prefix: str | None = None) -> bool:
@@ -240,12 +268,11 @@ def _enumerate(prefix: str | None = None, include_values: bool = False) -> dict[
         if not include_values:
             out[key_name] = ""
             continue
-        data = [first]
-        for k in range(2, MAX_PARTS + 1):
-            if len(data[-1]) < MAX_BLOB_BYTES or f"{key_name}{PART}{k}" not in entries:
-                break
-            data.append(entries[f"{key_name}{PART}{k}"])
-        out[key_name] = b"".join(data).decode("utf-8")
+        value = _joined(key_name, first, lambda k: entries.get(f"{key_name}{PART}{k}"))
+        if value is None:                           # being saved this moment: read it on its own (Q47)
+            value = read(key_name, prefix=pfx)
+        if value is not None:
+            out[key_name] = value
     return out
 
 

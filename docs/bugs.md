@@ -2,12 +2,13 @@
 
 Every bug found and fixed, newest first, so the count is always exact. Add a line for each new one.
 
-**Total fixed: 293** (as of 8 December 2026). M5 accounts for 28 of them (171–198); see `docs/reports/M5_REPORT.md`. M6 accounts for 39 (199–237); see `docs/reports/M6_REPORT.md`. M7 so far: 18 (238–255), from the 7.0 findings in `docs/m7/M7_PLAN.md`.
+**Total fixed: 294** (as of 8 December 2026). M5 accounts for 28 of them (171–198); see `docs/reports/M5_REPORT.md`. M6 accounts for 39 (199–237); see `docs/reports/M6_REPORT.md`. M7 so far: 18 (238–255), from the 7.0 findings in `docs/m7/M7_PLAN.md`.
 
 ## 8 December 2026, M7 review fixes (reviewer)
 
 | # | Bug | Fixed by |
 |---|---|---|
+| 294 | Reading a key over 2560 bytes while it was being saved could join old and new parts (Q47) | safety/keystore.py |
 | 293 | A remembered device opening //other.site on Prometheus was redirected to that other site (Q55) | server.py guard |
 | 292 | An MCP server that failed to start was left running with no owner, and each retry started another (Q53) | connectors/manager.py |
 | 291 | STOP ALL waited for Render (20 s per moved task) before ending PC control; reconnecting Cloudroom added a second stop hook (Q52) | runtime/cloudroom.py, runtime/__init__.py |

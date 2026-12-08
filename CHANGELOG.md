@@ -10,6 +10,7 @@
 - Earlier M8 steps (8.1 project memory layers, 8.4 one search over facts, notes and files, 8.6 guessed memories) are described in `docs/m8/M8_PLAN.md`.
 
 ## Prometheus 3.0, M7 (on the prometheus-v3 branch, not released yet)
+- A long key read while it is being saved is never a mix of old and new
 - A remembered device is only ever sent back to a page of Prometheus itself
 - A connected app that fails to start is closed instead of being left running
 - STOP ALL no longer waits for Render: moved tasks are stopped on the laptop at once and Render is told in the background

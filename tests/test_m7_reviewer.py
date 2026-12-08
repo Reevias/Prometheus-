@@ -1239,3 +1239,37 @@ def test_q55_a_remembered_device_is_never_sent_to_another_site(app_client):
     assert r.headers["location"] == "/v3/tasks?x=1"
 
 
+# -- Q47: a long key read while it is being saved never comes back as a mix of the old and the new ------------------
+def test_q47_a_long_key_read_during_its_save_is_never_a_mix(fake_entries, monkeypatch):
+    import pytest
+
+    from prometheus.safety import keystore
+
+    pfx = "PrometheusTest-q47/"
+    old, new = "a" * 6000, "b" * 6000
+    keystore.save("CALENDAR_LINKS", old, prefix=pfx)
+    real_write, seen = keystore._write_entry, []
+
+    def write(target, user, data):
+        real_write(target, user, data)
+        if target.endswith("#2"):                # the new later parts are in, the first part is still the old one
+            try:
+                seen.append(keystore.read("CALENDAR_LINKS", prefix=pfx))
+            except keystore.KeystoreError:
+                seen.append("refused")
+            try:
+                seen.append(keystore.read_all(prefix=pfx)["CALENDAR_LINKS"])
+            except keystore.KeystoreError:       # the caller then uses its last good list (review Q6)
+                seen.append("refused")
+
+    monkeypatch.setattr(keystore, "_write_entry", write)
+    monkeypatch.setattr(keystore, "RETRY_WAIT", 0)
+    keystore.save("CALENDAR_LINKS", new, prefix=pfx)
+    assert seen and all(v in (old, "refused") for v in seen), [v[:3] for v in seen]
+    assert keystore.read("CALENDAR_LINKS", prefix=pfx) == new
+    keystore.save("CALENDAR_LINKS", "c" * 2560, prefix=pfx)     # exactly one full entry: nothing else is joined
+    fake_entries[next(t for t in fake_entries if t.endswith("CALENDAR_LINKS"))[:-len("CALENDAR_LINKS")]
+                 + "CALENDAR_LINKS#2"] = b"x" * 10
+    assert keystore.read("CALENDAR_LINKS", prefix=pfx) == "c" * 2560
+
+
