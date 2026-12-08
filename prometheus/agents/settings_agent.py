@@ -40,6 +40,6 @@ class SettingsAgent(Agent):
             return StepResult("failed", f"Pick one of: {', '.join(PROVIDERS)}.")
         if not MODEL.fullmatch(model):
             return StepResult("failed", "That doesn't look like a model name (for example deepseek/deepseek-v4.1-flash).")
-        ctx.use(self.name, "settings_write")
+        ctx.use(self.name, "settings_write", asks=True)
         return ctx.ask("set_model", f"Use {model} for {provider}", {"provider": provider, "model": model},
                        exact=f"{provider}:{model}", waiting=f"Switch {provider} to {model}? Answer below in the chat.")

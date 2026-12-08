@@ -206,6 +206,7 @@ KEY_NAMES = {
     "VAPID_PRIVATE": "Phone notifications key",
     "ELEVENLABS_API_KEY": "ElevenLabs (voice)",
     "OLLAMA_CLOUD_API_KEY": "Ollama cloud",
+    "WEBHOOK_TOKEN": "Webhook address token",
 }
 MCP_SECRET = re.compile(r"^MCP_[A-Z0-9_]{1,40}$")   # one secret per connected app (a token, or NAME=value;…)
 SPACES_ALLOWED = {"EMAIL_PASSWORD"}             # app passwords are often shown in groups: "abcd efgh ijkl mnop"
@@ -214,6 +215,41 @@ for _p in load_catalog():
     KEY_NAMES.setdefault(_p.key_name, _p.name)
 _SECRETS_LOCK = threading.RLock()
 _KEY_VALUE = re.compile(r"^[\x21-\x7e]{4,2000}$")   # plain printable characters only, no spaces or line breaks
+_ENV_MOVED_HEADER = "# Keys were moved to Windows Credential Manager.\n"
+# Set by the app (build_services): record(action, key_name). Every save or delete of a key goes into the activity
+# record, by NAME only, never the value (review Q3). config.py itself has no store.
+KEY_RECORDER = None
+
+
+def _record_key(action: str, name: str) -> None:
+    rec = KEY_RECORDER
+    if rec is None:
+        return
+    try:
+        rec(action, name)
+    except Exception:          # noqa: BLE001 - recording never blocks saving or deleting a key
+        pass
+
+
+def _use_keystore() -> bool:
+    """Use Windows Credential Manager on Windows laptops; Linux/cloud copy and isolated pytest keep .env/env."""
+    from prometheus.safety import keystore
+
+    if not keystore.available():
+        return False
+    if os.environ.get("PROMETHEUS_ROLE") == "cloud":
+        return False
+    if os.environ.get("PYTEST_CURRENT_TEST") and os.environ.get("PROMETHEUS_TEST_KEYSTORE") != "1":
+        return False
+    settings_file = _settings_path(None)
+    if settings_file.exists():
+        try:
+            raw = json.loads(settings_file.read_text(encoding="utf-8"))
+            if isinstance(raw, dict) and raw.get("role") == "cloud":
+                return False
+        except (OSError, ValueError):
+            pass
+    return True
 
 
 def _read_env_file() -> dict[str, str]:
@@ -233,11 +269,12 @@ def _read_env_file() -> dict[str, str]:
     return out
 
 
-def _write_env_file(values: dict[str, str]) -> None:
+def _write_env_file(values: dict[str, str], header: str = "") -> None:
     env_file = data_dir() / ".env"
     tmp = env_file.with_name(".env.tmp")
+    body = "".join(f"{k}={v}\n" for k, v in values.items()) if values else header
     try:
-        tmp.write_text("".join(f"{k}={v}\n" for k, v in values.items()), encoding="utf-8")
+        tmp.write_text(body, encoding="utf-8")
         try:
             os.chmod(tmp, 0o600)
         except OSError:
@@ -256,12 +293,56 @@ def _write_env_file(values: dict[str, str]) -> None:
 
 
 def get_secret(name: str) -> str | None:
-    """A key saved in the app (<data>/.env) wins; otherwise the environment variable. Never log the result."""
+    """Read from Windows Credential Manager on Windows (else <data>/.env), falling back to env. Never log it."""
+    if _use_keystore():
+        from prometheus.safety import keystore
+
+        try:
+            stored = keystore.read(name)
+        except OSError as e:
+            # told once per key (its NAME and the Windows error, never a value); once the keys moved out of .env, an
+            # old value left there is not used instead (M7 review Q23)
+            if name not in _READ_ERRORS_TOLD:
+                _READ_ERRORS_TOLD.add(name)
+                import logging
+
+                logging.getLogger("prometheus.keys").warning(
+                    "Couldn't read the key %s from Windows Credential Manager: %s", name, e)
+            if _env_keys_moved():
+                return os.environ.get(name) or None
+            stored = None
+        if stored:
+            return stored
     return _read_env_file().get(name) or os.environ.get(name) or None
 
 
-def set_secret(name: str, value: str) -> None:
-    value = value.strip()
+_READ_ERRORS_TOLD: set[str] = set()
+
+
+def _env_keys_moved() -> bool:
+    """.env says its keys were moved to Windows Credential Manager."""
+    try:
+        return (data_dir() / ".env").read_text(encoding="utf-8").startswith(_ENV_MOVED_HEADER)
+    except OSError:
+        return False
+
+
+def _save_to_keystore(name: str, value: str) -> None:
+    from prometheus.safety import keystore
+
+    keystore.save(name, value)
+    if keystore.read(name) != value:
+        try:
+            keystore.delete(name)
+        except OSError:
+            pass
+        raise keystore.KeystoreError(f"Could not verify key {name!r} after saving to Credential Manager.")
+
+
+def checked_secret(name: str, value: str) -> str:
+    """The value as it would be saved, or ValueError for an unknown name or a value that isn't a key (one line, no
+    spaces). Used by set_secret and by a backup restore (review Q37)."""
+    value = str(value).strip()
     if name in SPACES_ALLOWED:
         value = "".join(value.split())
     if name in LINK_LIST:
@@ -270,19 +351,34 @@ def set_secret(name: str, value: str) -> None:
         raise ValueError(f"Unknown key name: {name}")
     if not _KEY_VALUE.match(value):
         raise ValueError("That doesn't look like a valid key.")
+    return value
+
+
+def set_secret(name: str, value: str) -> None:
+    value = checked_secret(name, value)
     with _SECRETS_LOCK:
-        values = _read_env_file()
-        values[name] = value
-        _write_env_file(values)
+        if _use_keystore():
+            _save_to_keystore(name, value)
+            values = _read_env_file()
+            if values.pop(name, None) is not None:
+                _write_env_file(values, header=_ENV_MOVED_HEADER)
+        else:
+            values = _read_env_file()
+            values[name] = value
+            _write_env_file(values)
+    _record_key("key_stored", name)
 
 
 def delete_secret(name: str) -> None:
-    """Remove a key: from the app's own file, from this run, and (on Windows) from the user's environment
-    variables, where `setx NAME value` puts it. A key set for the whole computer by an admin stays."""
+    """Remove a key from Windows Credential Manager, <data>/.env, this process, and HKCU\\Environment."""
     with _SECRETS_LOCK:
+        if _use_keystore():
+            from prometheus.safety import keystore
+
+            keystore.delete(name)
         values = _read_env_file()
         if values.pop(name, None) is not None:
-            _write_env_file(values)
+            _write_env_file(values, header=_ENV_MOVED_HEADER if _use_keystore() else "")
     os.environ.pop(name, None)
     if sys.platform == "win32":
         try:
@@ -292,13 +388,86 @@ def delete_secret(name: str) -> None:
                 winreg.DeleteValue(key, name)
         except OSError:
             pass                                  # it wasn't there
+    _record_key("key_removed", name)
+
+
+def webhook_token(settings) -> str:
+    """The secret part of the webhook address: kept with the other keys; an old copy in settings.json still works
+    until it is moved at the next start (review R-19)."""
+    return get_secret("WEBHOOK_TOKEN") or str(getattr(settings, "webhook_token", "") or "")
+
+
+def move_webhook_token(settings) -> bool:
+    """An old webhook token in settings.json moves to the keys (Windows Credential Manager on the laptop)."""
+    old = str(getattr(settings, "webhook_token", "") or "")
+    if not old:
+        return False
+    set_secret("WEBHOOK_TOKEN", old)
+    settings.webhook_token = ""
+    save_settings(settings)
+    return True
+
+
+def migrate_env_to_keystore() -> dict:
+    """Move keys from <data>/.env into Windows Credential Manager, verifying read-back before clearing each one."""
+    if not _use_keystore():
+        return {
+            "moved": [],
+            "failed": [],
+            "kept_env": (data_dir() / ".env").exists(),
+            "message": "Windows Credential Manager is not active here; keys stay in .env.",
+        }
+    with _SECRETS_LOCK:
+        values = _read_env_file()
+        if not values:
+            return {"moved": [], "failed": [], "kept_env": False, "message": "No keys found in .env."}
+        moved: list[str] = []
+        failed: list[dict[str, str]] = []
+        remaining: dict[str, str] = {}
+        for name, val in values.items():
+            try:
+                _save_to_keystore(name, val)
+                moved.append(name)
+            except Exception as exc:
+                remaining[name] = val
+                reason = str(exc) if val not in str(exc) else type(exc).__name__
+                failed.append({"name": name, "reason": reason})
+        _write_env_file(remaining, header=_ENV_MOVED_HEADER)
+    if failed:
+        names = ", ".join(item["name"] for item in failed)
+        msg = f"Moved {len(moved)} key(s) to Windows Credential Manager. Failed to move {names} — kept in .env."
+    else:
+        msg = f"Moved {len(moved)} key(s) to Windows Credential Manager and cleared .env."
+    return {"moved": moved, "failed": failed, "kept_env": bool(remaining), "message": msg}
+
+
+class SecretsUnreadable(OSError):
+    """Credential Manager couldn't be listed and there is no earlier list: outgoing text can't be checked."""
+
+
+_LAST_KEYSTORE_VALUES: list[str] | None = None      # the last good list from Credential Manager (memory only)
 
 
 def saved_secret_values() -> list[str]:
-    """Every secret value Prometheus holds: all of <data>/.env (AI keys, MCP_* app tokens, the sync and tool-server
-    tokens, the phone key) and any known key set in the environment. For finding and hiding them in text."""
-    values = list(_read_env_file().values())
-    values += [os.environ.get(name) or "" for name in KEY_NAMES]
+    """Every secret value Prometheus holds: Credential Manager (on Windows), <data>/.env, and env. Never log it.
+    If Credential Manager can't be listed for a moment, the last good list is used; with none, SecretsUnreadable
+    is raised so the caller refuses instead of letting a key out unchecked (review Q6)."""
+    global _LAST_KEYSTORE_VALUES
+    values: list[str] = []
+    if _use_keystore():
+        from prometheus.safety import keystore
+
+        try:
+            got = [v for v in keystore.read_all().values() if v]
+            _LAST_KEYSTORE_VALUES = list(got)
+        except OSError as e:
+            if _LAST_KEYSTORE_VALUES is None:
+                raise SecretsUnreadable("Windows Credential Manager didn't answer, so the text can't be checked "
+                                        "for keys.") from e
+            got = list(_LAST_KEYSTORE_VALUES)
+        values.extend(got)
+    values.extend(_read_env_file().values())
+    values.extend(os.environ.get(name) or "" for name in KEY_NAMES)
     return [v for v in dict.fromkeys(values) if v]
 
 

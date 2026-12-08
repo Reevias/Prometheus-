@@ -73,6 +73,10 @@ class Focus:
 
     # -- starting and stopping ------------------------------------------------------------------
     def start(self, seconds: float | None) -> str:
+        if self._stopped():                       # no apps closed, no Do Not Disturb while stopped (R-15)
+            from prometheus.safety.killswitch import STOPPED_ACTION
+
+            return STOPPED_ACTION
         s = self.services.settings
         now = self.clock()
         work, rest = int(getattr(s, "focus_work", 25) or 25), int(getattr(s, "focus_break", 5) or 5)
@@ -126,9 +130,13 @@ class Focus:
         return text
 
     # -- the clock ---------------------------------------------------------------------------------
+    def _stopped(self) -> bool:
+        ks = getattr(self.services, "killswitch", None)
+        return bool(getattr(ks, "is_set", False) or getattr(getattr(self.services, "settings", None), "paused", False))
+
     def tick(self) -> str:
         data = self.state()
-        if not data:
+        if not data or self._stopped():          # STOP ALL: the clock says and changes nothing (R-15)
             return ""
         now = self.clock()
         if data["until"] is not None and now >= data["until"]:

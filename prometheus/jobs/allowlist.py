@@ -18,6 +18,9 @@ ALLOWED_RAW_THREADS_AND_TASKS: dict[str, list[str]] = {
         "The local web server behind the PyWebView window",
         "Debounce timer that saves the window position after it stops moving",
     ],
+    "prometheus/models/fastembed_embedder.py": [
+        "Idle timer that unloads the meaning model after a few idle minutes to give the RAM back (M8 8.4)"
+    ],
     "prometheus/hotkey.py": [
         "Low-level Windows keyboard hook listener (blocking Windows message loop)"
     ],
@@ -29,6 +32,10 @@ ALLOWED_RAW_THREADS_AND_TASKS: dict[str, list[str]] = {
         "Reads the stderr pipe of a terminal command (part of that command's own run)",
         "Waits for the terminal command to exit (awaited in the same call)",
         "Waits for a cancel request for the terminal command (awaited in the same call)",
+    ],
+    "prometheus/runtime/cloudroom.py": [
+        "Tells Render to stop a moved task after STOP ALL; a tracked job would be stopped by STOP ALL itself, and "
+        "waiting here would hold up the rest of STOP ALL (M7 review Q52). Each ends after one request (20 s timeout)"
     ],
     "prometheus/connectors/mcp_client.py": [
         "Subprocess JSON-RPC standard I/O reader thread waiting on synchronous MCP response with timeout"

@@ -206,10 +206,9 @@ def test_b6_recycling_in_small_steps_still_asks_once_the_task_passes_ten(make_ct
         res = Files().run("t", {"action": "recycle", "paths": paths}, ctx)
         ctx.store.finish_step(sid, res.status, res.summary, res.data)
         results.append(res)
-    assert results[0].status == "done" and len(trashed) == 8             # 8 so far: under the limit
-    assert results[1].status == "waiting_approval"                       # 16 in one task: asks
-    assert results[2].status == "waiting_approval"
-    assert len(trashed) == 8 and all(__import__("pathlib").Path(p).exists() for p in batches[1] + batches[2])
+    # owner, M7 (4 Dec): every recycle asks first now, even the first small batch
+    assert all(r.status == "waiting_approval" for r in results)
+    assert not trashed and all(__import__("pathlib").Path(p).exists() for b in batches for p in b)
 
 
 # ---- B7: Antigravity jobs reserve their worst-case cost when they start ------------------------------------------

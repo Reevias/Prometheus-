@@ -74,10 +74,13 @@ def live(tmp_home):
     server = uvicorn.Server(uvicorn.Config(create_app(services), host="127.0.0.1", port=port, log_level="warning"))
     thread = threading.Thread(target=server.run, daemon=True)
     thread.start()
-    for _ in range(100):
+    for _ in range(600):                 # up to 30 s: a busy Windows runner can take longer than 5 s (review Q31)
         if server.started:
             break
         time.sleep(0.05)
+    assert server.started, "the test server didn't start in 30 seconds"
+    with socket.create_connection(("127.0.0.1", port), timeout=10):    # and it really answers on its port
+        pass
     yield f"http://127.0.0.1:{port}", chat
     server.should_exit = True
     thread.join(5)

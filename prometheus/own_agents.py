@@ -249,10 +249,17 @@ class OwnAgent(Agent):
         """The one door to every tool. Returns (text for the model, read_a_file) or a StepResult when waiting.
         Once this run has read one of the owner's files, nothing more goes to the web (a page could otherwise ask
         for a file and then for a link with its words in it): M5 review R8."""
-        from prometheus.safety.permissions import Decision
+        from prometheus.agents.base import ApprovalNeeded
 
-        if tool not in OWN_TOOLS or tool not in self.tools or ctx.permissions.check(self.name, tool) is Decision.DENY:
+        if tool not in OWN_TOOLS or tool not in self.tools:
             return f"The tool '{tool}' is not allowed for this agent. Nothing was done.", False
+        try:
+            ctx.use(self.name, tool, asks=tool == "open_local")   # one check point; open_local only via an approval below
+        except ApprovalNeeded as e:
+            return StepResult("waiting_approval", str(e))
+        except PermissionError as e:
+            return (f"The tool '{tool}' is not allowed ({'not allowed in this project' if 'project' in str(e) else 'for this agent'})."
+                    " Nothing was done."), False
         if read_a_file and tool in WEB_TOOLS:
             return (f"The tool '{tool}' is not allowed after reading the owner's files in the same task (their words "
                     "never go to the web). Nothing was done.", False)

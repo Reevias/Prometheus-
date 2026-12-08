@@ -167,7 +167,7 @@ def test_item2_pc_control_is_registered_in_tool_list_as_laptop_only():
     assert "laptop only" in planner_line("pc_control", REGISTRY["pc_control"])
 
 
-def test_item2_every_input_action_asks_first_and_reading_asks_once(make_ctx, monkeypatch):
+def test_item2_every_input_action_asks_first_and_reading_asks_once(make_ctx, monkeypatch, owner_typed):
     from prometheus.pc_control.agent import PCControlAgent
     from prometheus.pc_control.controller import PCController
 

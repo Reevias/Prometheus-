@@ -110,10 +110,10 @@ def test_never_touches_blocked_or_protected_places(setup):
     assert res.status == "failed"
 
 
-def test_small_recycle_runs_big_one_waits_for_approval(setup):
+def test_every_recycle_waits_for_approval_even_one_file(setup):
     ctx, home, _, trashed = setup
-    res = run(ctx, action="recycle", paths=["Downloads/holiday.jpg"])
-    assert res.status == "done" and trashed and not (home / "Downloads/holiday.jpg").exists()
+    res = run(ctx, action="recycle", paths=["Downloads/holiday.jpg"])     # owner, M7: even one file asks first
+    assert res.status == "waiting_approval" and not trashed and (home / "Downloads/holiday.jpg").exists()
     many = []
     for i in range(12):
         p = home / "Downloads" / f"junk{i}.tmp"
@@ -121,7 +121,7 @@ def test_small_recycle_runs_big_one_waits_for_approval(setup):
         many.append(str(p))
     res = run(ctx, action="recycle", paths=many)
     assert res.status == "waiting_approval" and all(Path(p).exists() for p in many)
-    pending = ctx.store.approvals()[0]
+    pending = [a for a in ctx.store.approvals() if len(a.payload.get("paths", [])) == 12][0]
     assert pending.kind == "recycle_files"
     out = recycle_handler(pending.payload, ctx.policy, ctx.files)
     assert "Sent 12" in out and not any(Path(p).exists() for p in many)

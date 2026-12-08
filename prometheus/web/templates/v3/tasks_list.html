@@ -15,7 +15,7 @@
     </span>
   </a>
   {% if not r.live %}<button type="button" class="task-del" title="Delete this task's record (the chat stays)" aria-label="Delete task"
-    data-api="/api/v3/tasks/{{ r.id }}/delete" data-confirm="Delete this task's record? Its chat stays.">{{ icon("close") }}</button>{% endif %}
+    data-api="/api/v3/tasks/{{ r.id }}/delete" data-confirm="Delete this task's record? Its chat stays. It can be undone for 90 days on System → Activity.">{{ icon("close") }}</button>{% endif %}
   </div>
   {% endfor %}
 {% else %}

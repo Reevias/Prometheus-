@@ -28,7 +28,7 @@ def test_installable_app(app_client):
 def test_push_subscribe_and_send(app_client):
     client, services = app_client()
     h = {"X-CSRF-Token": login(client)}
-    key = client.get("/push/key").text
+    key = client.post("/push/key", headers=h).text            # a POST since the M7 review (Q10)
     assert len(key) > 80                                            # a P-256 public key for the browser
     sub = {"endpoint": "https://fcm.googleapis.com/fcm/send/abc", "keys": {"p256dh": "x", "auth": "y"}}
     assert client.post("/push/subscribe", content=json.dumps(sub), headers=h).status_code == 200
@@ -49,7 +49,7 @@ def test_upload_from_the_phone(app_client):
     ua = {"user-agent": "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 Mobile Safari/537.36"}
     chat = services.store.create_chat("c")
     asked = []
-    services.start_task = lambda c, t, read_only=False: asked.append(t)
+    services.start_task = lambda c, t, read_only=False, typed=False: asked.append(t)
     photo = [("files", ("receipt.jpg", PNG, "image/jpeg"))]
     assert client.post("/api/v3/send", data={"text": "", "chat_id": str(chat)}, files=photo,
                        headers=ua).status_code == 403                                   # needs CSRF

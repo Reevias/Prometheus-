@@ -48,7 +48,9 @@
 {% for a in asks or [] %}
 <div class="ask" id="ask-{{ a.id }}">
   <p><strong>{{ a.summary }}?</strong></p>
-  <div class="row">
+  {% if a.kind in risky_kinds %}<label class="appr-secret">Your password, to allow it
+    <input type="password" name="password" autocomplete="current-password"></label>{% endif %}
+  <div class="row" hx-include="#ask-{{ a.id }} [name=password]">
     <button type="button" class="ok" hx-post="/ask/{{ a.id }}" hx-vals='{"decision": "allow"}' hx-swap="none"
             title="Yes, and don't ask again for this exact thing, in any chat">Allow</button>
     {% if a.payload._broad_label %}<button type="button" hx-post="/ask/{{ a.id }}" hx-vals='{"decision": "always"}' hx-swap="none"

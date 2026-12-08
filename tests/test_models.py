@@ -267,7 +267,7 @@ def test_the_ask_first_switch(app_client):
     client, services = app_client()
     h = {"X-CSRF-Token": login(client)}
     assert services.settings.paid_needs_yes and "Ask me before using a paid AI" in client.get("/settings").text
-    client.post("/settings/paid-yes", data={"on": ""}, headers=h)
+    client.post("/settings/paid-yes", data={"on": "", "password": "correct horse battery"}, headers=h)
     assert services.settings.paid_needs_yes is False and services.router.paid_needs_yes is False
 
 

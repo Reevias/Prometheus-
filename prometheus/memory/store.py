@@ -1,6 +1,8 @@
 """One SQLite file shared by every agent. All writes go through one lock."""
 from __future__ import annotations
 
+import contextvars
+import hashlib
 import json
 import math
 import re
@@ -10,6 +12,10 @@ import time
 from array import array
 from dataclasses import dataclass, field
 from pathlib import Path
+
+# who did it, set per request by the web server (M7 7.3): "browser 1a2b3c4d · 127.0.0.1 · Chrome on Windows"
+AUDIT_WHO: contextvars.ContextVar[str] = contextvars.ContextVar("audit_who", default="")
+AUDIT_KEEP_DAYS = 90
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS chats (id INTEGER PRIMARY KEY, title TEXT NOT NULL, created REAL NOT NULL);
@@ -87,6 +93,7 @@ class Note:
     text: str
     created: float
     source: str = ""
+    project_id: int = 0
 
 
 @dataclass
@@ -161,6 +168,7 @@ def chat_uid_for(title: str, created: float) -> str:
 class Store:
     def __init__(self, path: Path):
         path.parent.mkdir(parents=True, exist_ok=True)
+        self.path = Path(path)
         self._lock = threading.RLock()
         self._db = sqlite3.connect(str(path), check_same_thread=False)
         self.listeners = []    # called with (chat_id) after an answer is saved, e.g. the chat archive
@@ -169,6 +177,7 @@ class Store:
         self._db.row_factory = sqlite3.Row
         with self._lock:
             self._db.execute("PRAGMA journal_mode=WAL")
+            self._backup_before_layers()
             self._db.executescript(SCHEMA)
             columns = {r["name"] for r in self._db.execute("PRAGMA table_info(messages)")}
             if "model" not in columns:  # databases made before v1.1
@@ -209,12 +218,55 @@ class Store:
                 self._db.execute("ALTER TABLE chats ADD COLUMN parent_message_id INTEGER NOT NULL DEFAULT 0")
             if "parent_title" not in chat_cols:
                 self._db.execute("ALTER TABLE chats ADD COLUMN parent_title TEXT NOT NULL DEFAULT ''")
+            audit_cols = {r["name"] for r in self._db.execute("PRAGMA table_info(audit_log)")}
+            if "hash" not in audit_cols:      # M7 7.3: each entry is linked to the one before it, and says who
+                self._db.execute("ALTER TABLE audit_log ADD COLUMN who TEXT NOT NULL DEFAULT ''")
+                self._db.execute("ALTER TABLE audit_log ADD COLUMN prev TEXT NOT NULL DEFAULT ''")
+                self._db.execute("ALTER TABLE audit_log ADD COLUMN hash TEXT NOT NULL DEFAULT ''")
             columns = {r["name"] for r in self._db.execute("PRAGMA table_info(memories)")}
             if "source" not in columns:  # databases made before v1.2
                 self._db.execute("ALTER TABLE memories ADD COLUMN source TEXT NOT NULL DEFAULT ''")
+            # M8 8.1: memory is kept per project (0 = general). Everything saved before M8 is general.
+            for table in ("memories", "documents", "chats"):
+                if "project_id" not in {r["name"] for r in self._db.execute(f"PRAGMA table_info({table})")}:
+                    self._db.execute(f"ALTER TABLE {table} ADD COLUMN project_id INTEGER NOT NULL DEFAULT 0")
+            # M8 8.5: each chunk keeps where it sits (heading path, or file › class › function) and a hash of its
+            # text, so saving a changed file again only gives new vectors to the chunks that really changed
+            chunk_cols = {r["name"] for r in self._db.execute("PRAGMA table_info(chunks)")}
+            for col in ("path", "hash"):
+                if col not in chunk_cols:
+                    self._db.execute(f"ALTER TABLE chunks ADD COLUMN {col} TEXT NOT NULL DEFAULT ''")
             if self._db.execute("PRAGMA user_version").fetchone()[0] < INDEX_VERSION:
                 self._rebuild_index()
             self._db.commit()
+
+    def _backup_before_layers(self) -> None:
+        """M8 8.1: before the one-time move to project layers, copy the whole database once (memory.db.before-m8).
+        A new, empty database needs no copy."""
+        cols = {r["name"] for r in self._db.execute("PRAGMA table_info(memories)")}
+        if not cols or "project_id" in cols:
+            return
+        target = self.path.with_name(self.path.name + ".before-m8")
+        if target.exists():
+            return
+        dst = sqlite3.connect(str(target))
+        try:
+            self._db.backup(dst)
+        finally:
+            dst.close()
+
+    def project_of(self, kind: str, ref_id: int) -> int:
+        """The project (0 = general) a saved item belongs to (M8 8.1)."""
+        sql = {"memory": "SELECT project_id FROM memories WHERE id = ?",
+               "chat_note": "SELECT c.project_id FROM chat_notes n JOIN chats c ON c.id = n.chat_id WHERE n.id = ?",
+               "message": "SELECT c.project_id FROM messages m JOIN chats c ON c.id = m.chat_id WHERE m.id = ?",
+               "agent_note": "SELECT c.project_id FROM agent_notes a JOIN tasks t ON t.id = a.task_id "
+                             "JOIN chats c ON c.id = t.chat_id WHERE a.id = ?",
+               "chunk": "SELECT d.project_id FROM chunks c JOIN documents d ON d.id = c.doc_id WHERE c.id = ?"}.get(kind)
+        if sql is None:
+            return 0
+        rows = self._rows(sql, (ref_id,))
+        return int(rows[0][0] or 0) if rows else 0
 
     def _rebuild_index(self) -> None:
         """Recreate the search index (new word-form matching) and refill it from the real tables."""
@@ -339,8 +391,12 @@ class Store:
     # -- reminders -------------------------------------------------------------------------
     def add_reminder(self, chat_id: int, text: str, due: float, repeat: str = "", kind: str = "reminder") -> int:
         """kind: 'reminder' (ring and say it) or 'goal' (run it as a task at that time)."""
-        return self._write("INSERT INTO reminders (chat_id, text, due, repeat, created, kind) VALUES (?, ?, ?, ?, ?, ?)",
-                           (chat_id, text, due, repeat, time.time(), kind))
+        rid = self._write("INSERT INTO reminders (chat_id, text, due, repeat, created, kind) VALUES (?, ?, ?, ?, ?, ?)",
+                          (chat_id, text, due, repeat, time.time(), kind))
+        # a standing goal runs as a task later on its own: what was set, and when, is recorded (M7 F18)
+        self.audit("reminders", "goal_set" if kind == "goal" else "reminder_set",
+                   {"id": rid, "text": text[:120], "due": due, "repeat": repeat})
+        return rid
 
     def reminders(self, chat_id: int | None = None) -> list[dict]:
         sql = "SELECT * FROM reminders WHERE state = 'waiting'" + (" AND chat_id = ?" if chat_id is not None else "")
@@ -390,6 +446,7 @@ class Store:
         rows = self._rows("SELECT id FROM reminders WHERE id = ? AND state IN ('waiting', 'paused')", (reminder_id,))
         if rows:
             self._write("UPDATE reminders SET state = 'cancelled' WHERE id = ?", (reminder_id,))
+            self.audit("reminders", "reminder_cancelled", {"id": reminder_id})
         return bool(rows)
 
     # -- feedback on answers: what Prometheus learns from -------------------------------------
@@ -647,15 +704,19 @@ class Store:
         self._write("DELETE FROM chat_notes WHERE id = ?", (note_id,))
         self._unindex("chat_note", note_id)
 
-    def add_memory(self, text: str, source: str = "") -> int:
-        mid = self._write("INSERT INTO memories (text, created, source) VALUES (?, ?, ?)",
-                          (text, time.time(), source))
+    def add_memory(self, text: str, source: str = "", project_id: int = 0) -> int:
+        mid = self._write("INSERT INTO memories (text, created, source, project_id) VALUES (?, ?, ?, ?)",
+                          (text, time.time(), source, int(project_id or 0)))
         self._index("memory", mid, text)
         return mid
 
-    def memories(self) -> list[Note]:
-        return [Note(r["id"], r["text"], r["created"], r["source"])
-                for r in self._rows("SELECT * FROM memories ORDER BY id")]
+    def memories(self, project_id: int | None = None) -> list[Note]:
+        """Every memory, or (M8 8.1) only those a project may see: its own and general ones."""
+        if project_id is None:
+            rows = self._rows("SELECT * FROM memories ORDER BY id")
+        else:
+            rows = self._rows("SELECT * FROM memories WHERE project_id IN (0, ?) ORDER BY id", (int(project_id),))
+        return [Note(r["id"], r["text"], r["created"], r["source"], int(r["project_id"] or 0)) for r in rows]
 
     def update_memory(self, memory_id: int, text: str) -> bool:
         with self._lock:
@@ -783,11 +844,49 @@ class Store:
         return [(r["agent"], r["text"]) for r in rows]
 
     # -- audit ------------------------------------------------------------
+    @staticmethod
+    def _audit_hash(prev: str, actor: str, action: str, detail: str, created: float, who: str) -> str:
+        return hashlib.sha256(json.dumps([prev, actor, action, detail, repr(float(created)), who]).encode()).hexdigest()
+
     def audit(self, actor: str, action: str, detail: dict) -> None:
-        self._write(
-            "INSERT INTO audit_log (actor, action, detail, created) VALUES (?, ?, ?, ?)",
-            (actor, action, json.dumps(detail, default=str), time.time()),
-        )
+        """Record one action. Each entry carries a fingerprint of itself and of the entry before it, so an entry
+        changed or taken out of the middle later shows up in verify_audit() (M7 7.3)."""
+        text, created, who = json.dumps(detail, default=str), time.time(), AUDIT_WHO.get()[:160]
+        with self._lock:
+            row = self._db.execute("SELECT hash FROM audit_log ORDER BY id DESC LIMIT 1").fetchone()
+            prev = row["hash"] if row else ""
+            self._write("INSERT INTO audit_log (actor, action, detail, created, who, prev, hash) "
+                        "VALUES (?, ?, ?, ?, ?, ?, ?)",
+                        (actor, action, text, created, who, prev,
+                         self._audit_hash(prev, actor, action, text, created, who)))
+
+    def verify_audit(self) -> dict:
+        """Check every link of the record. Entries from before the links existed are skipped; the oldest kept entry
+        may point at one removed by the 90-day clean-up."""
+        rows = self._rows("SELECT id, actor, action, detail, created, who, prev, hash FROM audit_log ORDER BY id")
+        before, checked = None, 0
+        for r in rows:
+            if not r["hash"]:
+                if checked:                  # only entries from before the links may have none (M7 review Q50)
+                    return {"ok": False, "checked": checked, "broken_at": r["id"], "why": "an entry was changed"}
+                continue
+            if r["hash"] != self._audit_hash(r["prev"], r["actor"], r["action"], r["detail"], r["created"], r["who"]):
+                return {"ok": False, "checked": checked, "broken_at": r["id"], "why": "an entry was changed"}
+            if before is not None and r["prev"] != before:
+                return {"ok": False, "checked": checked, "broken_at": r["id"], "why": "an entry before it is missing"}
+            before, checked = r["hash"], checked + 1
+        return {"ok": True, "checked": checked, "broken_at": 0, "why": ""}
+
+    def prune_audit(self, days: int = AUDIT_KEEP_DAYS) -> int:
+        """Keep the record for `days` days (M7 7.3). The clean-up itself is recorded."""
+        cutoff = time.time() - days * 86400
+        with self._lock:
+            n = self._db.execute("SELECT COUNT(*) FROM audit_log WHERE created < ?", (cutoff,)).fetchone()[0]
+            if n:
+                self._write("DELETE FROM audit_log WHERE created < ?", (cutoff,))
+        if n:
+            self.audit("prometheus", "audit_cleaned", {"removed": n, "older_than_days": days})
+        return n
 
     def audit_log(self, limit: int = 100) -> list[dict]:
         rows = self._rows("SELECT * FROM audit_log ORDER BY id DESC LIMIT ?", (limit,))
@@ -918,8 +1017,10 @@ class Store:
         return (rows[0]["text"], rows[0]["source"] or "", rows[0]["created"]) if rows else None
 
     def recall(self, query: str, limit: int = 8,
-               kinds: tuple[str, ...] = ("memory", "chat_note", "agent_note")) -> list[Recalled]:
-        """Best matches for a request: word forms and partial words match, better and newer matches rank first."""
+               kinds: tuple[str, ...] = ("memory", "chat_note", "agent_note"),
+               project_id: int | None = None) -> list[Recalled]:
+        """Best matches for a request: word forms and partial words match, better and newer matches rank first.
+        With `project_id` (M8 8.1), only that project's memory and general memory (0) are used; None: everything."""
         terms = self._terms(query)
         if not terms:
             return []
@@ -937,6 +1038,8 @@ class Store:
         for r in rows:
             if hidden and self._chat_of(r["kind"], int(r["ref_id"])) in hidden:
                 continue                      # a left-out chat: its notes and messages are kept but never used
+            if project_id is not None and self.project_of(r["kind"], int(r["ref_id"])) not in (0, int(project_id)):
+                continue                      # another project's memory (M8 8.1)
             found = self._lookup(r["kind"], int(r["ref_id"]))
             if found is None:
                 continue
@@ -973,43 +1076,62 @@ class Store:
         return [SearchHit(r["kind"], int(r["ref_id"]), r["snip"]) for r in rows]
 
     # -- documents: long text split into chunks ------------------------------------
-    def add_document(self, key: str, title: str, source: str, text: str, private: bool) -> int:
+    def add_document(self, key: str, title: str, source: str, text: str, private: bool, project_id: int = 0) -> int:
         """Save a long text (a web page, a file) as searchable chunks. Saving the same text again does nothing."""
-        from prometheus.memory.chunking import MAX_DOC_CHARS, chunk_text, text_hash
+        from prometheus.memory.chunking import MAX_DOC_CHARS, chunk_for, text_hash
 
         text = (text or "")[:MAX_DOC_CHARS]
         digest, now = text_hash(text), time.time()
-        old = self._rows("SELECT id, hash, private FROM documents WHERE key = ?", (key,))
+        project_id = int(project_id or 0)
+        old = self._rows("SELECT id, hash, private, project_id FROM documents WHERE key = ?", (key,))
         if old and old[0]["hash"] == digest and bool(old[0]["private"]) == bool(private):
+            if int(old[0]["project_id"]) != project_id:
+                self._write("UPDATE documents SET project_id = ? WHERE id = ?", (project_id, int(old[0]["id"])))
             return int(old[0]["id"])
-        parents = chunk_text(text)
+        # M8 8.5: split by file type (code at functions and classes, notes at headings, the rest as before)
+        parents = chunk_for(key[5:] if key.startswith("file:") else title, text)
         children: list[tuple[int, str]] = []
+        embedder = self.embedder
+        model = getattr(embedder, "model", "") if embedder is not None else ""
         with self._lock:
+            reuse: dict[str, bytes] = {}
             if old:
                 doc_id = int(old[0]["id"])
+                if model:   # vectors of chunks whose text did not change are kept, not worked out again
+                    reuse = {r["hash"]: r["vec"] for r in self._db.execute(
+                        "SELECT c.hash, v.vec FROM chunks c JOIN chunk_vectors v ON v.chunk_id = c.id "
+                        "WHERE c.doc_id = ? AND c.parent_id IS NOT NULL AND v.model = ? AND c.hash != ''",
+                        (doc_id, model))}
                 self._drop_chunks(doc_id)
                 self._db.execute("UPDATE documents SET title = ?, source = ?, private = ?, hash = ?, chars = ?, "
-                                 "updated = ? WHERE id = ?", (title, source, int(private), digest, len(text), now,
-                                                              doc_id))
+                                 "updated = ?, project_id = ? WHERE id = ?",
+                                 (title, source, int(private), digest, len(text), now, project_id, doc_id))
             else:
                 doc_id = self._db.execute(
-                    "INSERT INTO documents (key, title, source, private, hash, chars, created, updated) "
-                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                    (key, title, source, int(private), digest, len(text), now, now)).lastrowid
+                    "INSERT INTO documents (key, title, source, private, hash, chars, created, updated, project_id) "
+                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    (key, title, source, int(private), digest, len(text), now, now, project_id)).lastrowid
             seq = 0
             for parent in parents:
-                pid = self._db.execute("INSERT INTO chunks (doc_id, parent_id, seq, text, start, end) "
-                                       "VALUES (?, NULL, ?, ?, ?, ?)",
-                                       (doc_id, seq, parent.text, parent.start, parent.end)).lastrowid
+                pid = self._db.execute("INSERT INTO chunks (doc_id, parent_id, seq, text, start, end, path, hash) "
+                                       "VALUES (?, NULL, ?, ?, ?, ?, ?, ?)",
+                                       (doc_id, seq, parent.text, parent.start, parent.end, parent.path,
+                                        text_hash(parent.text))).lastrowid
                 seq += 1
                 for child in parent.children:
-                    cid = self._db.execute("INSERT INTO chunks (doc_id, parent_id, seq, text, start, end) "
-                                           "VALUES (?, ?, ?, ?, ?, ?)",
-                                           (doc_id, pid, seq, child.text, child.start, child.end)).lastrowid
+                    child_hash = text_hash(child.text)
+                    cid = self._db.execute("INSERT INTO chunks (doc_id, parent_id, seq, text, start, end, path, hash) "
+                                           "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                                           (doc_id, pid, seq, child.text, child.start, child.end,
+                                            child.path or parent.path, child_hash)).lastrowid
                     seq += 1
                     self._db.execute("INSERT INTO search_index (kind, ref_id, body) VALUES ('chunk', ?, ?)",
                                      (cid, child.text))
-                    children.append((cid, child.text))
+                    if child_hash in reuse:
+                        self._db.execute("INSERT OR REPLACE INTO chunk_vectors (chunk_id, model, vec) VALUES (?, ?, ?)",
+                                         (cid, model, reuse[child_hash]))
+                    else:
+                        children.append((cid, child.text))
             self._db.commit()
         self._embed_chunks(children)
         return int(doc_id)
@@ -1101,7 +1223,7 @@ class Store:
 
     def search_chunks(self, query: str, limit: int = 4, include_private: bool = False,
                       doc_ids: list[int] | None = None, chats: bool | None = None,
-                      exclude_doc_ids: list[int] | tuple = ()) -> list[ChunkHit]:
+                      exclude_doc_ids: list[int] | tuple = (), project_id: int | None = None) -> list[ChunkHit]:
         """Best passages for a question. Word search and (when available) meaning search are merged by rank;
         each hit carries the small chunk that matched and the bigger parent chunk around it.
         chats=True searches only saved chats, False only pages and files, None both."""
@@ -1112,6 +1234,8 @@ class Store:
             where += " AND d.key LIKE 'chat:%'" if chats else " AND d.key NOT LIKE 'chat:%'"
         if exclude_doc_ids:
             where += f" AND d.id NOT IN ({','.join(str(int(i)) for i in exclude_doc_ids)})"
+        if project_id is not None:            # M8 8.1: this project's documents and general ones only
+            where += f" AND d.project_id IN (0, {int(project_id)})"
         if doc_ids is not None:
             if not doc_ids:
                 return []

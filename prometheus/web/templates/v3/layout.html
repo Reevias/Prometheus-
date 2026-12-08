@@ -34,8 +34,8 @@
               aria-pressed="{{ 'true' if voice_on else 'false' }}"{% if stopped %} disabled title="Everything is stopped. Press Resume to use voice."{% else %}
               title="{{ 'Voice is on: click to turn it off' if voice_on else 'Voice is off: click to turn it on' }}"{% endif %}
               aria-label="Voice on or off">{{ icon("mic") }}</button>{% endif %}
-      {% if stopped %}<button type="button" class="stopall resume" hx-post="/kill/reset" hx-swap="none" hx-on::after-request="location.reload()"
-              title="Everything is paused. Resume lets tasks, jobs and connections run again.">Resume</button>
+      {% if stopped %}<button type="button" class="stopall resume" data-api="/kill/reset" data-password="Type your password to resume everything."
+              title="Everything is paused. Resume lets tasks, jobs and connections run again (asks for your password).">Resume</button>
       {% else %}<button type="button" class="stopall" hx-post="/kill" hx-swap="none" hx-on::after-request="location.reload()"
               hx-confirm="Stop everything? Running tasks stop, and background jobs stay paused until you press Resume."
               title="Stop every task and background job now">Stop all</button>{% endif %}

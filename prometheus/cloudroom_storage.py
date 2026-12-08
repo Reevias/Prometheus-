@@ -296,7 +296,11 @@ class Storage:
                     blob.with_suffix(".blob.json").unlink(missing_ok=True)
             memo: dict = {}
             try:
+                from prometheus.jobs import limits
+
                 for blob, meta in ready:
+                    if limits.stop_requested():          # STOP ALL: the rest wait in the outbox (M7 F13)
+                        break
                     self._send(blob, meta, res, memo)
                 self._forget(memo)
             except Offline:

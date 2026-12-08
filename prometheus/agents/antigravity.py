@@ -82,7 +82,7 @@ class Antigravity(Agent):
     accepts_private = False
 
     def run(self, goal: str, inputs: dict, ctx: AgentContext) -> StepResult:
-        ctx.use(self.name, "cloud_agent")
+        ctx.use(self.name, "cloud_agent", asks=True)
         task = str(inputs.get("task") or goal).strip()
         if not task:
             return StepResult("failed", "No job was given for Antigravity.")

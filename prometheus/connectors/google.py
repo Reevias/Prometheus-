@@ -128,6 +128,13 @@ class Google:
     def delete_event(self, event_id: str) -> None:
         self._call("DELETE", f"{CAL}/{event_id}")
 
+    def event(self, event_id: str) -> dict:
+        """One event's start (seconds) and length in minutes: what "undo" moves it back to (M7 review Q19)."""
+        e = self._call("GET", f"{CAL}/{event_id}").json()
+        start = datetime.fromisoformat(e["start"]["dateTime"].replace("Z", "+00:00")).timestamp()
+        end = datetime.fromisoformat(e["end"]["dateTime"].replace("Z", "+00:00")).timestamp()
+        return {"id": event_id, "start": start, "minutes": max(1, round((end - start) / 60))}
+
     def move_event(self, event_id: str, start: float, minutes: int = 60) -> dict:
         body = {"start": {"dateTime": self._iso(start)}, "end": {"dateTime": self._iso(start + minutes * 60)}}
         return self._call("PATCH", f"{CAL}/{event_id}", json=body).json()

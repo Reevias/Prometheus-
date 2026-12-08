@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import time
 
+from prometheus.safety.killswitch import STOPPED_ACTION
 from fastapi import FastAPI, Request, UploadFile
 
 from prometheus.web.download import attachment
@@ -257,6 +258,10 @@ def register_pages(app: FastAPI, services, shell) -> None:
 
             resume.cancel(store, t["chat_id"])
             drop_paused_run(store, task_id)
+        from prometheus import undo
+
+        undo.record(store, "task", f"deleted the task \u201c{t['text'][:80]}\u201d",       # M7 review Q19
+                    {"task_id": task_id, "chat_id": t["chat_id"], "rows": undo.snapshot_task(store, task_id)})
         store.delete_task(task_id)
         store.audit("user", "delete_task", {"task": task_id, "text": t["text"][:200]})
         return {"deleted": task_id}
@@ -402,6 +407,8 @@ def register_skill_pages(app: FastAPI, services, shell) -> None:
 
     @app.post("/api/v3/skills/{name}/switch")
     def api_skill_switch(name: str, on: str = Form("")):
+        if on and services.killswitch.is_set:            # switching on runs its trial scripts (M7 F15)
+            return JSONResponse({"error": STOPPED_ACTION}, status_code=423)
         skill = book.get_any(name)
         if skill is None:
             return _no_skill()
@@ -441,13 +448,15 @@ def register_skill_pages(app: FastAPI, services, shell) -> None:
         if not question:
             return JSONResponse({"error": "Type a question to try it with."}, status_code=400)
         chat = store.create_chat(quick_title(question))
-        services.start_task(chat, f"Use the {name} skill: {question}")
+        services.start_task(chat, f"Use the {name} skill: {question}", typed=True)
         store.audit("user", "skill_try", {"skill": name})
         return {"chat_id": chat, "url": f"/c/{chat}"}
 
     @app.post("/api/v3/skills/{name}/remove")
     def api_skill_remove(name: str):
         """Only skills you added can be removed (built-in ones can be switched off)."""
+        if services.killswitch.is_set:                   # nothing new starts while stopped (M7 F15)
+            return JSONResponse({"error": STOPPED_ACTION}, status_code=423)
         s = book.get_any(name)
         if s is None:
             return _no_skill()
@@ -457,7 +466,15 @@ def register_skill_pages(app: FastAPI, services, shell) -> None:
         if folder.is_symlink() or not folder.is_dir() or folder.resolve().parent != Path(book.user).resolve():
             return JSONResponse({"error": "That skill's folder isn't where it should be, so it was left alone."},
                                 status_code=409)
-        shutil.rmtree(folder)
+        from prometheus import undo                          # kept aside 90 days so it can be undone (Q19)
+
+        aside = Path(book.user).parent / "removed-skills"
+        aside.mkdir(parents=True, exist_ok=True)
+        undo.prune_removed_skills(aside)
+        kept = aside / f"{int(time.time())}-{name}"
+        folder.replace(kept)
+        undo.record(store, "skill", f"removed the skill \u201c{name}\u201d",
+                    {"name": name, "folder": str(folder), "kept": str(kept), "on": skill_on(services.settings, name)})
         set_skill_on(services.settings, name, True)          # forget its switch too
         save_settings(services.settings)
         store.audit("user", "skill_remove", {"skill": name})
@@ -466,6 +483,8 @@ def register_skill_pages(app: FastAPI, services, shell) -> None:
     @app.post("/api/v3/skills/trending/{n}/add")
     def api_trending_add(n: int):
         """Add number n from today's list of top repositories (reads its README only)."""
+        if services.killswitch.is_set:                   # nothing new starts while stopped (M7 F15)
+            return JSONResponse({"error": STOPPED_ACTION}, status_code=423)
         from prometheus.repo_of_day import RepoOfTheDay
 
         said = RepoOfTheDay(services).add_numbers([n])
@@ -485,6 +504,8 @@ def register_skill_pages(app: FastAPI, services, shell) -> None:
     @app.post("/api/v3/skills/add")
     def api_skill_add(link: str = Form("")):
         """Add a skill from a GitHub repository link: reads its README only; nothing is installed or run."""
+        if services.killswitch.is_set:                   # nothing new starts while stopped (M7 F15)
+            return JSONResponse({"error": STOPPED_ACTION}, status_code=423)
         from prometheus.repo_of_day import RepoOfTheDay, harmful
 
         m = re.fullmatch(GITHUB_LINK, link.strip())
@@ -619,6 +640,8 @@ def register_skill_pages(app: FastAPI, services, shell) -> None:
 
     @app.post("/api/v3/candidates/{candidate_id}/accept")
     def api_candidate_accept(candidate_id: int):
+        if services.killswitch.is_set:                   # nothing new starts while stopped (M7 F15)
+            return JSONResponse({"error": STOPPED_ACTION}, status_code=423)
         from prometheus.repo_of_day import candidates
 
         c = next((c for c in candidates(store) if c["id"] == candidate_id), None)
@@ -694,21 +717,36 @@ KIND_LABEL = {"memory": "Memory", "chat_note": "Chat note", "agent_note": "Agent
 def register_memory_pages(app: FastAPI, services, shell) -> None:
     import time as _t
 
-    from fastapi import Form
+    from fastapi import File, Form
 
     from prometheus.config import save_settings
 
     store = services.store
 
     def facts_view() -> dict:
+        from prometheus.memory import auto
+
         facts = services.orchestrator.facts
+
+        def row(f) -> dict:
+            d = dict(vars(f))
+            d["strength"] = round(facts.strength(f) * 100)          # 8.2: guesses show how sure Prometheus is
+            return d
+
         people = []
         for subject in facts.subjects():
-            rows = [dict(vars(f)) for f in facts.about(subject)]
+            rows = [row(f) for f in facts.about(subject)]
             people.append({"name": "You" if subject == "me" else subject.title(),
                            "now": [f for f in rows if f["until"] is None],
                            "past": [f for f in rows if f["until"] is not None]})
-        return {"people": people, "fact_changes": facts.changes()}
+        try:
+            waiting = auto.guesses(store)                          # 8.6: possible facts from chats, Yes / No
+        except Exception:                                          # noqa: BLE001 - the page still opens
+            waiting = []
+        from prometheus.memory import importer
+
+        return {"people": people, "fact_changes": facts.changes(), "hidden_guesses": [row(f) for f in facts.hidden()],
+                "chat_guesses": waiting[:50], "imported": importer.waiting(store)}
 
     def off_chats() -> list[int]:
         return list(services.settings.memory_off_chats or [])
@@ -761,7 +799,10 @@ def register_memory_pages(app: FastAPI, services, shell) -> None:
                 text, history = services.prompts.get("learned"), services.prompts.history("learned")[:8]
             except (OSError, RuntimeError, ValueError):
                 text, history = "", []
-            ctx.update(rules=current_rules(text), history=history, task_lessons=store.lessons(50))
+            from prometheus.memory import corrections
+
+            ctx.update(rules=current_rules(text), history=history, task_lessons=store.lessons(50),
+                       corrections=corrections.all_lessons(store)[:100])
         elif tab == "topics":
             topics = store.topics()
             chats = dict(store.chats())
@@ -828,14 +869,87 @@ def register_memory_pages(app: FastAPI, services, shell) -> None:
             return bad("That fact is gone or already in the past.", 404)
         if not value:
             return bad("Type the new value, or forget it instead.")
-        facts.save(rows[0]["subject"], rows[0]["attribute"], value, source="edited by you")
+        if facts.change(fact_id, value, source="edited by you") is None:     # 8.2: in the undo list
+            return bad("That value couldn't be saved (it may look like a password or key).")
         store.audit("user", "edit_fact", {"id": fact_id})
         return ok()
 
     @app.post("/api/v3/facts/{fact_id}/forget")
     def api_fact_forget(fact_id: int):
-        services.orchestrator.facts.forget(fact_id)
+        if not services.orchestrator.facts.remove(fact_id):              # 8.2: undoable from the undo list
+            return bad("That fact is already gone.", 404)
         store.audit("user", "forget_fact", {"id": fact_id})
+        return ok()
+
+    @app.post("/api/v3/facts/{fact_id}/confirm")
+    def api_fact_confirm(fact_id: int):
+        """'Yes, that's right' for a guessed fact: more sure, and the fade starts again."""
+        if not services.orchestrator.facts.confirm(fact_id):
+            return bad("That fact is gone or in the past.", 404)
+        store.audit("user", "confirm_fact", {"id": fact_id})
+        return ok()
+
+    @app.post("/api/v3/facts/{fact_id}/promote")
+    def api_fact_promote(fact_id: int):
+        """A guessed fact marked as true: kept forever like something the owner said."""
+        if not services.orchestrator.facts.promote(fact_id):
+            return bad("That fact is gone or in the past.", 404)
+        store.audit("user", "promote_fact", {"id": fact_id})
+        return ok()
+
+    @app.post("/api/v3/memory/reindex")
+    def api_memory_reindex():
+        """M8 8.5: redo the meaning-search pieces as a job (Tasks page, with Stop)."""
+        from prometheus.memory import reindex
+
+        if getattr(store, "embedder", None) is None:
+            return bad("No meaning model is set up, so there is nothing to re-index. Word search still works.")
+        if reindex.start(services) is None:
+            return bad("A re-index is already running: see the Tasks page.", 409)
+        store.audit("user", "memory_reindex_started", {})
+        return ok(message="Re-indexing started. Its progress and a Stop button are on the Tasks page.")
+
+    @app.post("/api/v3/memory/import")
+    async def api_memory_import(file: UploadFile = File(...)):
+        """M8 8.6: read a file (text, Markdown or a JSON export); its items are shown first, nothing is kept yet."""
+        from prometheus.memory import importer
+
+        raw = await file.read(importer.MAX_BYTES + 1)
+        try:
+            got = importer.stage(store, file.filename or "file", raw)
+        except importer.ImportProblem as e:
+            return bad(str(e))
+        if not got["found"]:
+            return bad("Nothing to import was found in that file.")
+        msg = f"Found {got['found']} item(s): tick the ones to keep below."
+        if got["already"]:
+            msg += f" {got['already']} were already known or answered before."
+        if got["dropped"]:
+            msg += f" {got['dropped']} looked like passwords or keys and were left out."
+        return ok(message=msg, url="/v3/memory#import", **got)
+
+    @app.post("/api/v3/memory/import/keep")
+    def api_memory_import_keep(ids: list[int] = Form([])):
+        from prometheus.memory import importer
+
+        got = importer.keep(store, ids)
+        return ok(message=f"Kept {got['kept']}; let go of {got['left']}.", **got)
+
+    @app.post("/api/v3/guesses/{guess_id}/yes")
+    def api_guess_yes(guess_id: int):
+        from prometheus.memory import auto
+
+        if not auto.confirm(store, guess_id):
+            return bad("That guess is gone or was already answered.", 404)
+        return ok()
+
+    @app.post("/api/v3/guesses/{guess_id}/no")
+    def api_guess_no(guess_id: int):
+        from prometheus.memory import auto
+
+        if not auto.dismiss(store, guess_id):
+            return bad("That guess is gone or was already answered.", 404)
+        store.audit("user", "memory_guess_dismissed", {"id": guess_id})
         return ok()
 
     @app.post("/api/v3/facts/changes/{change_id}/undo")
@@ -878,6 +992,14 @@ def register_memory_pages(app: FastAPI, services, shell) -> None:
         store.audit("user", "lessons_restored", {"commit": commit[:12]})
         return ok(message="Restored that version.")
 
+    @app.post("/api/v3/corrections/{lesson_id}/delete")
+    def api_correction_delete(lesson_id: int):
+        from prometheus.memory import corrections
+
+        if not corrections.remove(store, lesson_id):
+            return bad("That lesson is already gone.", 404)
+        return ok()
+
     @app.post("/api/v3/task-lessons/{lesson_id}/delete")
     def api_task_lesson_delete(lesson_id: int):
         store.delete_lesson(lesson_id)
@@ -910,6 +1032,8 @@ def register_memory_pages(app: FastAPI, services, shell) -> None:
     @app.get("/api/v3/memory/export")
     def api_memory_export():
         """Everything Prometheus remembers about you, as one JSON file (file text itself stays on the laptop)."""
+        from prometheus.memory import corrections
+
         facts = services.orchestrator.facts
         try:
             rules = services.prompts.get("learned")
@@ -921,6 +1045,7 @@ def register_memory_pages(app: FastAPI, services, shell) -> None:
             "facts": [dict(vars(f)) for s in facts.subjects() for f in facts.about(s)],
             "how_to_answer": rules,
             "task_lessons": store.lessons(1000),
+            "lessons_from_corrections": corrections.all_lessons(store),
             "topics": store.topics(1000),
             "documents": [{"title": d.title, "source": d.source, "private": d.private, "chars": d.chars}
                           for d in store.documents(limit=100000)],
@@ -940,8 +1065,12 @@ def register_memory_pages(app: FastAPI, services, shell) -> None:
         for s in facts.subjects():
             for f in facts.about(s):
                 facts.forget(f.id)
+        from prometheus import undo
+
+        undo.forget_text(store)                      # the undo list's copies of your words go too (review Q56)
         store.audit("user", "wipe_memories", {})
-        return ok(message="Forgot everything: memories, facts and saved pages and files. Chats are kept.")
+        return ok(message="Forgot everything: memories, facts, saved pages and files, and the undo list's copies of "
+                          "deleted chats and tasks. Chats are kept.")
 
 
 # ---- System (with Activity) -------------------------------------------------------------------------------------------
@@ -1020,9 +1149,10 @@ def register_system_pages(app: FastAPI, services, shell) -> None:
         from prometheus import undo
 
         undo._ready(store)
-        log = [dict(r) for r in store._rows("SELECT * FROM undo_log ORDER BY id DESC LIMIT 60")]
+        log = [dict(r) for r in store._rows("SELECT * FROM undo_log ORDER BY id DESC LIMIT 200")]
         for r in log:
-            r["can_undo"] = not r["undone"] and r["kind"] != "email"
+            r["can_undo"] = not r["undone"] and r["kind"] not in undo.CANT
+            r["why_not"] = undo.CANT.get(r["kind"], "")              # said plainly (M7 F19)
         runs = []
         journal = getattr(services, "journal", None)
         if journal is not None:
@@ -1040,8 +1170,9 @@ def register_system_pages(app: FastAPI, services, shell) -> None:
                 detail = {}
             text = ", ".join(f"{k}: {v}" for k, v in detail.items() if not isinstance(v, (dict, list)))[:200]
             audit.append({"who": "You" if r["actor"] == "user" else r["actor"].replace("_", " ").title(),
-                          "what": plain_action(r["action"]), "detail": text, "at": r["created"]})
-        return {"log": log, "runs": runs, "audit": audit}
+                          "what": plain_action(r["action"]), "detail": text, "at": r["created"],
+                          "device": r["who"] if "who" in r.keys() else ""})
+        return {"log": log, "runs": runs, "audit": audit, "chain": store.verify_audit()}
 
     def devices() -> dict:
         """Each device and only what Prometheus can really read about it (M2.4: health of all your devices)."""
@@ -1100,9 +1231,21 @@ def register_system_pages(app: FastAPI, services, shell) -> None:
             return {"ok": True, "message": said}
         return JSONResponse({"error": "Unknown device."}, status_code=404)
 
+    @app.post("/api/v3/activity/forget")
+    def api_activity_forget(id: str = Form(...)):
+        """Take one entry off the undo list for good: its kept copy is deleted (M7 review Q56)."""
+        from prometheus import undo
+
+        if not id.isdigit() or not undo.forget(store, int(id)):
+            return JSONResponse({"error": "That isn't in the history."}, status_code=404)
+        store.audit("user", "undo_forget", {"id": int(id)})
+        return {"ok": True, "message": "Forgotten for good: it can't be undone any more."}
+
     @app.post("/api/v3/activity/undo")
     def api_activity_undo(source: str = Form(...), id: str = Form(...)):
         """Undo one thing from the Activity list (file changes, reminders, saved facts, events, setting changes)."""
+        if services.killswitch.is_set:                   # nothing new starts while stopped (M7 F15)
+            return JSONResponse({"error": STOPPED_ACTION}, status_code=423)
         from prometheus import undo
 
         if source == "files":
@@ -1139,13 +1282,18 @@ def register_approval_pages(app: FastAPI, services, shell) -> None:
 
     @app.get("/v3/approvals")
     def approvals_page(request: Request):
+        from prometheus.safety.again import RISKY_KINDS
+
         waiting = store.big_approvals()
+        for a in waiting:
+            a.payload["_needs_password"] = a.kind in RISKY_KINDS
         done = [dict(r) for r in store._rows(
             "SELECT id, kind, summary, status, created FROM approvals WHERE status != 'pending' ORDER BY id DESC LIMIT 30")]
         return shell(request, "v3/approvals.html", "approvals", waiting=waiting, done=done)
 
     @app.post("/api/v3/approvals/{approval_id}")
-    def api_approval_decide(approval_id: int, decision: str = Form(...), secret: str = Form("")):
+    def api_approval_decide(request: Request, approval_id: int, decision: str = Form(...), secret: str = Form(""),
+                            password: str = Form("")):
         try:
             item = store.approval(approval_id)
         except KeyError:
@@ -1154,6 +1302,12 @@ def register_approval_pages(app: FastAPI, services, shell) -> None:
             return JSONResponse({"error": "Approve or reject."}, status_code=400)
         if item.status != "pending":
             return JSONResponse({"error": f"Already {item.status}."}, status_code=409)
+        from prometheus.safety import again
+
+        if decision == "approve" and item.kind in again.RISKY_KINDS:     # scripts, patches, laptop/phone: M7
+            status, said = again.check(request, services, password, f"approve {item.kind}")
+            if status:
+                return JSONResponse({"error": said}, status_code=status)
         said = services.approvals.resolve(approval_id, approved=decision == "approve", secret=secret[:200])
         from prometheus.safety.approvals import STOPPED_MESSAGE
         if said == STOPPED_MESSAGE:
@@ -1299,8 +1453,13 @@ def register_automation_pages(app: FastAPI, services, shell) -> None:
 
     @app.post("/api/v3/automations/{reminder_id}/delete")
     def api_automation_delete(reminder_id: int):
+        before = [r for r in store.reminders() if r["id"] == reminder_id]
         if not store.cancel_reminder(reminder_id):
             return bad("It's gone.", 404)
+        from prometheus import undo
+
+        undo.record(store, "reminder_cancel", "cancelled: " + (before[0]["text"][:80] if before else f"#{reminder_id}"),
+                    {"id": reminder_id})
         store.audit("user", "delete_automation", {"id": reminder_id})
         return {"ok": True}
 
@@ -1593,7 +1752,7 @@ def register_research_pages(app: FastAPI, services, shell) -> None:
         cid = chat_for("study")
         if cid in services.running:
             return bad("The Study chat is busy. Try again in a moment.", 409)
-        services.start_task(cid, f"make flashcards from {path}")
+        services.start_task(cid, f"make flashcards from {path}", typed=True)
         return {"ok": True, "message": "Making the cards: follow it in the Study chat.", "url": f"/c/{cid}"}
 
     @app.post("/api/v3/deadlines/add")
@@ -1796,7 +1955,17 @@ def register_connection_pages(app: FastAPI, services, shell) -> None:
         return {"ok": True, "message": said}
 
     @app.post("/api/v3/connections/{key}/disconnect")
-    def api_connection_disconnect(key: str):
+    async def api_connection_disconnect(request: Request, key: str):
+        if key in ("github", "google"):                  # disconnecting an account: password again (M7)
+            from prometheus.safety import again
+
+            form = await request.form()
+            status, said = again.check(request, services, str(form.get("password") or ""), f"disconnect {key}")
+            if status:
+                return bad(said, status)
+        return _disconnect(key)
+
+    def _disconnect(key: str):
         s = services.settings
         if key == "email":
             s.email_address, s.email_via = "", ""
@@ -1829,6 +1998,8 @@ def register_connection_pages(app: FastAPI, services, shell) -> None:
 
     @app.post("/api/v3/connections/{key}/enable")
     def api_connection_enable(key: str):
+        if services.killswitch.is_set:                   # nothing new starts while stopped (M7 F15)
+            return JSONResponse({"error": STOPPED_ACTION}, status_code=423)
         if not key.startswith("app:"):
             return bad("Use Settings to connect this one.", 409)
         for e in services.settings.mcp_servers:
@@ -1905,7 +2076,7 @@ def register_builder_pages(app: FastAPI, services, shell) -> None:
                 rid = auto.add_rule(store, name, event, action, text, folder, ask)
             except ValueError as e:
                 return bad(str(e))
-            store.audit("user", "add_automation", {"rule": rid, "event": event})
+            store.audit("user", "add_automation", {"rule": rid, "event": event, "ask_first": bool(ask)})
             return {"ok": True, "message": f"Made “{auto.rule(store, rid)['name']}”: it waits for {auto.EVENTS[event].lower()}."}
         try:
             if when == "once":
@@ -1926,7 +2097,7 @@ def register_builder_pages(app: FastAPI, services, shell) -> None:
         rid = store.add_reminder(auto.chat_id(store), text, due, rep, "goal" if action == "do" else "reminder")
         if ask:
             store._write("UPDATE reminders SET ask_first = 1 WHERE id = ?", (rid,))
-        store.audit("user", "add_automation", {"id": rid, "kind": "timed"})
+        store.audit("user", "add_automation", {"id": rid, "kind": "timed", "ask_first": bool(ask)})
         return {"ok": True, "message": f"Made it: next {describe(due)}."}
 
     @app.post("/api/v3/automations/rules/{rule_id}/switch")
@@ -1940,6 +2111,7 @@ def register_builder_pages(app: FastAPI, services, shell) -> None:
     def api_rule_ask(rule_id: int, on: str = Form("")):
         if not auto.set_rule(store, rule_id, ask_first=1 if on else 0):
             return bad("It's gone.", 404)
+        store.audit("user", "automation_ask_first", {"rule": rule_id, "on": bool(on)})      # M7 F4
         return {"ok": True, "message": "It asks you before each run." if on else "It runs by itself; risky steps still ask."}
 
     @app.post("/api/v3/automations/rules/{rule_id}/edit")
@@ -1973,6 +2145,7 @@ def register_builder_pages(app: FastAPI, services, shell) -> None:
         if rows[0]["kind"] != "goal":
             return bad("Only goals can ask first; a reminder just rings.", 409)
         store._write("UPDATE reminders SET ask_first = ? WHERE id = ?", (1 if on else 0, reminder_id))
+        store.audit("user", "automation_ask_first", {"goal": reminder_id, "on": bool(on)})   # M7 F4
         return {"ok": True, "message": "It asks you before each run." if on else "It runs by itself; risky steps still ask."}
 
 
@@ -2027,6 +2200,10 @@ def register_project_pages(app: FastAPI, services, shell) -> None:
         elif tab == "notes":
             ctx["notes"] = pj.notes(store, project_id)
             ctx["notes_file"] = pj.notes_file(p)
+        elif tab == "settings":
+            from prometheus.safety.permissions import ProjectRules
+
+            ctx["tool_rules"] = ProjectRules(store).listing(project_id)       # M7 7.1
         return shell(request, "v3/project.html", "projects", **ctx)
 
     def live(project_id: int) -> dict | None:
@@ -2052,6 +2229,20 @@ def register_project_pages(app: FastAPI, services, shell) -> None:
             pj.update(store, project_id, None if name is None else str(name), None if about is None else str(about))
         except pj.ProjectError as e:
             return bad(str(e))
+        return {"ok": True, "message": "Saved."}
+
+    @app.post("/api/v3/projects/{project_id}/tools")
+    def api_project_tool_rule(project_id: int, tool: str = Form(""), mode: str = Form("")):
+        """M7 7.1: allowed / asks / off for one tool in this project. Never looser than today's rule."""
+        from prometheus.safety.permissions import ProjectRules
+
+        if live(project_id) is None:
+            return bad("No such project.", 404)
+        try:
+            ProjectRules(store).set(project_id, tool, mode)
+        except ValueError as e:
+            return bad(str(e))
+        store.audit("user", "project_tool_rule", {"project": project_id, "tool": tool, "mode": mode})
         return {"ok": True, "message": "Saved."}
 
     @app.post("/api/v3/projects/{project_id}/trash")
@@ -2307,6 +2498,18 @@ def register_switchover_pages(app: FastAPI, services, shell) -> None:
             return bad("Study isn't set up on this copy.", 409)
         if not deck.strip():
             return bad("Choose a deck.")
-        path = study_agent.STUDY.export_anki(deck.strip()[:80], services.home / "Documents" / "Prometheus Study")
+        from prometheus.study import deck_name
+
+        folder = services.home / "Documents" / "Prometheus Study"
+        before = folder / f"{deck_name(deck.strip()[:80])} (Anki).txt"
+        try:                                              # writing over an earlier export can be undone (Q19)
+            old = before.read_text(encoding="utf-8") if before.is_file() and not before.is_symlink() else None
+        except (OSError, UnicodeDecodeError):
+            old = None
+        path = study_agent.STUDY.export_anki(deck.strip()[:80], folder)
+        if old is not None and path == before:
+            from prometheus import undo
+
+            undo.record(store, "file_content", f"wrote over {path.name}", {"path": str(path), "old": old})
         return {"ok": True, "message": f"Saved {path.name} in Documents/Prometheus Study. In Anki: File → Import."}
 

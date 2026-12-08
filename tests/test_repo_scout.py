@@ -55,11 +55,16 @@ def test_clone_rejects_bad_urls(tmp_path, url):
 def test_clone_runs_only_git(tmp_path, monkeypatch):
     calls = []
 
-    def fake_run(argv, **kwargs):
-        calls.append((argv, kwargs))
-        return subprocess.CompletedProcess(argv, 0, "", "")
+    class FakePopen:                      # the clone runs as a tracked program, so Stop all can end it (M7 F12)
+        pid, returncode = 999999, 0
 
-    monkeypatch.setattr(subprocess, "run", fake_run)
+        def __init__(self, argv, **kwargs):
+            calls.append((argv, kwargs))
+
+        def communicate(self, timeout=None):
+            return "", ""
+
+    monkeypatch.setattr(subprocess, "Popen", FakePopen)
     msg = clone_handler({"url": "https://github.com/acme/sorter"}, tmp_path)
     argv, kwargs = calls[0]
     assert argv[:4] == ["git", "clone", "--depth", "1"]

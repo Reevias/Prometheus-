@@ -43,7 +43,7 @@ def test_features_page_and_stop_all_stays_stopped(app_client):
     from prometheus.config import load_settings
 
     assert load_settings().paused                     # saved: a restart stays stopped
-    client.post("/kill/reset", headers={"X-CSRF-Token": csrf})
+    client.post("/kill/reset", headers={"X-CSRF-Token": csrf}, data={"password": "correct horse battery"})
     assert not services.settings.paused and not services.killswitch.is_set
 
 

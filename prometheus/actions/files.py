@@ -54,6 +54,11 @@ class FileActions:
         self.policy = policy
         self.journal = journal
         self.trash = trash
+        self.killswitch = None          # set by the app: an approved bulk job stops at STOP ALL (M7 F13)
+
+    def _check_stop(self) -> None:
+        if self.killswitch is not None:
+            self.killswitch.check()
 
     # -- checks --------------------------------------------------------------
     def _precheck(self, src: Path, root: Path, expected: FileStamp | None) -> tuple[Path, ActionResult | None]:
@@ -144,8 +149,16 @@ class FileActions:
             if source.is_dir():
                 # protected places inside a folder (.ssh, AppData, browser profiles...) are never copied out
                 def skip_protected(folder, names):
+                    self._check_stop()          # called for every folder: STOP ALL ends a big copy part-way
                     return [n for n in names if self.policy.is_blocked(Path(folder) / n)]
-                shutil.copytree(source, target, symlinks=True, ignore=skip_protected)
+                try:
+                    shutil.copytree(source, target, symlinks=True, ignore=skip_protected)
+                except Exception:
+                    if target.exists():         # what was copied so far is in the journal, so undo can bin it
+                        self.journal.record(run_id, {"op": "copy", "source": str(source),
+                                                     "to": str(target.relative_to(root)), "undone": False,
+                                                     "partial": True})
+                    raise
             else:
                 shutil.copy2(source, target)
         except OSError as e:

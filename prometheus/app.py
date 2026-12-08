@@ -140,10 +140,14 @@ class Services:
             report_progress("")
         return ok
 
-    def start_task(self, chat_id: int, text: str, read_only: bool = False) -> threading.Thread:
-        """Run a task in the background so the browser can keep polling. read_only: only reading steps run."""
+    def start_task(self, chat_id: int, text: str, read_only: bool = False, typed: bool = False) -> threading.Thread:
+        """Run a task in the background so the browser can keep polling. read_only: only reading steps run.
+        typed: the owner typed this request themselves (only then are remembered "always" rules used: M7 A14)."""
         def work():
             from prometheus.jobs import limits
+            from prometheus.safety.approvals import OWNER_TYPED
+
+            OWNER_TYPED.set(bool(typed))
 
             started, outcome = time.monotonic(), None
             self.running[chat_id] = True
@@ -298,6 +302,29 @@ def build_services(settings: Settings, providers: dict[str, Provider] | None = N
     data = data_dir()
     home = Path(home or Path.home())
     store = Store(data / "memory.db")
+    store.prune_audit()                 # the record is kept for 90 days (M7 7.3)
+    # keys still in .env (a new install, an update, a restored backup) move into Windows Credential Manager once;
+    # the function itself does nothing on the cloud copy, without Credential Manager, or under tests (review Q1)
+    from prometheus import config as _config
+    from prometheus.config import migrate_env_to_keystore
+
+    # every save or delete of a key is recorded by name only (review Q3)
+    _config.KEY_RECORDER = lambda action, name: store.audit("user", action, {"key": str(name)})
+
+    try:
+        keys_moved = migrate_env_to_keystore()
+    except Exception:                    # noqa: BLE001 - a failed move leaves the keys where they were
+        keys_moved = {}
+    try:                                 # the webhook token joins the keys (review R-19)
+        _config.move_webhook_token(settings)
+    except Exception:                    # noqa: BLE001 - it keeps working from settings.json until the next start
+        pass
+    failed_keys = sorted(f.get("name", "") for f in keys_moved.get("failed") or [])
+    if failed_keys == (store.kv_get("keys_failed_to_move") or []) and not keys_moved.get("moved"):
+        keys_moved = {}                  # the same keys failed last start too: said once, not on every start (Q36)
+    store.kv_set("keys_failed_to_move", failed_keys)
+    if keys_moved.get("moved") or keys_moved.get("failed"):
+        store.audit("system", "keys_moved", {"moved": list(keys_moved.get("moved") or []), "failed": failed_keys})
     store.mark_interrupted()
     from prometheus.jobs.store import JobStore
 
@@ -320,12 +347,10 @@ def build_services(settings: Settings, providers: dict[str, Provider] | None = N
     runtimes = setup_local(job_store)       # M6 6.1: every job starts through the runtime (the laptop by default)
     job_runner = runtimes.local.runner
     if providers is None and settings.embed_model:
-        try:
-            from prometheus.models.ollama import OllamaEmbedder
+        from prometheus.models.fastembed_embedder import pick
 
-            store.embedder = OllamaEmbedder(settings.embed_model, settings.ollama_url)
-        except ValueError:   # Ollama is not on this laptop: never send file text elsewhere to embed it
-            store.embedder = None
+        # a built-in fastembed model ("fastembed:<name>", M8) or a local Ollama one; never anything off the laptop
+        store.embedder = pick(settings.embed_model, settings.ollama_url)
     sweep_wifi_profiles()
     from prometheus.memory.archive import ChatArchive, default_folder
 
@@ -345,6 +370,7 @@ def build_services(settings: Settings, providers: dict[str, Provider] | None = N
     files = FileActions(policy, journal)
     permissions = Permissions({name: cls.tools for name, cls in REGISTRY.items()})
     killswitch = KillSwitch()
+    files.killswitch = killswitch          # approved bulk file jobs stop at STOP ALL (M7 F13)
     approvals = Approvals(store, killswitch)
     budget = Budget(store, settings.budget_usd)
     if providers is None:
@@ -366,9 +392,30 @@ def build_services(settings: Settings, providers: dict[str, Provider] | None = N
     approvals.register("clone_repo", lambda payload: clone_handler(payload, data / "quarantine"))
     approvals.register("open_link", open_link_handler)
     approvals.register("open_local", lambda payload: open_local_handler(payload, policy))
+    def _too_expensive(provider: str, model: str) -> str:
+        """The owner's line, in code (M7 F30): no model over $1 in or $4 out per million tokens."""
+        from prometheus.models.cards import CHEAP_IN, CHEAP_OUT, load_cards
+
+        price = None
+        if provider == "anthropic":
+            from prometheus.models.anthropic_provider import PRICES
+
+            price = PRICES.get(model, PRICES["claude-opus-5-5"])      # an unknown one is billed as the dearest
+        elif provider == "openrouter":
+            card = next((c for c in load_cards(data)[0] if c.entry == f"openrouter:{model}"), None)
+            if card is not None and card.price_in is not None and card.price_out is not None:
+                price = (card.price_in, card.price_out)
+        if price and (price[0] > CHEAP_IN or price[1] > CHEAP_OUT):
+            return (f"Not switched: {model} costs ${price[0]:g} in / ${price[1]:g} out per million tokens, over the "
+                    f"${CHEAP_IN:g} / ${CHEAP_OUT:g} line.")
+        return ""
+
     def set_model(payload: dict) -> str:
         provider, model = str(payload["provider"]), str(payload["model"])
         field = {"openrouter": "openrouter_model", "anthropic": "anthropic_model", "ollama": "ollama_model"}[provider]
+        too_dear = _too_expensive(provider, model)
+        if too_dear:
+            return too_dear
         from prometheus import undo
 
         undo.record(store, "setting", f"switching {provider} to {model}",
@@ -395,6 +442,7 @@ def build_services(settings: Settings, providers: dict[str, Provider] | None = N
 
     browser_agent.SESSION = BrowserSession(data / "browser")
     approvals.register("browser_click", browser_agent.click_handler)
+    approvals.register("browser_type", browser_agent.type_handler)          # M7 round 4 (A2)
     approvals.register("browser_password", browser_agent.password_handler, needs_secret=True)
     from prometheus.agents import code_agent
 
@@ -441,6 +489,8 @@ def build_services(settings: Settings, providers: dict[str, Provider] | None = N
     orchestrator.task_budget = max(0.01, min(float(settings.task_budget_usd), 10.0))
     services = Services(settings, home, store, policy, journal, files, permissions, approvals, budget, killswitch,
                         router, orchestrator, patcher, prompts, skills)
+    if keys_moved.get("moved") or keys_moved.get("failed"):
+        services.notify("update", str(keys_moved.get("message", "")))       # said once: next time nothing moves
     from prometheus import own_agents as _own
 
     _own.install(orchestrator.registry, permissions, settings, set(REGISTRY))     # the owner's own agents (M5 5.4)
@@ -457,6 +507,14 @@ def build_services(settings: Settings, providers: dict[str, Provider] | None = N
     archive.allowed = lambda chat_id: memory_collects(services.settings, chat_id)       # Memory → Privacy
     archive.left_out = lambda chat_id: chat_id in (services.settings.memory_off_chats or [])
     store.hidden_chats = lambda: set(services.settings.memory_off_chats or [])     # never recalled anywhere
+    from prometheus.memory import auto as _auto_memory
+
+    # M8 8.6: after each answer, the owner's own new words may hold facts: kept as guesses until confirmed
+    store.listeners.append(lambda chat_id: _auto_memory.collect(store, services.settings, chat_id))
+    from prometheus.memory import corrections as _corrections
+
+    # M8 8.3: corrections in the owner's own words become lessons (safeguards checked in code first)
+    store.listeners.append(lambda chat_id: _corrections.collect(store, services.settings, chat_id))
     services.atomic_files = AtomicFiles(policy=policy, backup_dir=data / "backups")
     services.terminal = AsyncTerminal(policy=policy)
     services.archive = archive
@@ -707,6 +765,7 @@ def build_services(settings: Settings, providers: dict[str, Provider] | None = N
 
     _scr.SERVICES = services
     approvals.register("screen_click", _scr.screen_click_handler)
+    approvals.register(_scr.CLOUD_KIND, lambda payload: "Allowed. Ask me again and I'll look at your screen.")
     approvals.register("clone_and_check", lambda payload: _scr.clone_and_check_handler(payload, data / "quarantine"))
 
     def _health_fix(payload: dict) -> str:
@@ -736,7 +795,8 @@ def connect_cloudroom(services) -> bool:
 
     from prometheus.runtime.cloudroom import CloudroomRuntime
 
-    cloud = CloudroomRuntime(services.jobs, httpx.Client(base_url=url, timeout=20))
+    cloud = CloudroomRuntime(services.jobs, httpx.Client(base_url=url, timeout=20),
+                             killswitch=services.killswitch)   # STOP ALL stops it on Render too (M7 F11)
     from prometheus.runtime.cloudroom import tell_chat
 
     cloud.on_finished = tell_chat(services.store)       # the answer comes back to the chat it was asked in

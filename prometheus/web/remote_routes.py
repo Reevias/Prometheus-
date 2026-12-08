@@ -95,7 +95,16 @@ def register_remote_routes(app: FastAPI, services) -> None:
 
     # -- the owner's buttons (browser login and CSRF, like every other page) --------------------------------------------
     @app.post("/api/v3/remote/pairing-code")
-    def pairing_code():
+    async def pairing_code(request: Request):
+        from prometheus.safety import again
+        from prometheus.safety.killswitch import STOPPED_ACTION
+
+        if services.killswitch.is_set:                   # no new phone is paired while stopped (M7 F15)
+            return JSONResponse({"error": STOPPED_ACTION}, status_code=423)
+        form = await request.form()                      # a new phone gets control of the laptop: password again (M7)
+        status, said = again.check(request, services, str(form.get("password") or ""), "new phone pairing code")
+        if status:
+            return JSONResponse({"error": said}, status_code=status)
         return answer(lambda: rc().new_pairing_code())
 
     @app.post("/api/v3/remote/devices/{device_id}/revoke")

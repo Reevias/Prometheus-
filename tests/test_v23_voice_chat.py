@@ -296,10 +296,14 @@ def test_hear_a_voice_before_choosing_it(app_client, monkeypatch, tmp_path):
     from tests.conftest import login
 
     client, services = app_client()
-    login(client)
-    r = client.get("/voice/preview?engine=eleven&voice=JBFqnCBsd6RMkjVDRZzb")
+    h = {"X-CSRF-Token": login(client)}
+
+    def preview(engine, voice):                       # a POST with the CSRF check since the M7 review (Q10)
+        return client.post("/voice/preview", data={"engine": engine, "voice": voice}, headers=h)
+
+    r = preview("eleven", "JBFqnCBsd6RMkjVDRZzb")
     assert r.status_code == 409 and "ElevenLabs key" in r.text          # no key yet: says what to do
-    r = client.get("/voice/preview?engine=laptop&voice=af_heart")
+    r = preview("laptop", "af_heart")
     assert r.status_code == 400 and "Set up voice" in r.text              # laptop voice not downloaded yet
     from prometheus.voice import cloud
 
@@ -312,11 +316,11 @@ def test_hear_a_voice_before_choosing_it(app_client, monkeypatch, tmp_path):
 
     real = httpx.Client
     monkeypatch.setattr(cloud.httpx, "Client", lambda **kw: real(transport=httpx.MockTransport(handler)))
-    r = client.get("/voice/preview?engine=eleven&voice=JBFqnCBsd6RMkjVDRZzb")
+    r = preview("eleven", "JBFqnCBsd6RMkjVDRZzb")
     assert r.status_code == 200 and r.headers["content-type"] == "audio/mpeg" and r.content.startswith(b"ID3")
-    client.get("/voice/preview?engine=eleven&voice=JBFqnCBsd6RMkjVDRZzb")
+    preview("eleven", "JBFqnCBsd6RMkjVDRZzb")
     assert len(calls) == 1                                                 # kept: trying it again is free
-    assert client.get("/voice/preview?engine=eleven&voice=../../x").status_code == 400
+    assert preview("eleven", "../../x").status_code == 400
     page = client.get("/settings").text
     assert "Hear it" in page and "promHear" in page
 

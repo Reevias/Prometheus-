@@ -310,6 +310,7 @@ def test_a_job_that_finishes_after_stop_all_records_how_it_really_ended(store):
     go.set()
     assert _until(lambda: store.get_job(plain.id).state == CANCELLED and store.get_job(task.id).state == CANCELLED)
     assert "Stopped by user" in store.get_job(plain.id).error
+    assert "ended anyway just after the stop" in store.get_job(plain.id).error      # honest record (M7 F20)
     assert jobs_view.controls_for(store.get_job(task.id), runner) == ["rerun"]     # a stopped chat task: Run again
     assert jobs_view.controls_for(store.get_job(plain.id), runner) == []
 

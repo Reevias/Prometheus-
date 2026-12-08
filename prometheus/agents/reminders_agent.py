@@ -73,8 +73,11 @@ class Reminders(Agent):
                 match = items
             if not match:
                 return StepResult("failed", "I couldn't find that reminder. Say 'list my reminders' to see them.")
+            from prometheus import undo
+
             for r in match:
-                ctx.store.cancel_reminder(r["id"])
+                if ctx.store.cancel_reminder(r["id"]):
+                    undo.record(ctx.store, "reminder_cancel", f"cancelled: {r['text'][:80]}", {"id": r["id"]})
             return StepResult("done", "Cancelled: " + ", ".join(r["text"] for r in match) + ".")
         return StepResult("failed", f"'{action}' isn't a reminder action. I can: set, list, cancel.")
 

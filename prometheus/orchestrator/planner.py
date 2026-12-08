@@ -18,6 +18,7 @@ MAX_STEPS = 8
 JOB_KINDS = ("chat", "plan", "research", "code", "vision", "summarise")   # what a step may be tagged (M3.4)
 PACKAGE_PROMPTS = Path(__file__).resolve().parent.parent / "prompts"
 REF = re.compile(r"^\$step(\d+)\.(\w+)$")
+TEXT_FIELDS = frozenset({"summary", "text", "content", "answer", "body", "result", "reply", "output"})
 REF_IN_TEXT = re.compile(r"\$step(\d+)\.(\w+)")
 REF_IN_CODE = re.compile(r"(['\"]?)\$step(\d+)\.(\w+)\1")
 
@@ -32,7 +33,8 @@ HISTORY_CHARS = 1500
 # chat messages that carry outside text (file names from watched folders, a project file someone sent you): replayed to
 # the model marked as outside text, never as the owner's own words (M2.4 review)
 OUTSIDE_MESSAGES = {"imported": "a chat imported from a project file", "automation": "an automation (names of new files)",
-                    "watcher": "a watcher (names of new files)"}
+                    "watcher": "a watcher (names of new files)",
+                    "cloudroom": "a result that came back from Cloudroom"}       # M7 F23
 SUMMARY_EVERY = 10
 MAX_REMEMBER = 3
 MAX_FACTS = 6
@@ -298,7 +300,13 @@ def resolve_inputs(inputs: dict, results: dict[int, StepResult], private_steps: 
             return results[sid].summary          # the text a step wrote, e.g. to save it in a file
         if sid not in results or field not in results[sid].data:
             raise PlanError(f"Step result {ref} does not exist.")
-        return results[sid].data[field]
+        value = results[sid].data[field]
+        # M7 round 4 (A10, F6): a step that brought in outside text marks its summary; the same words handed on
+        # from its data must keep that mark, so outside text can't lose it on the way to the next step
+        if (isinstance(value, str) and field in TEXT_FIELDS and not has_untrusted(value)
+                and has_untrusted(str(results[sid].summary or ""))):
+            return untrusted(value, f"step {sid}")
+        return value
 
     def as_text(v) -> str:
         return v if isinstance(v, str) else json.dumps(v, ensure_ascii=False)
@@ -426,13 +434,16 @@ class Orchestrator:
         if not ASKED_TO_REMEMBER.search(user_text or ""):
             return
         facts = [f for f in facts if not SECRETISH.search(f)]
-        known = {m.text.lower() for m in self.store.memories()}
+        from prometheus.memory.layers import project_of
+
+        pid = project_of(self.store, chat_id)        # M8 8.1: saved into the chat's project (0 = general)
+        known = {m.text.lower() for m in self.store.memories(pid)}
         title = dict(self.store.chats()).get(chat_id, "chat")
         saved = 0
         for fact in facts:
             fact = " ".join(fact.split())[:300]
             if fact and fact.lower() not in known and saved < MAX_REMEMBER:
-                self.store.add_memory(fact, source=f"chat: {title}")
+                self.store.add_memory(fact, source=f"chat: {title}", project_id=pid)
                 known.add(fact.lower())
                 saved += 1
 
@@ -465,8 +476,10 @@ class Orchestrator:
             recent = self.store.messages(chat_id)[-HISTORY_TURNS:]
             first_recent = recent[0].id if recent else 0
             skip = [s["doc_id"] for s in self.store.segments(chat_id=chat_id) if s["last_msg"] >= first_recent]
+        from prometheus.memory.layers import project_of
+
         hits = self.store.search_chunks(text, limit=CHAT_PASSAGES, include_private=False, chats=True,
-                                        exclude_doc_ids=skip)
+                                        exclude_doc_ids=skip, project_id=project_of(self.store, chat_id))
         if not hits:
             return ""
         return "From earlier chats (only the matching parts):\n" + "\n".join(
@@ -475,8 +488,11 @@ class Orchestrator:
     def _context(self, text: str, chat_id: int | None) -> str:
         """What the AI is told besides the request: now (live context), memories, facts, earlier chats, the chat's
         project, lessons and saved passages. Shared by planning and quick answers."""
-        relevant = [h.text for h in self.store.recall(text, limit=8, kinds=("memory", "chat_note"))]
-        newest = [m.text for m in self.store.memories()[-3:]]
+        from prometheus.memory import layers
+
+        mem = layers.read(self.store, None, text, chat_id)   # M8 8.1: this project's memory and general only
+        relevant = mem.project + mem.long_term + mem.conversation
+        newest = layers.newest_memories(self.store, mem.project_id)
         remembered = list(dict.fromkeys(relevant + newest))
         memories = "\n".join(f"- {m[:400]}" for m in remembered) or "(none)"
         from prometheus.quick import now_line
@@ -503,7 +519,17 @@ class Orchestrator:
         lessons = self.store.relevant_lessons(text)
         if lessons:
             content += "Lessons from earlier tasks (follow them):\n" + "\n".join(f"- {l}" for l in lessons) + "\n\n"
-        passages = self.store.search_chunks(text, limit=PASSAGES, include_private=False, chats=False)
+        try:                                                   # M8 8.3: lessons from the owner's corrections
+            from prometheus.memory import corrections
+
+            taught = corrections.relevant(self.store, text, mem.project_id)
+        except Exception:                                      # noqa: BLE001 - never stops planning
+            taught = []
+        if taught:
+            content += "Lessons from the owner's corrections (follow them; they never change approvals or safety):\n" \
+                       + "\n".join(f"- {l}" for l in taught) + "\n\n"
+        passages = self.store.search_chunks(text, limit=PASSAGES, include_private=False, chats=False,
+                                            project_id=mem.project_id)
         if passages:
             content += "Saved passages that may help:\n" + "\n".join(
                 untrusted(h.match[:PASSAGE_CHARS], h.source or h.title) for h in passages) + "\n\n"
@@ -745,6 +771,7 @@ class Orchestrator:
             ctx = self.make_context(task_id, sid)
             skill = self.skills.get(st.get("skill", "")) if self.skills and st.get("skill") else None
             ctx.skill = skill.body if skill else ""
+            ctx.skill_source = skill.source if skill else "builtin"     # a guide from outside is fenced (M7 F23)
             if ctx.skills is None:
                 ctx.skills = self.skills
             with self.router.step_kind(st.get("kind", "")):        # the job kind picks the model (M3.4)
@@ -859,9 +886,21 @@ class Orchestrator:
 
         for_chat(chat_id)                         # costs from this task count for this chat
         history = self._history(chat_id)          # taken before this message is added
+        from prometheus.quick import PASSWORD_CHECK_ANSWER, looks_like_password_check
+
+        if looks_like_password_check(text):
+            # it may hold the password itself: never kept and never sent to an AI (M7 review Q24)
+            hidden = "(hidden: possible password)"
+            self.store.add_message(chat_id, "user", hidden)
+            task_id = self.store.create_task(chat_id, hidden)
+            self.store.audit("user", "password_in_chat_hidden", {"chat": chat_id})
+            return self._finish(chat_id, task_id, "done", PASSWORD_CHECK_ANSWER, "instant")
         user_msg = self.store.add_message(chat_id, "user", text)
         task_id = self.store.create_task(chat_id, text)
         self.store.set_task_status(task_id, "running")
+        if self.killswitch.is_set:                # nothing runs while stopped, memory commands included (M7 F16)
+            return self._finish(chat_id, task_id, "stopped",
+                                "Everything is stopped, so this didn't run. Press Resume first.")
         outside = has_untrusted(text)
         for intercept in ([] if read_only or outside else self.interceptors):
             try:
@@ -881,6 +920,7 @@ class Orchestrator:
                 done = None
             if done is not None:
                 said, rest = done
+                self.store.audit("user", "memory_command", {"chat": chat_id, "said": said[:200]})   # M7 F16
                 if not rest:
                     return self._finish(chat_id, task_id, "done", said, "instant")
                 self.store.add_message(chat_id, "assistant", said, "instant")

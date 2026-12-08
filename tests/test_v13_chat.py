@@ -71,7 +71,7 @@ def test_working_line_names_the_current_step(app_client):
 def test_chat_gets_its_title_from_the_first_message(app_client):
     client, services = authed(app_client)
     h = {"X-CSRF-Token": client.cookies.get("csrf_token")}
-    services.start_task = lambda chat_id, text: services.store.add_message(chat_id, "user", text)
+    services.start_task = lambda chat_id, text, **kw: services.store.add_message(chat_id, "user", text)
     chat = services.store.create_chat("New chat")
     client.post("/api/v3/send", data={"text": "sort my Downloads folder and summarise any PDFs about taxes",
                                       "chat_id": str(chat)}, headers=h)

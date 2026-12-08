@@ -3,6 +3,42 @@
 Updated 11 November 2026. Version 2.3. Built and tested here: 883 tests pass.
 Not yet run end to end on the owner's real laptop.
 
+## M8 8.2, 8.3, import and the Memory page, 8 December 2026 (Opus, built instead of Sonnet on the owner's instruction) — still missing or leftover
+- Not yet run on the owner's laptop (NOT VERIFIED); GitHub Windows run to come with the push.
+- Chat guesses (8.6, free sentences) and guessed facts (8.2, subject/attribute/value) are two lists on the Memory page, not one: joining them needs sentences split into facts, which would need an AI.
+- Lessons from corrections refuse anything about asking/approvals/rules/safety, including lessons that would make Prometheus *stricter* ("always ask me first"): safe, but those wishes are not kept; Settings is the place for them.
+- Correction spotting is English-only patterns; Hindi or mixed-language corrections are not caught.
+- Re-indexing from the Memory page runs as a job; resuming a paused re-index doesn't carry on (start it again: work already done is kept).
+- All of it needs an independent review (M8 review queue M11–M14).
+
+## M7 Windows Credential Manager (7.2), 6 December 2026 (Antigravity) — still missing or leftover
+- `webhook_token` (F28) still lives in `settings.json` (`routes.py` / `server.py` were untouched per step 7.2 build boundaries).
+- `migrate_env_to_keystore()` is in `prometheus/config.py`, but `app.py` / `cli.py` startup does not call it automatically yet (moved the laptop's 11 `.env` keys directly with your permission; an automatic startup hook or restored backups wait on app wiring).
+- By default during `pytest` (`PYTEST_CURRENT_TEST` set without `PROMETHEUS_TEST_KEYSTORE=1`), `config.py` keeps keys in the temporary `.env` so older tests that inspect `.env` or overwrite `OPENROUTER_API_KEY` / `GITHUB_TOKEN` never alter your real Windows Credential Manager entries.
+- Each credential blob in Windows Credential Manager uses UTF-8 encoding with Windows' 2560-byte cap (`CRED_MAX_CREDENTIAL_BLOB_SIZE`); longer values refuse cleanly and stay in `.env`.
+- Because `.env` no longer holds keys after migration, future encrypted backups (`backup.py`) only zip files inside the data folder and won't automatically export Windows Credential Manager entries unless backup adds support; older M6 encrypted backups still keep sealed copies.
+- The installed copy at `%USERPROFILE%\Prometheus-` (`main`) reads `.env` until step 7.2 is merged into `main` and pulled there.
+
+## M7 safe-stop, record and bug fixes, 4 December 2026 (Opus) — still missing or leftover
+- **NOT VERIFIED on Windows:** all of this was tested on Linux only (Python 3.14 here, no internet). Stopping the
+  Windows Sandbox and the Job Object handle, closing MCP servers' process trees, and the new password box are written
+  for Windows first but were not run on Windows or on the owner's laptop. GitHub's Windows run can't start while the
+  repo is private.
+- One undo list (7.3 item 5, F19) was built on 7 Dec for memory, cancelled reminders and automations, Features, allow rules and own agents. Still no undo for removing a skill, deleting a chat or task, moving a calendar event, overwriting an export or restoring over Documents (`docs/m7/REVIEW_QUEUE.md` Q19).
+- Linux: a program that starts its own session after STOP ALL began is ended only when Prometheus's terminal started it; a sandbox run, git, an MCP app server or Cloudroom's runner can still escape (Q18). Not run on Windows or the laptop.
+- The record can show a changed or removed entry, but not entries cut off the *end*, and a restored backup replaces
+  it (someone with the database file could also rewrite every fingerprint). A copy of the newest fingerprint kept
+  somewhere else would close this.
+- Password again does not cover the spending cap or turning auto-update on (not on the owner's list). The phone's own
+  confirm step for its remote requests is unchanged (the phone has its own key).
+- The webhook token is still in `settings.json`, not the key store: it moves with the keys in 7.2.
+- A switch to an OpenRouter model with no model card has no known price, so the $1/$4 check can't refuse it. The
+  default Anthropic model (`claude-opus-5-5`, $4 in / $20 out) is itself over the owner's line; only used after the
+  owner's yes for paid AI, but worth changing (owner's call).
+- Text a step passes to the next one (`$stepN.summary`) is not marked as outside text even when it came from a web
+  page (F23 leftover).
+- Updates stay automatic and unsigned (owner's choice, 4 Dec): see the threat model, TM-8.
+
 ## M6 review of 6.3–6.5, 26 November 2026
 20 findings fixed (bug log 199–218). Still open (Minor, known risks): a stolen device key can give the phone yes itself
 (the laptop yes still guards clicks and typing); no rate limit for a paired phone; device keys can't be rotated; `win`,
@@ -269,6 +305,20 @@ Three bugs fixed (bug log 155-157). Answers to the questions below, and what is 
 45. **Homework checker**: done.
 46. **Assignment tracker**: done (college emails and what you say; portal websites can come later).
 47. **"Undo that"**: done.
+
+## Remember this device (M7 7.6) — leftover risks
+- A cookie stolen *with* its device can be used for up to 30 days, until you remove that device, log out everywhere or change the password. The cookie can't be read by page scripts and is secure-only over https, but there is no check that it still comes from the same machine.
+- A password changed in another program does not end a browser session that is already open (up to 12 hours); it stops remembered devices at once.
+- Device names come from the browser's own words (e.g. "Chrome on Windows"), so two devices can look alike; the "last used" time tells them apart.
+- Not run on your laptop or phone. Over plain http (not https) the cookie is not marked secure.
+
+## Tool rules for each project (M7 7.1) — not done yet
+- Automations, standing goals, watched folders, the phone and other apps' requests make chats outside any project, so only the usual rules apply to them. Choosing a project for them would be a new feature (after M10).
+- "Always allow" answers are still shared by every project, and the browser's rule still has no site. Tools that already asked before still ask in their own way.
+- Full list: `docs/risks/m7_7_1_permissions.md`.
+
+## Has my password leaked? (M7 7.7) — leftover
+- A password typed into the chat (instead of the Security page button) can still be saved or sent on, and the check can run while everything is stopped (`docs/m7/REVIEW_QUEUE.md` Q24, Q25). Full list: `docs/risks/m7_7_7_leak_check.md`.
 
 ## Suggested order
 1. First real run on the laptop, the cloud copy and the phone (29, 30)

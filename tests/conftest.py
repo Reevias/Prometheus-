@@ -16,6 +16,39 @@ def tmp_home(tmp_path, monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def isolated_keystore(monkeypatch):
+    """M7 review Q4: on Windows the tests use Windows Credential Manager like the real app, each under its own
+    prefix (PrometheusTest-<random>/), so the owner's real keys are never read or touched, and every key a test saved
+    is deleted afterwards. Elsewhere (no Credential Manager) nothing changes."""
+    import secrets
+
+    from prometheus.safety import keystore
+
+    if not keystore.available():
+        yield
+        return
+    prefix = f"PrometheusTest-{secrets.token_hex(6)}/"
+    monkeypatch.setattr(keystore, "TARGET_PREFIX", prefix)
+    monkeypatch.setenv("PROMETHEUS_TEST_KEYSTORE", "1")
+    yield
+    try:
+        for name in keystore.list_names(prefix=prefix):
+            keystore.delete(name, prefix=prefix)
+    except OSError:
+        pass
+
+
+@pytest.fixture(autouse=True)
+def no_key_recorder_left_over(monkeypatch):
+    """M7 review Q38: build_services points config.KEY_RECORDER at its own store; each test starts without one, so
+    a key saved in one test is never recorded into another test's store."""
+    from prometheus import config
+
+    monkeypatch.setattr(config, "KEY_RECORDER", None)
+    yield
+
+
+@pytest.fixture(autouse=True)
 def fixed_free_memory(monkeypatch):
     """M5 audit: the job limits read the machine's real free RAM, so on the 8 GB laptop (0.3 GB free) tests behaved
     differently and one hung. Every test gets its own limits with a fixed, roomy 4 GB reading; tests about the
@@ -26,6 +59,15 @@ def fixed_free_memory(monkeypatch):
     monkeypatch.setattr(limits, "_SLOTS", limits.RamSlots(free_bytes=lambda: 4 * gb))
     monkeypatch.setattr(limits, "_TASK_SLOTS", limits.RamSlots(free_bytes=lambda: 4 * gb))
     monkeypatch.setattr(limits, "_KILLSWITCH", None)
+    yield
+    # every program Prometheus starts is written down now (M7 F12): a test that leaves one running (an MCP server it
+    # never closed, say) must not make the next test's "nothing left running" check fail
+    leftover = list(limits._PROGRAMS)
+    if leftover:
+        limits.end_all()
+        with limits._PROGRAMS_LOCK:
+            for token in leftover:
+                limits._PROGRAMS.pop(token, None)
 
 
 @pytest.fixture(autouse=True)
@@ -127,3 +169,13 @@ def _time_sleep_is_restored():
     if _time.sleep is not real:
         _time.sleep = real
         pytest.fail("time.sleep was replaced and not restored; use monkeypatch.setattr")
+
+
+@pytest.fixture
+def owner_typed():
+    """M7 round 4 (A14): run the test as a request the owner typed, so remembered "always" rules are used."""
+    from prometheus.safety.approvals import OWNER_TYPED
+
+    token = OWNER_TYPED.set(True)
+    yield
+    OWNER_TYPED.reset(token)

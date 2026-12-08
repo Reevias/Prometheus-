@@ -123,6 +123,7 @@
       <h3>Log out</h3>
       <p class="muted">Prometheus keeps running (reminders, voice, watchers); you'll need your password to open it again.</p>
       <button type="button" class="danger" hx-post="/logout" hx-swap="none" hx-confirm="Log out of Prometheus on this screen?" hx-on::after-request="location.href='/login'">Log out</button>
+      <p class="muted small"><a href="/security">Devices that stay logged in</a></p>
     </section>
     <div class="set-adv" id="set-adv" hidden>
       <button type="button" id="set-adv-toggle" aria-expanded="false" aria-controls="v3-settings" onclick="promToggleAdvanced()">Show advanced settings</button>

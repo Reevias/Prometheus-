@@ -101,6 +101,10 @@ class JobsAgent(Agent):
 
     # -- weekly news digest --------------------------------------------------------------------------------------
     def _digest(self, goal: str, inputs: dict, ctx: AgentContext) -> StepResult:
+        if inputs.get("_from_private"):
+            # the topics would go to web search: never text from the owner's private files (M7 review Q11)
+            return StepResult("failed", "Those topics came from your private files, so I won't send them to a web "
+                                        "search. Tell me the topics in your own words instead.")
         ctx.use(self.name, "web_search")
         ctx.use(self.name, "call_model")
         topics = inputs.get("topics") or goal
@@ -191,6 +195,7 @@ class JobsAgent(Agent):
         name = re.sub(r"[^\w .-]", "", str(inputs.get("name") or "PDF details")).strip() or "PDF details"
         from prometheus.agents.files import Files
 
+        ctx.use(self.name, "move_files")          # M7 F7: making a file goes through the one check point too
         made = Files()._create({"path": f"Documents/Prometheus sheets/{name}.xlsx", "content": table}, ctx)
         if made.status != "done":
             return made

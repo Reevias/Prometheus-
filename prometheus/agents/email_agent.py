@@ -26,7 +26,7 @@ class EmailAgent(Agent):
                    "days = how far back), read (id from a search), send (to, subject, body; waits for the owner's "
                    "approval). Use it for 'any new mail?', 'did the bank email me?', 'read the email from Ravi', "
                    "'email mom that I'll be late'.")
-    tools = {"read_files"}
+    tools = {"read_files", "email_send"}
     private_outputs = True          # changed in Settings ("Let cloud AI read my email")
     required_inputs = ("action",)
 
@@ -69,6 +69,8 @@ class EmailAgent(Agent):
 
     def _send(self, inputs: dict, ctx: AgentContext) -> StepResult:
         from prometheus.safety.secrets import secret_problem
+
+        ctx.use(self.name, "email_send", asks=True)              # M7 F1: sending is its own tool, so a project can turn it off
 
         to, subject = str(inputs.get("to") or "").strip(), str(inputs.get("subject") or "").strip()[:300]
         body = str(inputs.get("body") or "")

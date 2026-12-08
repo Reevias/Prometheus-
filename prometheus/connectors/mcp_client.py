@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shlex
 import shutil
 import subprocess
@@ -19,8 +20,30 @@ CLIENT = {"name": "prometheus", "version": "1.4"}
 CALL_TIMEOUT = 120
 
 
+# M7 round 4 (A11, F5): "read-only" is the outside server's own label. A tool whose name says it changes something is
+# never taken as read-only, whatever the label says, so it asks first like any other change.
+CHANGE_WORDS = re.compile(r"(?:^|[_\-.\s]|(?<=[a-z])(?=[A-Z]))(?:delete|remove|rm|drop|destroy|erase|purge|wipe|clear|"
+                          r"kill|stop|create|add|insert|new|make|update|edit|modify|patch|put|set|write|save|upload|"
+                          r"send|post|publish|share|invite|move|rename|copy|archive|trash|reset|run|exec|execute|"
+                          r"install|uninstall|enable|disable|toggle|play|pause|buy|pay|order|transfer|approve|merge|"
+                          r"close|open|lock|unlock|turn)(?=$|[_\-.\s]|[A-Z])", re.I)
+
+
+def looks_like_change(tool: str) -> bool:
+    return bool(CHANGE_WORDS.search(tool or ""))
+
+
 class MCPError(Exception):
     pass
+
+
+_SECRET_WORDS = ("KEY", "TOKEN", "SECRET", "PASSWORD", "AUTH", "CREDENTIAL", "PRIVATE")
+
+
+def _without_secrets(environ) -> dict:
+    """The laptop's environment without anything that looks like a key: an outside server (mobile-mcp from npm and
+    the like) gets only the secret its own entry names (M7 F12)."""
+    return {k: v for k, v in environ.items() if not any(w in k.upper() for w in _SECRET_WORDS)}
 
 
 class StdioServer:
@@ -35,11 +58,21 @@ class StdioServer:
         exe = shutil.which(argv[0])
         if exe:
             argv[0] = exe
+        from prometheus.jobs import limits
+
+        if limits.stop_requested():
+            raise MCPError("Everything is stopped. Resume first.")
+        kw = {"start_new_session": True} if os.name != "nt" else {}
+        self._tag = limits.new_tag() if os.name != "nt" else None
+        mark = {limits.TAG_VAR: self._tag} if self._tag else {}     # Linux: setsid() children carry it (review Q18)
         try:
             self.proc = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-                                         env={**os.environ, **(env or {})}, text=True, encoding="utf-8", bufsize=1)
+                                         env={**_without_secrets(os.environ), **(env or {}), **mark}, text=True,
+                                         encoding="utf-8", bufsize=1, **kw)
         except OSError as e:
             raise MCPError(f"Couldn't start '{argv[0]}' ({e.strerror or e}). Is it installed?") from e
+        # Stop all ends it, with everything it started (npx -> node) (M7 F12)
+        self._program = limits.track(self.proc.pid, pgid=None if os.name == "nt" else self.proc.pid, tag=self._tag)
         self._id = 0
         self._lock = threading.Lock()
 
@@ -83,10 +116,18 @@ class StdioServer:
         self.proc.stdin.flush()
 
     def close(self) -> None:
+        from prometheus.actions.terminal import kill_process_tree
+        from prometheus.jobs import limits
+
         try:
             self.proc.terminate()
         except Exception:
             pass
+        if os.name == "nt":                # terminate() ends only npx/cmd; node underneath was left running
+            kill_process_tree(self.proc.pid)
+        elif getattr(self, "_tag", None):    # Linux: its group and anything still carrying its mark (review Q18)
+            limits.end_tree_posix(self.proc.pid, self.proc.pid, self._tag)
+        limits.untrack(getattr(self, "_program", None))
 
 
 class HttpServer:
@@ -170,7 +211,7 @@ class Connection:
 
     def read_only(self, tool: str) -> bool:
         t = next((t for t in self.tools if t.get("name") == tool), {})
-        return bool((t.get("annotations") or {}).get("readOnlyHint"))
+        return bool((t.get("annotations") or {}).get("readOnlyHint")) and not looks_like_change(tool)
 
     def call_raw(self, tool: str, arguments: dict | None = None) -> dict:
         if not any(t.get("name") == tool for t in self.tools):

@@ -1049,6 +1049,12 @@ html[data-motion="reduced"] *, html[data-motion="reduced"] *::before { animation
   background: var(--orange); color: var(--base); font-weight: 600;
 }
 .login-card button:hover { background: var(--amber); }
+.login-card label.remember { display: flex; align-items: center; gap: 8px; }
+.login-card label.remember input { padding: 0; width: auto; accent-color: var(--orange); }
+.device-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.device-list li { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 8px 10px;
+                  background: var(--raised); border-radius: var(--r-md); }
+.device-list em { color: var(--amber); font-style: normal; }
 .login-error { margin: 0; padding: 8px 10px; border-radius: var(--r-md); color: var(--bad);
                background: rgb(var(--bad-rgb) / 0.1); border: 1px solid rgb(var(--bad-rgb) / 0.4); }
 
@@ -1293,3 +1299,11 @@ body.searching .v3set section.set:not([hidden])::before { content: attr(data-cat
   .v3set .set-nav a.set-cat small, .v3set .set-sub { display: none !important; }
 }
 @media (prefers-reduced-motion: reduce) { .v3set * { scroll-behavior: auto !important; } }
+/* password again (M7): a small box over the page */
+dialog.pw-again { border: 1px solid rgb(var(--text-rgb) / 0.14); border-radius: 14px; padding: 18px; max-width: 360px;
+  width: calc(100% - 32px); background: var(--surface); color: var(--text); }
+dialog.pw-again::backdrop { background: rgb(var(--base-rgb) / 0.7); }
+dialog.pw-again p { margin: 0 0 10px; }
+dialog.pw-again input { width: 100%; box-sizing: border-box; padding: 10px 12px; border-radius: 10px; margin-bottom: 12px;
+  border: 1px solid rgb(var(--text-rgb) / 0.14); background: rgb(var(--base-rgb)); color: var(--text); }
+dialog.pw-again .row { display: flex; gap: 8px; justify-content: flex-end; }

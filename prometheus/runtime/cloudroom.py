@@ -41,12 +41,18 @@ GIVE_UP_AFTER = 600                # seconds without any contact before a moved 
 
 def _other_secrets() -> list[str]:
     """The owner's other keys, only to make sure none of them goes up (they are compared, never sent)."""
+    from prometheus.config import SecretsUnreadable
+
     try:
         from prometheus.safety.secrets import known_secret_values
 
         return [v for v in known_secret_values() if isinstance(v, str) and len(v) >= 8]
-    except Exception:                                      # noqa: BLE001
-        return []
+    except SecretsUnreadable as e:                         # can't check for keys: nothing goes up (review Q6)
+        raise RuntimeRefused("Your keys can't be checked right now (Windows Credential Manager didn't answer), so "
+                             "nothing was sent to Cloudroom. Try again in a moment.") from e
+    except Exception as e:                                 # noqa: BLE001 - any other error: refuse too (review Q40)
+        raise RuntimeRefused("Your keys couldn't be checked, so nothing was sent to Cloudroom. Try again in a "
+                             "moment.") from e
 
 
 def _token_from_keys() -> str:
@@ -59,8 +65,9 @@ class CloudroomRuntime(ExecutionRuntime):
     name = "cloudroom"
 
     def __init__(self, store: JobStore, http, token: Callable[[], str] = _token_from_keys, poll: float = 2.0,
-                 waits: tuple = (2, 5, 15, 30), give_up_after: float = GIVE_UP_AFTER):
+                 waits: tuple = (2, 5, 15, 30), give_up_after: float = GIVE_UP_AFTER, killswitch=None):
         self.store = store
+        self.killswitch = killswitch                       # STOP ALL tells Render to stop every moved task (M7 F11)
         self.http = http                                   # httpx.Client(base_url=the Render address) in the app
         self._token = token
         self.poll = poll
@@ -74,6 +81,9 @@ class CloudroomRuntime(ExecutionRuntime):
         self._lock = threading.Lock()
         self._local = threading.local()                    # which watcher generation this thread is
         self.on_finished: Callable | None = None           # told when a moved task ends (the app: its chat)
+        self.stopping: list = []                           # the background "stop" messages to Render (Q52)
+        if killswitch is not None:
+            killswitch.on_stop(self.stop_all)
 
     # -- what goes up, checked and described (item 2 and the fit check of item 5) -----------------------------------
     def _gather(self, spec: JobSpec) -> tuple[dict, dict, str]:
@@ -195,18 +205,49 @@ class CloudroomRuntime(ExecutionRuntime):
     def status(self, job_id: int):
         return self.store.get_job(job_id)
 
-    def cancel(self, job_id: int, reason: str = "Cancelled by you") -> bool:
+    def cancel(self, job_id: int, reason: str = "Cancelled by you", tell_render: bool = True) -> bool:
         job = self.store.get_job(job_id)
         if job is None or job.state in TERMINAL_STATES:
             return False
-        receipt = job.payload.get("receipt")
-        if receipt:
-            try:
-                self._call("POST", f"/v1/tasks/{receipt['task_id']}/cancel", b"")
-            except Exception:                              # noqa: BLE001 - the laptop's record is cancelled anyway
-                pass
+        with self._lock:
+            self._stop.add(job_id)                         # this laptop stops following (and sending) it at once
         self.store.set_state(job_id, CANCELLED, error=reason)
+        receipt = job.payload.get("receipt")
+        if receipt and tell_render:
+            self._send_cancel(job_id, receipt)
         return True
+
+    def _send_cancel(self, job_id: int, receipt: dict) -> None:
+        """Tell Render to stop the task and keep its answer with the job, so the record says whether it stopped."""
+        answer = "no answer"
+        try:
+            resp = self._call("POST", f"/v1/tasks/{receipt['task_id']}/cancel", b"")
+            if resp.status_code == 200:
+                answer = str((resp.json() or {}).get("state", "unknown"))[:40]
+            else:
+                answer = f"refused ({resp.status_code})"
+        except Exception as e:                             # noqa: BLE001 - the laptop's record is cancelled anyway
+            answer = f"not reached ({type(e).__name__})"
+        self.store.merge_payload(job_id, stop_sent={"answer": answer, "at": time.time()})
+
+    def stop_all(self, reason: str = "") -> int:
+        """STOP ALL: every task moved to Cloudroom is stopped there too, waiting or running (M7 F11)."""
+        why = "Stopped by STOP ALL" + (f": {reason}" if reason else "")
+        to_tell = []
+        for job in self.store.list_unfinished():
+            if job.payload.get("where") == self.name and self.cancel(job.id, why, tell_render=False):
+                to_tell.append((job.id, job.payload.get("receipt")))
+        # this laptop has stopped them all at once; Render is told in the background, so a sleeping or unreachable
+        # Render never holds up the rest of STOP ALL (M7 review Q52)
+        sends = [threading.Thread(target=self._send_cancel, args=(jid, r), daemon=True, name=f"cloudroom-stop-{jid}")
+                 for jid, r in to_tell if r]
+        for t in sends:
+            t.start()
+        self.stopping = sends
+        return len(to_tell)
+
+    def _is_stopped_all(self) -> bool:
+        return bool(self.killswitch is not None and self.killswitch.is_set)
 
     def events(self, job_id: int, after: int = 0) -> list[dict]:
         return self.store.events(job_id, after)
@@ -219,7 +260,7 @@ class CloudroomRuntime(ExecutionRuntime):
     def resume(self, job_id: int) -> bool:
         """Carry on following a moved task after a restart. With a receipt it is never sent again."""
         job = self.store.get_job(job_id)
-        if job is None or job.state != PAUSED or job.payload.get("where") != self.name:
+        if job is None or job.state != PAUSED or job.payload.get("where") != self.name or self._is_stopped_all():
             return False
         self.store.set_state(job_id, PENDING)
         self._watch_in_background(job_id, None)
@@ -305,7 +346,7 @@ class CloudroomRuntime(ExecutionRuntime):
         """Send the task under its request id until a receipt comes back (the server never runs an id twice)."""
         body, task = self._body(job, files_b64)
         for attempt in range(len(self.waits) + 1):
-            if self._stopped(job_id):
+            if self._stopped(job_id) or self._is_stopped_all():
                 return None
             try:
                 resp = self._call("POST", "/v1/tasks", body)
@@ -327,6 +368,11 @@ class CloudroomRuntime(ExecutionRuntime):
                     self.store.merge_payload(job_id, receipt=receipt, remote_seen=[])
                     if self.store.get_job(job_id).state == PENDING:
                         self.store.set_state(job_id, RUNNING, progress="Running in Cloudroom")
+                if self._is_stopped_all() or self.store.get_job(job_id).state in TERMINAL_STATES:
+                    if self.store.get_job(job_id).state not in TERMINAL_STATES:
+                        self.store.set_state(job_id, CANCELLED, error="Stopped by STOP ALL")
+                    self._send_cancel(job_id, receipt)     # it reached Render after the stop: stop it there too
+                    return None
                 return receipt
             why = (resp.json() or {}).get("error", "") if resp.headers.get("content-type", "").startswith(
                 "application/json") else ""

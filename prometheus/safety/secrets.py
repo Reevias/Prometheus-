@@ -41,7 +41,15 @@ def find_secrets(text: str, saved=None) -> list[str]:
     """Names of the kinds of secret found in the text (never the secret itself)."""
     text = text or ""
     found = [label for label, rx in _COMPILED.items() if rx.search(text)]
-    saved = saved if saved is not None else known_secret_values()
+    if saved is None:
+        from prometheus.config import SecretsUnreadable
+
+        try:
+            saved = known_secret_values()
+        except SecretsUnreadable:
+            # never let text out unchecked: Credential Manager couldn't be read and there's no earlier list (Q6)
+            found.append("text that can't be checked right now, because Windows Credential Manager didn't answer")
+            return list(dict.fromkeys(found))
     if any(value and len(value) >= 12 and value in text for value in saved):
         found.append("one of your saved keys")
     return list(dict.fromkeys(found))

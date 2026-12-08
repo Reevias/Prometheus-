@@ -2,7 +2,78 @@
 
 Every bug found and fixed, newest first, so the count is always exact. Add a line for each new one.
 
-**Total fixed: 237** (as of 27 November 2026). M5 accounts for 28 of them (171–198); see `docs/reports/M5_REPORT.md`. M6 accounts for 39 (199–237); see `docs/reports/M6_REPORT.md`.
+**Total fixed: 298** (as of 8 December 2026). M5 accounts for 28 of them (171–198); see `docs/reports/M5_REPORT.md`. M6 accounts for 39 (199–237); see `docs/reports/M6_REPORT.md`. M7 so far: 18 (238–255), from the 7.0 findings in `docs/m7/M7_PLAN.md`.
+
+## 8 December 2026, M7 review fixes (reviewer)
+
+| # | Bug | Fixed by |
+|---|---|---|
+| 298 | Deleting a chat left out of memory still kept its messages on the undo list for 90 days (Q57) | web/routes.py chat delete |
+| 297 | The webhook token sat in settings.json instead of with the other keys (R-19, F28 leftover) | config.py, app.py, server.py, web/routes.py |
+| 296 | A deleted chat's copy in the undo list kept its private messages for 90 days, and Forget everything didn't clear it (Q56) | undo.py, web/pages_v3.py, chats/tasks/system templates |
+| 295 | Stopping Windows Sandbox ended only the launcher, and a timed-out run was not ended at all (Q54) | sandbox.py |
+| 294 | Reading a key over 2560 bytes while it was being saved could join old and new parts (Q47) | safety/keystore.py |
+| 293 | A remembered device opening //other.site on Prometheus was redirected to that other site (Q55) | server.py guard |
+| 292 | An MCP server that failed to start was left running with no owner, and each retry started another (Q53) | connectors/manager.py |
+| 291 | STOP ALL waited for Render (20 s per moved task) before ending PC control; reconnecting Cloudroom added a second stop hook (Q52) | runtime/cloudroom.py, runtime/__init__.py |
+| 290 | A skill from outside reached the AI unmarked through the guide agent (its SKILL.md and reference files) (Q51) | agents/guide.py |
+| 289 | Blanking one entry's hash hid a change to it and a deleted entry before it in the linked record (Q50) | memory/store.py verify_audit |
+| 288 | Approving phone-driven clicks/typing on the laptop or an app install didn't ask for the password again (Q49) | safety/again.py |
+| 287 | Every nightly run that installed an update crashed (NameError), and the nightly jobs stopped until a restart (Q48) | daily.py |
+| 286 | Deleting a chat or task, removing a skill, moving a calendar event, writing over an export and restoring over Documents could not be undone (Q19) | undo.py, web/routes.py, web/pages_v3.py, agents/google_agent.py, connectors/google.py, backup.py |
+| 285 | A program that an MCP server, a git clone or a sandbox run started in its own session (setsid) escaped STOP ALL and kept running after the clone ended (Q18) | sandbox.py, agents/repo_scout.py, connectors/mcp_client.py: every one is marked and the whole marked family is ended |
+| 284 | Two Windows tests failed now and then: the click-through started before its server answered, and a cancelled step's programs could outlive taskkill's 5 s (Q31) | The click-through waits up to 30 s and checks the port; on Windows the Job Object is closed before taskkill |
+| 283 | After a password change in a terminal, the "password again" checks (Resume, approvals, key changes) still took the old password (Q46) | They use the password in use now; test |
+| 282 | If finding the chat's project failed, the check point used the looser rules (failed open) (Q29) | Fails closed for tools a project can turn off, and is recorded; test |
+| 281 | With no step to match (quick path, automations), one yes let the next call with any inputs run (Q28) | Refused when the step can't be found, and recorded; test |
+| 280 | A step using the same asking tool twice stopped again on the second use and could never finish (Q27) | One yes covers the whole run of that step; test |
+| 279 | A key longer than 2560 bytes (CALENDAR_LINKS, GOOGLE_CLIENT) couldn't be saved on Windows at all (Q22) | Split over NAME, NAME#2… and joined again when read; tests (Windows round trip on GitHub's windows-latest) |
+| 278 | A Credential Manager read error silently fell back to an old value in .env, and nobody was told (Q23) | The key name and error are logged once; after the move, .env isn't used instead; test |
+| 277 | In tests, a key save could be recorded into another test's store (KEY_RECORDER left over) (Q38) | Each test starts without a recorder; test |
+| 276 | Keys restored from a backup into .env skipped the name and value checks and dropped the file's comments (Q37) | Same checks as Settings (`checked_secret`); comments kept; test |
+| 275 | A key that can never move to Credential Manager was recorded and told on every start (Q36) | Told once; again only when the failed keys change; test |
+| 274 | A password typed in the chat ("check if <password> has been pwned", or a long message) was saved and could reach an AI (Q24) | Such messages get the Security page answer, never reach an AI, and are saved as "(hidden: possible password)"; test |
+| 273 | Any key-reading error other than Credential Manager not answering still sent a Cloudroom task with no key check (Q40) | Refused on any error; test |
+| 272 | The leak check still sent its request while STOP ALL was on (Q25) | Refused with the usual stopped message; test |
+| 271 | The A27 attack test could read the child's pid file before the number was written (flaky) (Q42) | Waits for a number in the pid file (5 s); 5 runs pass |
+| 270 | A password changed with prometheus init while Prometheus ran didn't take effect: the old one kept working and open sessions stayed (Q41) | Login checks the current password; a change ends open sessions at once; test |
+| 269 | check_url let through links with a user name and password in them (Q43) | Such links are refused; test with a host that resolves |
+| 268 | A one-time yes to send the screen to a cloud AI could be used from another chat, the phone or an automation (Q45) | The yes counts only in the chat it was given in; test |
+| 267 | Restoring an older backup brought back devices the owner had removed (devices.json was backed up) (Q21) | devices.json is left out of backups and skipped on restore; tests |
+| 266 | Logging in through a remembered device wasn't written in the record (Q20) | Recorded as "login" with the device name and "remembered device"; test |
+| 265 | Screen-agent screenshots could go to a cloud AI with no ask (Q12) | A local vision model needs no ask; a cloud one only after a yes (once, or always on a typed request); test |
+| 264 | The news digest could send topics taken from the owner's private files to a web search (Q11) | Refused when the topics came from private files; test |
+| 263 | Opening `/push/key` made and saved the phone-notification keys, and opening `/voice/preview` spent ElevenLabs credit: a link could trigger them (Q10) | Both are POST with the CSRF check now; the two buttons send it |
+| 262 | `prometheus init` replaced the password without the old one and recorded nothing (Q9) | It asks for the current password first (`--reset` for a forgotten one, which says what it does); every change is recorded |
+| 261 | Removing a remembered device or "log out everywhere" was recorded without saying which device (Q7) | The device's name (or every name, for log out everywhere) is in the activity row |
+| 260 | If Windows Credential Manager couldn't be listed for a moment, the secret scanner forgot every saved key and could let one out (Cloudroom uploads too) (Q6) | The last good list is kept in memory and used; with none, outgoing text and Cloudroom uploads are refused with a plain reason |
+| 259 | A second Prometheus run with another data folder (PROMETHEUS_HOME) read, overwrote and deleted the owner's real keys: one name prefix for the whole Windows account (Q5) | The usual data folder keeps `Prometheus/`; any other folder gets `Prometheus-<hash of its path>/` |
+| 258 | Saving, deleting or moving a key wasn't recorded anywhere (Q3) | Every save and delete writes one activity row with the key's name only (never the value); the move at start writes one row with the names |
+| 257 | Backups made after the key move held no keys, so restoring on a new PC lost every key without a warning (Q2) | The keys go into the backup sealed with the backup key (never plain, not even in the temporary zip) and go back into Credential Manager on restore |
+| 256 | Keys left in `.env` (a new install, an update, a restored backup) were never moved into Windows Credential Manager: the move only ran in tests (Q1) | It runs once at start (laptop only), records the key names moved, and says "Moved N keys" once |
+
+## 4 December 2026, M7 bugs from the 7.0 findings (18)
+
+| # | Bug | Fixed by |
+|---|---|---|
+| 255 | Switching the AI model after a yes had no $1 in / $4 out check (F30) | The switch refuses a model whose known price is over the line, even after the yes |
+| 254 | The photo-sort "always allow" never matched again after a restart: its key used Python's `hash()`, which changes every start (F30) | A fixed checksum (CRC32) of the plan |
+| 253 | A bank SMS sent to the webhook wrote money rows with nothing in the activity log (F28) | Each one is recorded (sender, result) |
+| 252 | Just opening Settings made a webhook address and so switched the webhook on (F28) | Only the "Make an address" button makes one (and it now needs your password) |
+| 251 | Behind the cloud copy's proxy, a password guesser could dodge the 5-tries limit by sending a new made-up `X-Forwarded-For` each time (F24) | The limiter uses the value the proxy itself adds (the last one) |
+| 250 | A skill added from outside (a repo, the skills library) reached the AI as plain orders: its description in the planner's list and its whole SKILL.md (F23) | Descriptions are marked as outside text; the SKILL.md is fenced as advice that can't change the rules |
+| 249 | Other apps' (MCP) tool descriptions and tool lists reached the AI unmarked (F23) | Marked as outside text |
+| 248 | Issue and pull-request titles on the owner's own repo were not marked as outside text, though anyone can open one (F23) | Marked like any other repo's |
+| 247 | A result coming back from Cloudroom sat in the chat history unmarked, so the next request treated it as the owner's words (F23) | Marked as outside text |
+| 246 | "Remember…/forget…" memory commands changed memory with nothing in the activity log (F18) | Each is recorded |
+| 245 | While stopped, a standing goal that came due was dropped for good, a new request still ran, and the skills library still refreshed (F16) | The goal waits 5 minutes and tries again; requests say "press Resume first"; the refresh skips |
+| 244 | While stopped, buttons still started new things: voice, adding or enabling apps, phone pairing, cloud sync, Backup now, skills, candidates, undo, connections (F15) | Each refuses with "Everything is stopped… Press Resume first" |
+| 243 | STOP ALL didn't stop the nightly jobs between jobs, a Drive backup upload between pieces, or the Cloudroom storage queue (F14) | Each checks for the stop and ends cleanly |
+| 242 | An approved big recycle or copy kept going after STOP ALL; a cut-off copy wasn't in the undo journal (F13) | They check between files; a partial copy is journalled so it can be undone |
+| 241 | The Windows sandbox's Job Object handle was never closed (F30) | Closed when the script ends |
+| 240 | MCP servers (other apps) started with every key in Prometheus's environment (F12) | They get the environment without keys and passwords |
+| 239 | Programs started outside child agents (sandboxed scripts, git clones, MCP servers, Windows Sandbox) weren't on STOP ALL's list, so they kept running (F12) | All are tracked and ended by STOP ALL; on Linux each gets its own process group |
+| 238 | STOP ALL didn't reach Cloudroom: a task on Render kept running and a result arriving after the stop was still used (F11) | STOP ALL sends a signed cancel to Render for every unfinished task and drops late results; Resume is refused while stopped |
 
 ## 27 November 2026, M6 open items (5)
 

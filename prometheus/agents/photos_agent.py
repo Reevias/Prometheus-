@@ -1,6 +1,8 @@
 """Finds photos by what they show or the text in them, and sorts them into folders (asked first)."""
 from __future__ import annotations
 
+import zlib
+
 from prometheus import photos
 from prometheus.agents.base import Agent, AgentContext, StepResult, register
 
@@ -44,7 +46,7 @@ class PhotosAgent(Agent):
                 return StepResult("done", f"There are no read photos left to sort. ({status}.)")
             parts = ", ".join(f"{folder} {len(v)}" for folder, v in sorted(plan.items(), key=lambda kv: -len(kv[1])))
             return ctx.ask("photo_sort", f"Move {total} photos into folders in Pictures ({parts})", {"plan": plan},
-                           exact=f"sort:{total}:{hash(parts)}",
+                           exact=f"sort:{total}:{zlib.crc32(parts.encode())}",    # hash() changes every start (M7 F30)
                            waiting=f"I'd move {total} photos into folders in Pictures: {parts}. Go ahead? "
                                    "(Answer below; it can be undone on the History page.)")
         return StepResult("failed", "I can: find, sort, status.")

@@ -17,6 +17,7 @@ from markupsafe import Markup, escape
 
 from prometheus.app import Services, apply_settings
 from prometheus.auth import verify_password
+from prometheus.safety.killswitch import STOPPED_ACTION
 from prometheus.catalog import catalog_updated, load_catalog
 from prometheus.web.download import attachment
 from prometheus.memory.store import MARK_END, MARK_START
@@ -41,6 +42,9 @@ def _leave() -> None:
 def register_routes(app: FastAPI, services: Services) -> None:
     templates = Jinja2Templates(directory=str(WEB / "templates"))
     templates.env.filters["md"] = render_message
+    from prometheus.safety.again import RISKY_KINDS
+
+    templates.env.globals["risky_kinds"] = RISKY_KINDS        # these asks need the password again (M7)
     templates.env.filters["marked"] = lambda t: Markup(str(escape(t)).replace(MARK_START, "<mark>")
                                                        .replace(MARK_END, "</mark>"))
     from prometheus.web.polish import step_inputs, step_status, who_answered
@@ -378,6 +382,10 @@ def register_routes(app: FastAPI, services: Services) -> None:
                                  f"{'s' if len(running) != 1 else ''} running. Remove it and cancel "
                                  f"{'them' if len(running) != 1 else 'it'}?"}, status_code=409)
         stopped = own_agents.stop_jobs(services.jobs, getattr(services.graphs, "runner", None), services.graphs, running)
+        from prometheus import undo
+
+        spec = next(s for s in own_agents.specs(services.settings) if s.get("name") == name)
+        undo.record(store, "own_agent", f"removed own agent: {name}", {"spec": dict(spec)})
         own_agents.delete(services.settings, name)
         own_agents.mark_removed(name)                     # a run still going in a chat stops at its next round
         own_apply()
@@ -587,7 +595,7 @@ def register_routes(app: FastAPI, services: Services) -> None:
         title = dict(store.chats()).get(chat_id, "")
         if text and title in PLACEHOLDERS and not store.messages(chat_id) and store.chat_named_by(chat_id) != "user":
             store.rename_chat(chat_id, quick_title(text))
-        services.start_task(chat_id, attachments.request_text(text, saved))
+        services.start_task(chat_id, attachments.request_text(text, saved), typed=True)   # the owner typed it
         return {"chat_id": chat_id, "url": f"/c/{chat_id}"}
 
     @app.post("/api/v3/chats/{chat_id}/messages/{message_id}/delete")
@@ -673,6 +681,7 @@ def register_routes(app: FastAPI, services: Services) -> None:
     @app.post("/api/v3/chats/{chat_id}/stop")
     def api_v3_stop(chat_id: int):
         services.orchestrator.request_stop(chat_id)
+        store.audit("user", "chat_stop", {"chat": chat_id})           # M7 F18
         return {"stopping": chat_id in services.running}
 
     @app.post("/api/v3/quick-actions")
@@ -751,7 +760,7 @@ def register_routes(app: FastAPI, services: Services) -> None:
     def show_chat(chat_id: int):
         return RedirectResponse(f"/c/{chat_id}", status_code=303)      # the old screen's new home (M2.4)
 
-    @app.get("/push/key")
+    @app.post("/push/key")              # POST + CSRF: it can make and save the keys (M7 review Q10)
     def push_key():
         from prometheus.phone import vapid_keys
 
@@ -794,6 +803,13 @@ def register_routes(app: FastAPI, services: Services) -> None:
         if chat_id in services.running:
             return Response("Stop the running task first (STOP ALL), then delete the chat.", status_code=409)
         if chat_id in dict(store.chats()):
+            from prometheus import undo
+
+            title = dict(store.chats())[chat_id]
+            if chat_id not in (getattr(services.settings, "memory_off_chats", None) or []):
+                # a chat left out of memory is never kept, not even for undo (review Q57)
+                undo.record(store, "chat", f"deleted the chat \u201c{title[:80]}\u201d",       # M7 review Q19
+                            {"chat_id": chat_id, "rows": undo.snapshot_chat(store, chat_id)})
             topics = store.delete_chat(chat_id)
             if services.archive:
                 services.archive.forget(chat_id, topics)
@@ -851,13 +867,19 @@ def register_routes(app: FastAPI, services: Services) -> None:
         return RedirectResponse("/v3/approvals", status_code=303)      # the old screen's new home (M2.4)
 
     @app.post("/ask/{approval_id}", response_class=HTMLResponse)
-    def answer_ask(request: Request, approval_id: int, decision: str = Form(...)):
+    def answer_ask(request: Request, approval_id: int, decision: str = Form(...), password: str = Form("")):
         """A small yes/no in the chat. allow = this exact thing from now on, in every chat; always = its whole
         site or folder; deny = no."""
         chat_id, inline = store.approval_chat(approval_id)
         if not inline:
             return Response(status_code=404)
         approved = decision in ("allow", "always")
+        from prometheus.safety import again
+
+        if approved and store.approval(approval_id).kind in again.RISKY_KINDS:    # laptop control: password again
+            status, said = again.check(request, services, password, "approve " + store.approval(approval_id).kind)
+            if status:
+                return Response(said, status_code=status)
         result = services.approvals.resolve(approval_id, approved=approved,
                                             remember={"allow": "exact", "always": "broad"}.get(decision, ""))
         from prometheus.safety.approvals import STOPPED_MESSAGE
@@ -873,6 +895,12 @@ def register_routes(app: FastAPI, services: Services) -> None:
 
     @app.post("/settings/allowed/{rule_id}/remove", response_class=HTMLResponse)
     def remove_allowed(request: Request, rule_id: int):
+        from prometheus import undo
+
+        rule = next((r for r in store.allow_rules() if r["id"] == rule_id), None)
+        if rule is not None:
+            undo.record(store, "allow_rule", f"removed always-allowed: {rule['label'][:80]}",
+                        {"kind": rule["kind"], "key": rule["key"], "label": rule["label"]})
         store.remove_allow_rule(rule_id)
         store.audit("user", "allow_rule_removed", {"id": rule_id})
         return settings_page(request, saved=True)
@@ -1084,12 +1112,11 @@ def register_routes(app: FastAPI, services: Services) -> None:
         bad_places = {f: extra_root_problem(f, services.home) for f in s.extra_folders}
         bad_places = {f: why for f, why in bad_places.items() if why}
         allowed_rules = store.allow_rules()
-        if not s.webhook_token:
-            import secrets as _secrets
+        # only the "Make an address" button makes one: opening Settings used to switch the webhook on (M7 F28)
+        from prometheus.config import webhook_token
 
-            s.webhook_token = _secrets.token_urlsafe(24)
-            save_settings(s)
-        webhook_url = f"http://127.0.0.1:{s.port}/hooks/{s.webhook_token}"
+        hook = webhook_token(s)
+        webhook_url = f"http://127.0.0.1:{s.port}/hooks/{hook}" if hook else ""
         from prometheus.agents import apps_agent
         from prometheus.connectors.email_box import help_for
 
@@ -1157,7 +1184,10 @@ def register_routes(app: FastAPI, services: Services) -> None:
                            indent=2)
 
     @app.post("/settings/mcp-token", response_class=HTMLResponse)
-    def new_mcp_token(request: Request):
+    def new_mcp_token(request: Request, password: str = Form("")):
+        denied = _again(request, password, "new MCP key")
+        if denied is not None:
+            return denied
         from prometheus.config import set_secret
         from prometheus.mcp_server import TOKEN_KEY
 
@@ -1189,10 +1219,14 @@ def register_routes(app: FastAPI, services: Services) -> None:
              anthropic_model: str | None = Form(None), allow_lan: str = Form(""), allow_lan_form: str = Form(""),
              openrouter_model: str | None = Form(None), openrouter_fast_model: str | None = Form(None),
              github_repo: str | None = Form(None), step_tries: str | None = Form(None),
-             task_budget_usd: str | None = Form(None)):
+             task_budget_usd: str | None = Form(None), password: str = Form("")):
         """The small settings forms (spending, models, GitHub, Wi-Fi) all post here. A field that isn't sent stays as
         it was, so each form changes only its own settings (Settings redesign, 21 Nov 2026)."""
         cur = services.settings
+        if allow_lan_form and allow_lan and not cur.allow_lan:     # opening Prometheus to the home network (M7)
+            denied = _again(request, password, "allow_lan on")
+            if denied is not None:
+                return denied
         try:
             budget = float(budget_usd) if budget_usd is not None and budget_usd.strip() else cur.budget_usd
             if not 0 <= budget <= 1000:
@@ -1228,6 +1262,15 @@ def register_routes(app: FastAPI, services: Services) -> None:
         apply_settings(services)
         store.audit("user", "settings", {"budget_usd": budget, "allow_lan": new.allow_lan})
         return settings_page(request, saved=True)
+
+    def _again(request: Request, password: str, what: str):
+        """Password again for security settings (M7): None when right, else the Settings page with the reason."""
+        from prometheus.safety import again
+
+        status, said = again.check(request, services, password, what)
+        if not status:
+            return None
+        return HTMLResponse(said, status_code=429) if status == 429 else settings_page(request, status, error=said)
 
     def _password_ok(password: str) -> bool:
         return bool(services.settings.password_hash) and verify_password(password, services.settings.password_hash)
@@ -1359,6 +1402,8 @@ def register_routes(app: FastAPI, services: Services) -> None:
 
     @app.post("/settings/voice", response_class=HTMLResponse)
     def set_voice(request: Request, on: str = Form("")):
+        if on and services.killswitch.is_set:            # the mic doesn't come back while stopped (M7 F15)
+            return settings_page(request, 423, notice=STOPPED_ACTION)
         s = services.settings
         s.voice_enabled = bool(on)
         save_settings(s)
@@ -1372,6 +1417,8 @@ def register_routes(app: FastAPI, services: Services) -> None:
 
     @app.post("/settings/voice/setup", response_class=HTMLResponse)
     def voice_setup(request: Request):
+        if services.killswitch.is_set:                   # nothing new starts while stopped (M7 F15)
+            return settings_page(request, 423, notice=STOPPED_ACTION)
         if services.voice is not None:
             services.voice.services.settings.voice_enabled = True
             save_settings(services.settings)
@@ -1381,6 +1428,8 @@ def register_routes(app: FastAPI, services: Services) -> None:
 
     @app.post("/settings/voice/speech", response_class=HTMLResponse)
     def voice_speech(request: Request, speech: str = Form(...)):
+        if services.killswitch.is_set:                   # nothing new starts while stopped (M7 F15)
+            return settings_page(request, 423, notice=STOPPED_ACTION)
         from prometheus.voice.engines import SPEECH
 
         if speech not in SPEECH:
@@ -1413,8 +1462,8 @@ def register_routes(app: FastAPI, services: Services) -> None:
         store.audit("user", "voice_name", {"name": name})
         return settings_page(request, saved=True)
 
-    @app.get("/voice/preview")
-    def voice_preview(engine: str = "eleven", voice: str = ""):
+    @app.post("/voice/preview")         # POST + CSRF: it spends ElevenLabs credit and writes files (Q10)
+    def voice_preview(engine: str = Form("eleven"), voice: str = Form("")):
         """A short sample of a voice, to hear it before choosing it. Errors come back as plain text to show."""
         from prometheus.config import data_dir
 
@@ -1618,6 +1667,8 @@ def register_routes(app: FastAPI, services: Services) -> None:
     @app.post("/settings/apps", response_class=HTMLResponse)
     def add_app(request: Request, name: str = Form(...), target: str = Form(...), secret: str = Form(""),
                 password: str = Form("")):
+        if services.killswitch.is_set:                   # nothing new starts while stopped (M7 F15)
+            return settings_page(request, 423, notice=STOPPED_ACTION)
         from prometheus.connectors.manager import NAME, secret_name
 
         denied = _key_gate(request, password)
@@ -1648,6 +1699,9 @@ def register_routes(app: FastAPI, services: Services) -> None:
 
     @app.post("/settings/apps/{name}/toggle", response_class=HTMLResponse)
     def toggle_app(request: Request, name: str):
+        if services.killswitch.is_set and any(e.get("name") == name and not e.get("enabled")
+                                              for e in services.settings.mcp_servers):
+            return settings_page(request, 423, notice=STOPPED_ACTION)     # switching one on starts it (M7 F15)
         from prometheus.agents import apps_agent
 
         for e in services.settings.mcp_servers:
@@ -1751,6 +1805,8 @@ def register_routes(app: FastAPI, services: Services) -> None:
 
     @app.post("/settings/phone/pair", response_class=HTMLResponse)
     def phone_pair(request: Request, target: str = Form(""), code: str = Form("")):
+        if services.killswitch.is_set:                   # nothing new starts while stopped (M7 F15)
+            return settings_page(request, 423, notice=STOPPED_ACTION)
         from prometheus.connectors.android import Phone, PhoneError
 
         try:
@@ -1761,6 +1817,8 @@ def register_routes(app: FastAPI, services: Services) -> None:
 
     @app.post("/settings/phone/connect", response_class=HTMLResponse)
     def phone_connect(request: Request, target: str = Form("")):
+        if services.killswitch.is_set:                   # nothing new starts while stopped (M7 F15)
+            return settings_page(request, 423, notice=STOPPED_ACTION)
         from prometheus.connectors.android import Phone, PhoneError
 
         try:
@@ -1816,6 +1874,8 @@ def register_routes(app: FastAPI, services: Services) -> None:
 
     @app.post("/settings/cloud", response_class=HTMLResponse)
     def save_cloud(request: Request, url: str = Form(""), key: str = Form(""), password: str = Form("")):
+        if services.killswitch.is_set:                   # nothing new starts while stopped (M7 F15)
+            return settings_page(request, 423, notice=STOPPED_ACTION)
         denied = _key_gate(request, password)
         if denied is not None:
             return denied
@@ -1836,6 +1896,8 @@ def register_routes(app: FastAPI, services: Services) -> None:
 
     @app.post("/settings/cloud/sync", response_class=HTMLResponse)
     def cloud_sync_now(request: Request):
+        if services.killswitch.is_set:                   # nothing new starts while stopped (M7 F15)
+            return settings_page(request, 423, notice=STOPPED_ACTION)
         said = services.sync.once() if services.sync is not None else ""
         return settings_page(request, notice=said or "Add the cloud address and sync key first.")
 
@@ -1860,6 +1922,8 @@ def register_routes(app: FastAPI, services: Services) -> None:
 
     @app.post("/settings/backup/now", response_class=HTMLResponse)
     def backup_now(request: Request):
+        if services.killswitch.is_set:                   # nothing new starts while stopped (M7 F15)
+            return settings_page(request, 423, notice=STOPPED_ACTION)
         import threading as _th
 
         from prometheus import backup
@@ -1868,8 +1932,10 @@ def register_routes(app: FastAPI, services: Services) -> None:
             try:
                 store.kv_set("backup_error", "")
                 backup.run(services)
+                store.audit("user", "backup_now", {"ok": True})                    # M7 F18
             except Exception as e:
                 store.kv_set("backup_error", f"{type(e).__name__}: {str(e)[:200]}")
+                store.audit("user", "backup_now", {"ok": False, "error": type(e).__name__})
 
         from prometheus.runtime import start_job
 
@@ -1953,10 +2019,16 @@ def register_routes(app: FastAPI, services: Services) -> None:
         return settings_page(request, saved=True)
 
     @app.post("/settings/webhook/new", response_class=HTMLResponse)
-    def new_webhook(request: Request):
+    def new_webhook(request: Request, password: str = Form("")):
+        denied = _again(request, password, "new webhook address")
+        if denied is not None:
+            return denied
         import secrets as _secrets
 
-        services.settings.webhook_token = _secrets.token_urlsafe(24)
+        from prometheus.config import set_secret
+
+        set_secret("WEBHOOK_TOKEN", _secrets.token_urlsafe(24))     # kept with the keys, not in settings.json (R-19)
+        services.settings.webhook_token = ""
         save_settings(services.settings)
         store.audit("user", "webhook_new", {})
         return settings_page(request, saved=True)
@@ -2077,11 +2149,16 @@ def register_routes(app: FastAPI, services: Services) -> None:
         save_settings(services.settings)
         if services.voice is not None:          # Stop all switches the microphone off too (laptop test)
             services.voice.stop()
-        store.audit("user", "kill", {})
+        store.audit("user", "kill", {"stopped": services.killswitch.last_report[:40]})
         return HTMLResponse("")
 
     @app.post("/kill/reset")
-    def kill_reset():
+    def kill_reset(request: Request, password: str = Form("")):
+        from prometheus.safety import again
+
+        status, said = again.check(request, services, password, "resume after Stop all")    # M7: password again
+        if status:
+            return JSONResponse({"error": said}, status_code=status)
         services.killswitch.reset()
         services.settings.paused = False
         save_settings(services.settings)
@@ -2091,7 +2168,11 @@ def register_routes(app: FastAPI, services: Services) -> None:
         return HTMLResponse("")
 
     @app.post("/settings/paid-yes", response_class=HTMLResponse)
-    def set_paid_yes(request: Request, on: str = Form("")):
+    def set_paid_yes(request: Request, on: str = Form(""), password: str = Form("")):
+        if not on and services.settings.paid_needs_yes:          # paid AI without asking: password again (M7)
+            denied = _again(request, password, "paid AI without asking")
+            if denied is not None:
+                return denied
         services.settings.paid_needs_yes = bool(on)
         save_settings(services.settings)
         apply_settings(services)
@@ -2104,6 +2185,13 @@ def register_routes(app: FastAPI, services: Services) -> None:
 
         if key not in BY_KEY:
             return settings_page(request, 400, key_error="Unknown feature.")
+        from prometheus import features as _features
+        from prometheus import undo
+
+        old = _features.on(services.settings, key)
+        if old != bool(on):
+            undo.record(store, "feature", f"switched {'on' if on else 'off'}: {BY_KEY[key].label}",
+                        {"key": key, "old": old})
         set_on(services.settings, key, bool(on))
         save_settings(services.settings)
         apply_settings(services)

@@ -147,18 +147,98 @@ def _created(pid: int) -> float | None:
         return None
 
 
-def track(pid: int, pgid: int | None = None, win_job=None) -> int | None:
-    """Write down a program a child agent started (the terminal calls this). Returns a token for untrack()."""
+TAG_VAR = "PROMETHEUS_PROGRAM_TAG"     # Linux: every process a tracked program starts inherits this mark (M7 F21)
+
+
+def new_tag() -> str:
+    """A fresh mark for one program (put in its environment as TAG_VAR before it starts)."""
+    import secrets
+
+    return secrets.token_hex(8)
+
+
+def cap_memory_posix(pid: int, cap: int | None) -> bool:
+    """Linux: the most memory the program (and whatever it starts after this) may reserve. Windows uses the Job
+    Object's cap instead. Per process, not for the whole tree like Windows (written in docs/risks)."""
+    if not cap or sys.platform == "win32":
+        return False
+    try:
+        import resource
+
+        resource.prlimit(pid, resource.RLIMIT_AS, (int(cap), int(cap)))
+        return True
+    except (AttributeError, OSError, ValueError):     # not Linux, or the program already ended
+        return False
+
+
+def _descendants(pid: int, created: float | None) -> list:
+    """Only when `pid` is still the same program (its start time matches): a reused pid's children are never hit."""
+    if created is None:
+        return []
+    try:
+        import psutil
+
+        p = psutil.Process(pid)
+        if abs(p.create_time() - created) > 0.01:
+            return []
+        return p.children(recursive=True)
+    except Exception:                    # noqa: BLE001 - already gone, or psutil missing: nothing more to find
+        return []
+
+
+def _tagged(tag: str) -> list:
+    """Every process of this user still carrying the program's mark, even one that left its process group with
+    setsid() and whose parent already ended (A27)."""
+    try:
+        import psutil
+    except ImportError:
+        return []
+    me, uid, out = os.getpid(), os.getuid(), []
+    for p in psutil.process_iter(["pid", "uids"]):
+        try:
+            if p.pid == me or (p.info.get("uids") and p.info["uids"].real != uid):
+                continue
+            if p.environ().get(TAG_VAR) == tag:
+                out.append(p)
+        except Exception:                # noqa: BLE001 - ended meanwhile, or not ours to read
+            continue
+    return out
+
+
+def end_tree_posix(pid: int, pgid: int | None, tag: str | None = None, created: float | None = None) -> None:
+    """Linux/macOS: end the program, its process group, every process below it (also ones that called setsid()),
+    and every process still carrying its mark (F21)."""
+    below = _descendants(pid, created)   # read before anything is killed: afterwards the links are gone
+    if pgid is not None and pgid != os.getpgrp():
+        try:
+            os.killpg(pgid, signal.SIGKILL)
+        except (ProcessLookupError, PermissionError):
+            pass
+    else:
+        try:
+            os.kill(pid, signal.SIGKILL)
+        except (ProcessLookupError, PermissionError):
+            pass
+    for p in below + (_tagged(tag) if tag else []):
+        try:
+            if p.pid != os.getpid():
+                p.kill()                 # psutil checks the start time first, so a reused pid is never hit
+        except Exception:                # noqa: BLE001 - already ended
+            pass
+
+
+def track(pid: int, pgid: int | None = None, win_job=None, tag: str | None = None) -> int | None:
+    """Write down a program Prometheus started (the terminal, the sandbox, git, MCP servers call this), so Stop all
+    can end it. Inside a child agent it also goes in the job's record. Returns a token for untrack()."""
     jid, store = _current_child()
-    if jid is None:
-        return None
     token = next(_TOKENS)
     entry = {"job_id": jid, "pid": pid, "pgid": pgid, "win_job": win_job, "created": _created(pid), "store": store,
-             "attempt": CURRENT_ATTEMPT.get()}
+             "attempt": CURRENT_ATTEMPT.get(), "tag": tag}
     with _PROGRAMS_LOCK:
         _PROGRAMS[token] = entry
-        progs = _programs_of(jid)
-    _save(store, jid, progs)                 # written after letting go of the lock (see _PROGRAMS_LOCK)
+        progs = _programs_of(jid) if jid is not None else None
+    if jid is not None:
+        _save(store, jid, progs)             # written after letting go of the lock (see _PROGRAMS_LOCK)
     if _KILLSWITCH is not None and getattr(_KILLSWITCH, "is_set", False):
         _end(entry)                          # started while everything is stopped: it doesn't get to run
     return token
@@ -170,7 +250,7 @@ def untrack(token: int | None) -> None:
     with _PROGRAMS_LOCK:
         entry = _PROGRAMS.pop(token, None)
         progs = _programs_of(entry["job_id"]) if entry is not None else None
-    if entry is not None:
+    if entry is not None and entry["job_id"] is not None:
         _save(entry["store"], entry["job_id"], progs)
 
 
@@ -194,19 +274,14 @@ def _end(entry: dict) -> None:
 
     pid, pgid, job = entry["pid"], entry.get("pgid"), entry.get("win_job")
     if sys.platform == "win32":
-        # the program's own process is ended first (its owner still holds its handle, so the pid can't have been
-        # reused yet), then the Job Object is closed, which ends whatever is left of the tree (kill-on-close)
-        kill_process_tree(pid)
+        # the Job Object is closed first: kill-on-close ends the whole tree at once, even when the machine is busy
+        # (review Q31: taskkill /T alone could take its full 5 s and leave the children). Then taskkill ends anything
+        # outside the job; its owner still holds the program's handle, so the pid can't have been reused yet.
         if job is not None:
             job.close()
+        kill_process_tree(pid)
         return
-    if pgid is not None and pgid != os.getpgrp():
-        try:
-            os.killpg(pgid, signal.SIGKILL)
-            return
-        except (ProcessLookupError, PermissionError):
-            pass
-    kill_process_tree(pid)
+    end_tree_posix(pid, pgid, entry.get("tag"), entry.get("created"))
 
 
 def end_job(job_id: int, attempt: int | None = None) -> int:
@@ -229,9 +304,15 @@ def end_all(reason: str = "") -> int:
     return len(entries)
 
 
+def stop_requested() -> bool:
+    """True while Stop all is on (for code that waits on something it can't track, like Windows Sandbox)."""
+    return bool(_KILLSWITCH is not None and getattr(_KILLSWITCH, "is_set", False))
+
+
 def running_programs() -> dict[int, dict]:
     with _PROGRAMS_LOCK:
-        return {k: {kk: vv for kk, vv in v.items() if kk not in ("win_job", "store")} for k, v in _PROGRAMS.items()}
+        return {k: {kk: vv for kk, vv in v.items() if kk not in ("win_job", "store", "tag")}
+                for k, v in _PROGRAMS.items()}
 
 
 _KILLSWITCH = None

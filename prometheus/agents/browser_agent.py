@@ -15,7 +15,8 @@ class BrowserAgent(Agent):
                    "role, name and state with a short id like e12), type (field = its label or placeholder, text), click "
                    "(label = the button or link text), type, click or select (ref = an id from the last snapshot; "
                    "select also takes text = the option), login (when the page asks for a password: the owner types it). "
-                   "Read the page before typing or clicking. Paying or ordering waits on the Approvals page; "
+                   "Read the page before typing or clicking. Typing and choosing are asked in the chat (the owner can allow a "
+                   "whole site); paying or ordering waits on the Approvals page; "
                    "signing in, submitting, sending or posting is asked in the chat.")
     tools = {"web_fetch"}
     accepts_private = False
@@ -52,7 +53,7 @@ class BrowserAgent(Agent):
             if action in ("type", "click", "select") and "ref" in inputs:
                 return self._by_ref(action, str(inputs.get("ref") or ""), str(inputs.get("text") or ""), ctx)
             if action == "type":
-                return StepResult("done", SESSION.type(str(inputs.get("field") or ""), str(inputs.get("text") or "")))
+                return self._ask_to_type(ctx, str(inputs.get("field") or ""), str(inputs.get("text") or ""))
             if action == "click":
                 label = str(inputs.get("label") or inputs.get("text") or "").strip()
                 info = SESSION.inspect(label)              # the real element, not the AI's words
@@ -80,12 +81,34 @@ class BrowserAgent(Agent):
 
 
     @staticmethod
+    def _ask_to_type(ctx: AgentContext, field: str, text: str, ref: str = "", select: bool = False) -> StepResult:
+        """M7 round 4 (A2, F2): typing or choosing in a page waits for a yes in the chat. A page can read what is typed
+        before anything is sent, and the words may come from the owner's own text. "Always" can be given per site."""
+        from zlib import crc32
+
+        from prometheus.safety.secrets import secret_problem
+
+        problem = secret_problem(text)
+        if problem:                          # never queued: the approval would keep it (passwords use "login")
+            return StepResult("failed", problem)
+        check = getattr(SESSION, "check_field", None)
+        if check is not None and not select:
+            check(label=field, ref=ref)      # a missing or password field fails now, before anyone is asked
+        host = str(getattr(SESSION, "current_host", lambda: "")() or "this page")
+        where = ref or field
+        verb = "choose" if select else "type"
+        shown = text if len(text) <= 200 else text[:197] + "..."
+        payload = {"field": field, "ref": ref, "text": text, "host": host, "select": select}
+        return ctx.ask("browser_type", f"In the browser on {host}, {verb} into '{where}': {shown}", payload,
+                       exact=f"{verb}:{host}:{where.lower()}:{crc32(text.encode('utf-8'))}", broad=f"type:{host}",
+                       broad_label=f"Typing and choosing on {host}",
+                       waiting=f"{verb.capitalize()} into '{where}' on {host}? Answer below in the chat.")
+
+    @staticmethod
     def _by_ref(action: str, ref: str, text: str, ctx: AgentContext) -> StepResult:
         """Acts on an element by its snapshot id. The click rules are decided on what the element really is."""
-        if action == "type":
-            return StepResult("done", SESSION.type_ref(ref, text))
-        if action == "select":
-            return StepResult("done", SESSION.select_ref(ref, text))
+        if action in ("type", "select"):
+            return BrowserAgent._ask_to_type(ctx, "", text, ref=ref, select=action == "select")
         info = SESSION.inspect_ref(ref)
         label = info.get("name") or ref
         kind = kind_of_click(label, info)
@@ -109,6 +132,21 @@ def click_handler(payload: dict) -> str:
         if payload.get("ref"):          # an id from a snapshot: only if it is still the same element
             return SESSION.click_ref(str(payload["ref"]), expect_name=str(payload.get("label", "")))
         return SESSION.click(str(payload.get("label", "")), exact=True)
+    except BrowserError as e:
+        raise RuntimeError(str(e)) from e
+
+
+def type_handler(payload: dict) -> str:
+    """Types (or chooses) only if the browser is still on the site the owner said yes to."""
+    try:
+        host = str(getattr(SESSION, "current_host", lambda: "")() or "this page")
+        if payload.get("host") and host != payload["host"]:
+            raise RuntimeError(f"The browser is now on {host}, not {payload['host']}, so nothing was typed.")
+        text = str(payload.get("text", ""))
+        if payload.get("ref"):
+            ref = str(payload["ref"])
+            return SESSION.select_ref(ref, text) if payload.get("select") else SESSION.type_ref(ref, text)
+        return SESSION.type(str(payload.get("field", "")), text)
     except BrowserError as e:
         raise RuntimeError(str(e)) from e
 

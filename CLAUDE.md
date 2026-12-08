@@ -73,14 +73,14 @@ minimal; LocalRuntime default, Cloudroom optional).
 | M4 | Repository-to-skill intelligence (separate repo hub for candidates) | Done, merged into main 21 Nov on the owner's instruction (reviews A and B, final audit, own-repos fix, Settings redesign and the owner's screenshot fixes); a separate checker and the laptop check come next; report docs/reports/M4_REPORT.md |
 | M5 | DAG orchestration, concurrent child agents | Done, merged into main 25 Nov on the owner's instruction (5.1–5.7 built, reviews, audit and laptop-check fixes: 28 bugs, 171–198; GitHub Windows run green; the laptop check is to be run again, NOT VERIFIED); report docs/reports/M5_REPORT.md |
 | M6 | ExecutionRuntime / Cloudroom | Done, merged into main 27 Nov on the owner's instruction (6.0–6.6: runtime, Cloudroom on Render, Cloudroom storage, PC and phone control, review, audit and its open items: 38 bugs, 199–236; GitHub Windows run green; laptop, phone and Render checks NOT VERIFIED apart from the partial ones in the report); report docs/reports/M6_REPORT.md |
-| M7 | Security hardening, safe-stop system | Planned |
+| M7 | Security hardening, safe-stop system | Done, merged into main 8 Dec on the owner's instruction (7.0–7.7, independent review Q1–Q57 and the plain-bug risks fixed: bugs up to 298; GitHub Windows runs green; laptop check of the latest commit NOT VERIFIED, R-41); 7.8 audit and docs/reports/M7_REPORT.md still to write; open owner choices: self-update (R-1), voice speaker check (R-26), default model (R-31), own tools approve-once (Q34) |
 | M8 | Multi-layer memory/context engine | Planned |
 | M9 | End-to-end evaluation, release audit | Planned |
 | M10 | Jarvis-style autonomy (reference hectorg2211/jarvis); reserved: don't pull into M0–M9 | Reserved |
 
 Merge plan (agreed approach): merge into main one milestone at a time, after that milestone passes its tests, a real
 Windows run and an audit. Don't wait for M0–M10. M1 and M2 share the branch, so M1 is merged first on its own.
-Next: the owner's laptop, phone and Render checks of M6 (and setting up Render), then M7. M1's original findings, all fixed:
+Next: the M7 7.8 audit and report, the owner's laptop check of M7 (R-41) and the M6 laptop, phone and Render checks. M1's original findings, all fixed:
 1. Caller environment overrides can bypass secret filtering (terminal).
 2. Thread-resumption failures need fail-safe handling (suspended process + Job Object).
 3. `read_window` still loads the whole file into memory.

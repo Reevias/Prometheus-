@@ -2,8 +2,8 @@
 
 **Date:** 25 November 2026  
 **Branch / commit tested:** `prometheus-v3` at `f075968`  
-**Clone tested:** `C:\Users\saive\prometheus-m5` (isolated `PROMETHEUS_HOME` so the installed copy and owner data were untouched; verified `prometheus.__file__` imported from `C:\Users\saive\prometheus-m5\prometheus\__init__.py`)  
-**Machine:** Windows 11 Home Single Language (24H2, x86_64), 12th Gen Intel Core i3-1215U, 7.69 GiB RAM, Python 3.14.10 (`C:\Users\saive\Prometheus-\.venv\Scripts\python.exe`).  
+**Clone tested:** `%USERPROFILE%\prometheus-m5` (isolated `PROMETHEUS_HOME` so the installed copy and owner data were untouched; verified `prometheus.__file__` imported from `%USERPROFILE%\prometheus-m5\prometheus\__init__.py`)  
+**Machine:** Windows 11 Home Single Language (24H2, x86_64), 12th Gen Intel Core i3-1215U, 7.69 GiB RAM, Python 3.14.10 (`%USERPROFILE%\Prometheus-\.venv\Scripts\python.exe`).  
 **Available RAM during tests:** 0.23 GB to 0.84 GB free (89%–97% used with normal apps open).  
 **Code changes:** None (check-only run).
 
@@ -28,7 +28,7 @@ Both issues trace to the same real condition on an 8 GB Windows laptop: with ~0.
 
 ## 2. Live run from this clone
 
-Started server from `C:\Users\saive\prometheus-m5` via `python -m prometheus.cli init --password-stdin` and `python -m prometheus.cli serve --host 127.0.0.1 --port 8055` (note: `python -m prometheus serve` fails with `No module named prometheus.__main__`; the CLI module is `prometheus.cli`), driven with headless Playwright Chromium and verified in Windows SQLite + `psutil` process listings.
+Started server from `%USERPROFILE%\prometheus-m5` via `python -m prometheus.cli init --password-stdin` and `python -m prometheus.cli serve --host 127.0.0.1 --port 8055` (note: `python -m prometheus serve` fails with `No module named prometheus.__main__`; the CLI module is `prometheus.cli`), driven with headless Playwright Chromium and verified in Windows SQLite + `psutil` process listings.
 
 ### Summary
 
@@ -83,7 +83,7 @@ Started server from `C:\Users\saive\prometheus-m5` via `python -m prometheus.cli
 ## Re-check on main (25 Nov 2026)
 
 **Branch / commit tested:** `main` at `2a75920` (unmodified code; this section is committed on `prometheus-v3` only).  
-**Clone tested:** `C:\Users\saive\prometheus-m5` (isolated `PROMETHEUS_HOME` ports `8057`/`8058`; verified `prometheus.__file__` imported from `C:\Users\saive\prometheus-m5\prometheus\__init__.py`).  
+**Clone tested:** `%USERPROFILE%\prometheus-m5` (isolated `PROMETHEUS_HOME` ports `8057`/`8058`; verified `prometheus.__file__` imported from `%USERPROFILE%\prometheus-m5\prometheus\__init__.py`).  
 **Available RAM during re-check:** `0.28 GB` to `0.34 GB` free (`95.6%–98%` of `7.69 GiB` used with normal laptop apps running).
 
 ### 1. Full test suite (`python -m pytest -q`)
@@ -91,7 +91,7 @@ Started server from `C:\Users\saive\prometheus-m5` via `python -m prometheus.cli
 - **Passed:** **`1974 passed, 42 skipped, 4 warnings in 2248.83s (0:37:28)`** (unmodified full run, `2,016` tests collected, `0` failed, `0` hung, `0` deselected).
 - Both issues from the first check (`test_own_agents_run_as_child_agents_in_a_task_graph` hang and `test_removing_an_agent_asks_first_and_then_cancels_its_running_jobs` failure) passed cleanly.
 
-### 2. Live checks from `C:\Users\saive\prometheus-m5`
+### 2. Live checks from `%USERPROFILE%\prometheus-m5`
 
 | Check | Result | What was seen |
 |---|---|---|

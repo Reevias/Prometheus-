@@ -34,7 +34,7 @@ OUTPUTS_SHOWN = 10              # found files listed under the chat
 LIST_LIMIT = 200
 SCAN_ENTRIES = 300_000          # stop a search after this many files and folders...
 SCAN_SECONDS = 25.0             # ...or this long, and say so
-RECYCLE_WITHOUT_ASKING = 10
+RECYCLE_WITHOUT_ASKING = 0      # every recycle asks first, even one file (owner, M7 4 Dec)
 SKIP_DIRS = {"node_modules", ".git", "__pycache__", ".venv", "venv", "site-packages", "$recycle.bin",
              "system volume information", "appdata", ".cache", "cache", "temp", "tmp"}
 KIND_ALIASES = {"images": "Images", "photos": "Images", "pictures": "Images", "documents": "Documents",
@@ -471,6 +471,7 @@ def copy_move_handler(payload: dict, policy: PathPolicy, files: FileActions) -> 
     done, problems = [], []
     try:
         for label, call in _copy_move_work(sources, dest, dest_root, move, policy, files):
+            files._check_stop()                          # STOP ALL ends an approved copy or move (M7 F13)
             res = call(run)
             (done if res.status == "done" else problems).append(label if res.status == "done" else
                                                                 f"{label}: {res.detail}")
@@ -535,4 +536,5 @@ def recycle_paths(paths: list[str], policy: PathPolicy, files: FileActions, kill
 
 def recycle_handler(payload: dict, policy: PathPolicy, files: FileActions) -> str:
     """Runs after the owner approves a big Recycle Bin request. Paths are checked again at this moment."""
-    return recycle_paths([str(p) for p in payload.get("paths", [])][:5000], policy, files).summary
+    return recycle_paths([str(p) for p in payload.get("paths", [])][:5000], policy, files,
+                         killswitch=getattr(files, "killswitch", None)).summary   # STOP ALL ends it (M7 F13)

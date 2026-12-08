@@ -17,6 +17,7 @@ import io
 import json
 import os
 import secrets
+import shutil
 import sqlite3
 import struct
 import tempfile
@@ -31,6 +32,8 @@ KEEP = 14
 FOLDER = "Prometheus Backups"
 KEY_NAME = "BACKUP_KEY"                    # the key made from the recovery code, kept on this laptop
 SKIP_DIRS = {"models", "quarantine", "scripts", "screen", "browser", "__pycache__", "voice-models", "whisper"}
+# remembered devices stay out: restoring an older backup must not bring back a device the owner removed (review Q21)
+SKIP_FILES = {"devices.json"}
 DOC_FOLDERS = ("Prometheus Study", "Prometheus Money", "Prometheus Lectures")
 MAX_FILE = 200 * 1024 * 1024
 UPLOAD = "https://www.googleapis.com/upload/drive/v3/files"
@@ -89,8 +92,66 @@ def _copy_db(db: Path, out: Path) -> None:
         src.close()
 
 
-def build_zip(data: Path, home: Path, memory_folder: Path | None, out: Path) -> dict:
-    """Write the plain archive to `out`. Returns counts for the report."""
+def _sealed_keys(salt: bytes, key: bytes) -> bytes | None:
+    """The keys kept in Windows Credential Manager, sealed with the backup key (they never sit in the zip plain).
+    None where the keys live in the data folder's .env (it is in the backup already)."""
+    from prometheus import config
+
+    if not config._use_keystore():
+        return None
+    from prometheus.safety import keystore
+
+    try:
+        values = {k: v for k, v in keystore.read_all().items() if v}
+    except OSError:
+        return None
+    if not values:
+        return None
+    return encrypt_bytes(json.dumps(values).encode("utf-8"), salt, key)
+
+
+def _restore_keys(sealed: bytes, code: str, data: Path) -> int:
+    """Put the keys from a backup back: into Credential Manager on a Windows laptop, else into <data>/.env."""
+    from prometheus import config
+
+    out = io.BytesIO()
+    _decrypt_stream(io.BytesIO(sealed), out, lambda salt: derive_key(code, salt))
+    values = json.loads(out.getvalue().decode("utf-8"))
+    n = 0
+    if config._use_keystore():
+        for name, value in values.items():
+            try:
+                config.set_secret(name, value)
+                n += 1
+            except (ValueError, OSError):
+                pass
+        return n
+    # no Credential Manager (the cloud copy, Linux): into <data>/.env, with the same name and value checks as a key
+    # typed in Settings, and the file's own comment lines kept (review Q37)
+    good = {}
+    for name, value in values.items():
+        try:
+            good[str(name)] = config.checked_secret(str(name), value)
+        except ValueError:
+            continue
+    env = Path(data) / ".env"
+    comments, have = [], {}
+    if env.exists():
+        for line in env.read_text(encoding="utf-8").splitlines():
+            k, _, v = line.partition("=")
+            if line.lstrip().startswith("#"):
+                comments.append(line)
+            elif k.strip() and v.strip():
+                have[k.strip()] = v.strip()
+    have.update(good)
+    env.write_text("".join(f"{c}\n" for c in comments) + "".join(f"{k}={v}\n" for k, v in have.items()),
+                   encoding="utf-8")
+    return len(good)
+
+
+def build_zip(data: Path, home: Path, memory_folder: Path | None, out: Path, keys_sealed: bytes | None = None) -> dict:
+    """Write the plain archive to `out`. Returns counts for the report. `keys_sealed`: the Credential Manager keys,
+    already sealed with the backup key (review Q2)."""
     data, home = Path(data), Path(home)
     files = 0
     size = 0
@@ -105,7 +166,7 @@ def build_zip(data: Path, home: Path, memory_folder: Path | None, out: Path) -> 
             dirs[:] = [d for d in dirs if d not in SKIP_DIRS and not d.startswith((".git", "vosk-model"))]
             for n in names:
                 p = Path(root) / n
-                if n.startswith("memory.db") or p.suffix in (".part", ".tmp", ".onnx", ".bin", ".pbak"):
+                if n.startswith("memory.db") or n in SKIP_FILES or p.suffix in (".part", ".tmp", ".onnx", ".bin", ".pbak"):
                     continue
                 try:
                     st = p.stat()
@@ -130,6 +191,8 @@ def build_zip(data: Path, home: Path, memory_folder: Path | None, out: Path) -> 
                     z.write(p, f"{prefix}/" + str(p.relative_to(folder)).replace(os.sep, "/"))
                     files += 1
                     size += p.stat().st_size
+        if keys_sealed:
+            z.writestr("keys.sealed", keys_sealed)
         z.writestr("backup.json", json.dumps({"made": time.time(), "files": files, "version": 1}))
     return {"files": files, "bytes": size}
 
@@ -250,9 +313,13 @@ def upload(g, store, path: Path, name: str) -> str:
     if not url:
         raise BackupError("Google Drive didn't accept the upload.")
     total = path.stat().st_size
+    from prometheus.jobs import limits
+
     with open(path, "rb") as f:
         sent = 0
         while True:
+            if limits.stop_requested():                # STOP ALL ends an upload between pieces (M7 F13)
+                raise BackupError("Stopped before the upload finished.")
             piece = f.read(CHUNK)
             end = sent + len(piece) - 1
             headers = {"Authorization": f"Bearer {g._token()}",
@@ -288,7 +355,7 @@ def run(services, google=None, kind: str = "laptop") -> str:
     memory_folder = Path(archive.folder) if archive is not None and getattr(archive, "folder", None) else None
     with tempfile.TemporaryDirectory(prefix="prom-backup-") as tmp:
         plain, sealed = Path(tmp) / "backup.zip", Path(tmp) / "backup.pbak"
-        counts = build_zip(data, services.home, memory_folder, plain)
+        counts = build_zip(data, services.home, memory_folder, plain, keys_sealed=_sealed_keys(salt, key))
         encrypt_file(plain, sealed, salt, key)
         plain.unlink()
         size = sealed.stat().st_size
@@ -328,16 +395,22 @@ def restore(file: Path, code: str, data: Path, home: Path, overwrite: bool = Fal
         decrypt_file(Path(file), plain, code)
         if (data / "memory.db").exists():
             (data / "memory.db").replace(data / "memory.db.before-restore")
-        n = 0
+        n, keys, kept = 0, 0, 0
+        aside = data / "before-restore" / time.strftime("%Y-%m-%d %H-%M-%S")
         with zipfile.ZipFile(plain) as z:
             for item in z.infolist():
                 name = item.filename
+                if name == "keys.sealed":
+                    keys = _restore_keys(z.read(item), code, data)
+                    continue
                 if name == "backup.json" or name.endswith("/"):
                     continue
                 from prometheus.memory.archive import FOLDER_NAME
 
                 if name.startswith("data/"):
                     base, rest = data, name[5:]
+                    if Path(rest).name in SKIP_FILES:          # an older backup's devices stay gone (review Q21)
+                        continue
                 elif name.startswith("documents/"):
                     base, rest = home / "Documents", name[10:]
                 elif name.startswith("memory-folder/"):
@@ -349,7 +422,15 @@ def restore(file: Path, code: str, data: Path, home: Path, overwrite: bool = Fal
                 if base not in target.parents:                 # each file stays inside its own folder
                     raise BackupError("The backup has a file pointing outside its folder; stopped.")
                 target.parent.mkdir(parents=True, exist_ok=True)
+                if not name.startswith("data/") and target.is_file():
+                    # a document of today is kept, not lost, when the backup's copy is written over it (Q19)
+                    keep = aside / name.split("/", 1)[0] / target.relative_to(base)
+                    keep.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copy2(target, keep)
+                    kept += 1
                 with z.open(item) as src, open(target, "wb") as dst:
                     dst.write(src.read())
                 n += 1
-    return f"Restored {n} files. Start Prometheus and sign in with your usual password."
+    return (f"Restored {n} files" + (f" and {keys} keys" if keys else "")
+            + (f". The {kept} files it wrote over are kept in {aside}" if kept else "")
+            + ". Start Prometheus and sign in with your usual password.")
