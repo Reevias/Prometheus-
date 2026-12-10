@@ -57,12 +57,23 @@ Each builder does the items in order, a failing test first each time.
   questions, half with the answer's own words, half said another way). No real personal data (checked by a test).
 - [x] Baseline, today's search (words only, no embedding model), on Linux: **top-5 74%** (same words 100%, said
   another way 48%). `tests/test_m8_bench.py` fails if search ever scores lower. Run: `python -m tests.memory_bench.bench`.
-- [ ] Licences: candidates `BAAI/bge-small-en-v1.5` (small, English), `sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2`
-  and `intfloat/multilingual-e5-small` (several languages, for translate), all through `fastembed` (0.9.1 on PyPI).
-  **NOT VERIFIED**: this cloud machine can't reach Hugging Face, so the licences weren't read from the model cards;
-  Antigravity checks them on the laptop with the speed and RAM numbers (item 2). `fastembed` isn't installed in the
-  test machine either (it is optional, used for photos).
-- [ ] Choice of model: waits for item 2's numbers.
+- [x] Licences (verified 10 Dec 2026):
+  - `fastembed` `0.9.1` (already installed in `.venv`, no install needed): **Apache-2.0** (`https://github.com/qdrant/fastembed/blob/main/LICENSE`).
+  - `BAAI/bge-small-en-v1.5`: **MIT** (`https://huggingface.co/BAAI/bge-small-en-v1.5`; quantized ONNX mirror `https://huggingface.co/Qdrant/bge-small-en-v1.5-onnx-Q`, also **MIT**).
+  - `sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2`: **Apache-2.0** (`https://huggingface.co/sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2`; quantized ONNX mirror `https://huggingface.co/Qdrant/paraphrase-multilingual-MiniLM-L12-v2-onnx-Q`, also **Apache-2.0**).
+  - `intfloat/multilingual-e5-small`: **MIT** (`https://huggingface.co/intfloat/multilingual-e5-small`). *(Note: not in `fastembed 0.9.1`'s `TextEmbedding.list_supported_models()`, so unmodified `FastEmbedder` fails unless registered with `add_custom_model`.)*
+- [ ] Choice of model: waits for item 2's decision (Phase 2).
+
+#### 8.0 laptop numbers (10 Dec 2026)
+- **Machine & environment:** Owner's Windows 11 laptop (Core i3-1215U, 7.69 GB RAM, no GPU; `0.23 GB` available / `97.0%` used before benchmarks). Also open: `Antigravity.exe`, `Notion.exe`, `Notion Calendar.exe`, `Spotify.exe`, `RobloxPlayerBeta.exe`, `OneDrive.exe`.
+- **Today's baseline (`python -m tests.memory_bench.bench`, words only):** **top-5 74% (words 100%, meaning 48%)** on 100 questions.
+- **Per-model isolated subprocess measurements (Run 1 / Run 2 after cache warm-up; RSS = process resident RAM; 1,000 chunks, `batch_size=16`, ~94-char chunks):**
+
+| Model | Licence & Disk | Load time (Run 1 / Run 2) | RAM after embed (`+delta` vs Python baseline) | Embed 1,000 chunks (Run 1 / Run 2) | Bench score (`top-5`, words / meaning, misses) |
+|---|---|---|---|---|---|
+| `BAAI/bge-small-en-v1.5` (built-in ONNX-Q, 384d) | MIT, `0.067 GB` | `0.441 s` / `0.327 s` | `247.0 MB` (`+161.8 MB`) / `247.2 MB` (`+162.2 MB`) | `29.932 s` / `27.583 s` | **96%** (`100%` / `92%`, 4 misses) |
+| `sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2` (built-in ONNX-Q, 384d) | Apache-2.0, `0.22 GB` | `1.850 s` / `1.361 s` | `652.1 MB` (`+567.0 MB`) / `652.6 MB` (`+567.4 MB`) | `30.516 s` / `30.696 s` | **94%** (`100%` / `88%`, 6 misses) |
+| `intfloat/multilingual-e5-small` (`add_custom_model` FP32 `onnx/model.onnx`, 384d) | MIT, `~0.47 GB` | `2.501 s` / `2.061 s` | `826.5 MB` (`+741.2 MB`) / `826.8 MB` (`+741.6 MB`) | `29.233 s` / `35.924 s` | **94%** (`100%` / `88%`, 6 misses) |
 
 ### 8.1 Memory layers (builder: Opus)
 1. Map today's memory tables (`memory/store.py`, `facts.py`, `archive.py`, `file_index.py`) to the five layers.
