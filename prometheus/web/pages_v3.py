@@ -786,13 +786,22 @@ def register_memory_pages(app: FastAPI, services, shell) -> None:
         if tab == "memories":
             found = []
             if q:
+                from prometheus.memory import search as msearch
+
                 hits = store.recall(q, limit=30, kinds=("memory", "chat_note", "agent_note", "message"))
                 owner = chat_of_message([h.ref_id for h in hits if h.kind == "message"])
                 left_out = set(off_chats())
                 found = [{"kind": KIND_LABEL.get(h.kind, h.kind), "text": h.text[:600], "source": h.source,
+                          "where": f"Memory · {project_names.get(store.project_of(h.kind, h.ref_id), 'General')}",
                           "project": project_names.get(store.project_of(h.kind, h.ref_id), "General"),
                           "chat": owner.get(h.ref_id) if h.kind == "message" else None}
                          for h in hits if not (h.kind == "message" and owner.get(h.ref_id) in left_out)]
+                seen_txt = {f["text"][:80].lower() for f in found}
+                for eh in msearch.search_everywhere(store, q, limit=10, include_private=True, settings=services.settings):
+                    if eh["origin"] != "memory" and eh["text"][:80].lower() not in seen_txt:
+                        found.append({"kind": eh["where"], "text": eh["text"][:600], "source": eh["source"],
+                                      "project": project_names.get(eh["project_id"], "General"), "chat": None})
+                        seen_txt.add(eh["text"][:80].lower())
             mems = [{**vars(m), "project": project_names.get(m.project_id, "General")}
                     for m in reversed(store.memories())]
             ctx.update(memories=mems, found=found, **facts_view())

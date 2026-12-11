@@ -728,6 +728,13 @@ class Store:
         return cur.rowcount > 0
 
     def delete_memory(self, memory_id: int) -> None:
+        rows = self._rows("SELECT text, created FROM memories WHERE id = ?", (memory_id,))
+        if rows:
+            tkey = f"{round(float(rows[0]['created']), 3)}:{hashlib.sha256((rows[0]['text'] or '').encode()).hexdigest()[:16]}"
+            gone = list(self.kv_get("deleted_memories", []) or [])
+            if tkey not in gone:
+                gone.append(tkey)
+                self.kv_set("deleted_memories", gone[-5000:])
         self._write("DELETE FROM memories WHERE id = ?", (memory_id,))
         self._unindex("memory", memory_id)
 

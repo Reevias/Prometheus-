@@ -221,6 +221,11 @@ Stop button (only the command line for now). Windows: GitHub windows-latest run 
    no losses, the laptop wins on a clash, the other value kept in history.
 4. Tests for clashes, deletes on one side, and offline then online.
 
+**8.7 progress (Antigravity, 11 Dec 2026; review M15 waits for final audit):**
+- [x] `search_everywhere()` in `memory/search.py` searches memory, M4 repo knowledge, and (when `role == "laptop"` and Cloudroom storage is enabled) Cloudroom storage `repo-knowledge.pcr`, labelling each hit's `origin` and `where`; wired into Memory page search (`web/pages_v3.py`).
+- [x] Sync (`sync.py`, `server.py`, `projects.py`, `memory/store.py`, `facts.py`, `corrections.py`): syncs projects (without local folder paths), chat project ids, memories, facts (`kind`, `confidence`, `last_confirmed`), safe correction lessons, and delete tombstones (`deleted_memories`, `deleted_facts`, `deleted_lessons`). On single-value fact clashes the laptop wins and the other value stays in fact history; offline failures keep state and catch up online.
+- [x] Tests: `tests/test_m8_8_7.py` (3); `tests/test_v18_sync.py`. Windows laptop & Cloudroom live Drive: offline/mock-transport verified in tests; live Cloudroom Drive remains NOT VERIFIED.
+
 ### 8.8 Audit and report (Opus, a fresh session · writing: Sonnet)
 1. Independent review of all M8 changes: privacy, memory poisoning, project separation, sync, the 8 GB limit.
 2. Each finding fixed with a failing test first.

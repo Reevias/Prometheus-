@@ -166,15 +166,30 @@ def relevant(store, request: str, project_id: int = 0, limit: int = 4) -> list[s
     return out[:limit + len(prefs)]
 
 
+def _lesson_tombstone(store, row: dict) -> str:
+    puid = ""
+    pid = int(row.get("project_id") or 0)
+    if pid and store._rows("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'projects'"):
+        prow = store._rows("SELECT uid FROM projects WHERE id = ?", (pid,))
+        puid = prow[0]["uid"] if prow and "uid" in prow[0].keys() else ""
+    return f"{row['norm']}|{puid}"
+
+
 def remove(store, lesson_id: int) -> bool:
     _ready(store)
     rows = store._rows("SELECT * FROM correction_lessons WHERE id = ?", (int(lesson_id),))
     if not rows:
         return False
+    row = dict(rows[0])
+    lkey = _lesson_tombstone(store, row)
+    gone = list(store.kv_get("deleted_lessons", []) or [])
+    if lkey not in gone:
+        gone.append(lkey)
+        store.kv_set("deleted_lessons", gone[-5000:])
     store._write("DELETE FROM correction_lessons WHERE id = ?", (int(lesson_id),))
     from prometheus import undo
 
-    undo.record(store, "correction_lesson", f"removed the lesson: {rows[0]['text'][:80]}", dict(rows[0]))
+    undo.record(store, "correction_lesson", f"removed the lesson: {rows[0]['text'][:80]}", row)
     store.audit("user", "lesson_removed", {"id": int(lesson_id)})
     return True
 
@@ -183,6 +198,10 @@ def restore(store, row: dict) -> None:
     """Undo a removal (the M7 undo list); the safeguards are checked again."""
     if safe(str(row.get("text") or "")):
         _ready(store)
+        lkey = _lesson_tombstone(store, row)
+        gone = list(store.kv_get("deleted_lessons", []) or [])
+        if lkey in gone:
+            store.kv_set("deleted_lessons", [x for x in gone if x != lkey])
         store._write("INSERT OR IGNORE INTO correction_lessons (id, kind, text, norm, project_id, chat_id, message_id, "
                      "source, created) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
                      (row["id"], row["kind"], row["text"], row["norm"], row["project_id"], row["chat_id"],

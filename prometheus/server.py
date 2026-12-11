@@ -521,7 +521,8 @@ def create_app(services: Services, background: bool = False) -> FastAPI:
         except ValueError:
             return Response(status_code=400)
         since = float(body.get("since") or 0)
-        got = await asyncio.to_thread(merge, services.store, body.get("data") or {})
+        got = await asyncio.to_thread(merge, services.store, body.get("data") or {},
+                                      prefer_incoming=(getattr(services.settings, "role", "laptop") == "cloud"))
         services.store.kv_set("laptop_seen", _t.time())
         back = await asyncio.to_thread(export, services.store, since)
         return Response(json.dumps({"data": back, "got": got}), media_type="application/json")

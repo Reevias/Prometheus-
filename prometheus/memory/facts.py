@@ -223,6 +223,10 @@ class Facts:
             self.store._write("UPDATE facts SET until = NULL, replaced_by = NULL WHERE replaced_by = ?", (int(fid),))
             self.store._write("DELETE FROM facts WHERE id = ?", (int(fid),))
         for f in data.get("restore", []):
+            fkey = f"{str(f['subject']).lower()}|{f['attribute']}|{f['value']}|{round(float(f['created']), 3)}"
+            gone = list(self.store.kv_get("deleted_facts", []) or [])
+            if fkey in gone:
+                self.store.kv_set("deleted_facts", [x for x in gone if x != fkey])
             self.store._write("INSERT OR REPLACE INTO facts (id, subject, attribute, value, created, until, source, "
                               "replaced_by, kind, confidence, last_confirmed) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
                               (f["id"], f["subject"], f["attribute"], f["value"], f["created"], f["until"],
@@ -252,6 +256,11 @@ class Facts:
         f = self.get(fact_id)
         if f is None:
             return False
+        fkey = f"{f.subject.lower()}|{f.attribute}|{f.value}|{round(float(f.created), 3)}"
+        gone = list(self.store.kv_get("deleted_facts", []) or [])
+        if fkey not in gone:
+            gone.append(fkey)
+            self.store.kv_set("deleted_facts", gone[-5000:])
         older = [x.id for x in self._facts("WHERE replaced_by = ?", (fact_id,))]
         self._undo(f"Forgot: {f.sentence()}", [fact_id] + older)
         self.forget(fact_id)

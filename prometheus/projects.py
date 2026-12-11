@@ -46,6 +46,10 @@ def ready(store) -> None:
         if "imported" not in {r["name"] for r in store._db.execute("PRAGMA table_info(projects)")}:
             # 1 = made from a project file someone sent: its instructions and notes are outside text until you edit them
             store._db.execute("ALTER TABLE projects ADD COLUMN imported INTEGER NOT NULL DEFAULT 0")
+        if "uid" not in {r["name"] for r in store._db.execute("PRAGMA table_info(projects)")}:
+            store._db.execute("ALTER TABLE projects ADD COLUMN uid TEXT NOT NULL DEFAULT ''")
+        for r in store._db.execute("SELECT id FROM projects WHERE uid = ''").fetchall():
+            store._db.execute("UPDATE projects SET uid = ? WHERE id = ?", (uuid.uuid4().hex, r["id"]))
         store._db.commit()
 
 
@@ -94,8 +98,8 @@ def create(store, policy, home: Path, name: str, folder: str = "", about: str = 
             path.mkdir(parents=True, exist_ok=False)
         except OSError as e:
             raise ProjectError(f"Couldn't make the project folder: {e.strerror or e}.")
-    return store._write("INSERT INTO projects (name, folder, about, created) VALUES (?, ?, ?, ?)",
-                        (name, str(path), " ".join((about or "").split())[:MAX_ABOUT], time.time()))
+    return store._write("INSERT INTO projects (name, folder, about, created, uid) VALUES (?, ?, ?, ?, ?)",
+                        (name, str(path), " ".join((about or "").split())[:MAX_ABOUT], time.time(), uuid.uuid4().hex))
 
 
 def get(store, project_id: int) -> dict | None:
