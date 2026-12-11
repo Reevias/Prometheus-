@@ -184,6 +184,11 @@ Stop button (only the command line for now). Windows: GitHub windows-latest run 
 - [x] Re-index as a job (8 Dec, review M10): "Re-index for meaning search" on Memory → Files and pages starts it on the
   Tasks page with progress; its Stop and STOP ALL end it after the batch in hand (`reindex.start`).
 
+#### 8.5 laptop timing (11 Dec 2026)
+- **Folder tested:** `docs/` on the owner's laptop (**73** Markdown files, **1,442** child chunks, isolated `PROMETHEUS_HOME`), running `python -m prometheus.cli memory reindex` with default `fastembed:BAAI/bge-small-en-v1.5`.
+- **Full completion run:** **`481.783 s`** (~8 min 2 s), peak process RAM (RSS) **`531.6 MB`**, saved **`1,442 / 1,442`** vectors (`Re-indexed 1442 piece(s) with fastembed:BAAI/bge-small-en-v1.5.`).
+- **Stopped halfway (`CTRL_BREAK_EVENT` / `3221225786` exit):** stopped after **`736 of 1,442`** chunks in **`255.738 s`**, peak RSS **`497.2 MB`**, `0` leftover child processes; SQLite kept all **`736`** new vectors and preserved the remaining **`706`** `old-v1` vectors untouched.
+
 ### 8.6 Automatic memory and import (builder: Opus for automatic memory · Sonnet for import)
 1. Opus: after a chat, pick out possible facts and save them as "guessed" (8.2), with the chat as source.
 2. Opus: privacy in code: nothing from paused memory, excluded chats or private mode; never secrets (M7 scanner).
