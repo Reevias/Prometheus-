@@ -2,7 +2,13 @@
 
 Every bug found and fixed, newest first, so the count is always exact. Add a line for each new one.
 
-**Total fixed: 307** (as of 11 December 2026). M5 accounts for 28 of them (171–198); see `docs/reports/M5_REPORT.md`. M6 accounts for 39 (199–237); see `docs/reports/M6_REPORT.md`. M7 accounts for 61 (238–298).
+**Total fixed: 308** (as of 11 December 2026). M5 accounts for 28 of them (171–198); see `docs/reports/M5_REPORT.md`. M6 accounts for 39 (199–237); see `docs/reports/M6_REPORT.md`. M7 accounts for 61 (238–298).
+
+## 11 December 2026, M8 Phase 7 live check fix
+
+| # | Bug | Fixed by |
+|---|---|---|
+| 308 | Running `memory_reindex` jobs showed no Stop button on `#jobs-panel` because `controls_for` only checked asyncio tasks | `web/jobs_view.py` |
 
 ## 11 December 2026, M8 Phase 4 review fixes (M1, M4–M14)
 

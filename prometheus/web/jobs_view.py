@@ -4,7 +4,8 @@ What is shown: title, agent, state, the real start time, run time, progress text
 job really exists) its memory. A button appears only when the move is allowed and really does something:
 - a graph (running: Pause, Stop; paused: Resume, Stop; waiting: Stop)
 - a plain job that is paused or waiting: Stop (nothing runs, so closing it is true); a running one only when it is an
-  asyncio task (a running Python thread can't be stopped from outside, so no button pretends it can)
+  asyncio task or a cooperative kind (`memory_reindex`) that checks `job.state == CANCELLED` between batches
+  (other running Python threads can't be stopped from outside, so no button pretends they can)
 - the steps of a graph follow their graph and have no buttons of their own
 Always-on loops (reminders, sync, ...) are not listed, and finished jobs are listed only when they ended badly or
 are graphs (the rest would be noise: one finished job per chat message).
@@ -19,6 +20,7 @@ from prometheus.jobs.states import CANCELLED, DONE, FAILED, PAUSED, PENDING, RUN
 
 ACTIONS = ("pause", "resume", "stop", "rerun")
 RERUN_KINDS = {"task"}            # chat tasks: "Run again" starts the request again (as on the Tasks page)
+COOPERATIVE_STOP_KINDS = {"memory_reindex"}  # threaded jobs that poll job.state == CANCELLED between batches
 FINISHED_SHOWN = 8
 AGENT_PREFIX = re.compile(r"^([a-z_]{2,30}): ")
 DIAGRAM_STATE = {PENDING: "waiting", PAUSED: "waiting", RUNNING: "running", DONE: "done", FAILED: "failed",
@@ -73,7 +75,8 @@ def controls_for(job, runner, graphs=None) -> list[str]:
         return ["rerun", "stop"]          # a stopped or restarted chat task: its request can run again
     if job.state in (PENDING, PAUSED):
         return ["stop"]
-    if job.state == RUNNING and runner is not None and runner.get_task(job.id) is not None:
+    if job.state == RUNNING and ((runner is not None and runner.get_task(job.id) is not None)
+                                 or job.kind in COOPERATIVE_STOP_KINDS):
         return ["stop"]
     return []
 
@@ -167,7 +170,14 @@ def act(store, runner, graphs, job_id: int, action: str) -> tuple[int, str]:
     if is_graph(job):
         done = {"pause": graphs.pause, "resume": graphs.resume, "stop": graphs.cancel}[action](job_id)
     elif action == "stop":
-        done = runner.cancel_job(job_id)
+        if runner is not None:
+            done = runner.cancel_job(job_id)
+        else:
+            with store._lock:
+                cur = store.get_job(job_id)
+                done = bool(cur and cur.state not in TERMINAL_STATES)
+                if done:
+                    store.set_state(job_id, CANCELLED, error="Cancelled by user")
         try:
             limits.end_job(job_id)
         except Exception:                              # noqa: BLE001

@@ -203,3 +203,60 @@ def test_reindex_job_stops_on_stop_all(app_client):
         assert st._rows("SELECT COUNT(*) FROM chunk_vectors WHERE model = 'count-v1'")[0][0] > 0    # old ones kept
     finally:
         services.killswitch.reset()
+
+
+def test_reindex_job_shows_stop_button_and_stops_halfway(app_client):
+    import threading
+    from conftest import login
+    from prometheus.memory import reindex
+    from prometheus.runtime import thread_of
+
+    client, services = app_client()
+    h = {"X-CSRF-Token": login(client)}
+    st = services.store
+    st.embedder = CountingEmbedder()
+    for i in range(25):
+        st.add_document(f"web:{i}", f"p{i}", "x", f"page {i} " + "text " * 500, private=False)
+    total_chunks = st._rows("SELECT COUNT(*) FROM chunk_vectors WHERE model = 'count-v1'")[0][0]
+    assert total_chunks > 2 * reindex.BATCH
+
+    batch_two_entered = threading.Event()
+    release_batch_two = threading.Event()
+    calls = 0
+
+    class PausedSecondBatchEmbedder(CountingEmbedder):
+        def embed(self, texts: list[str]) -> list[list[float]]:
+            nonlocal calls
+            calls += 1
+            if calls == 2:
+                batch_two_entered.set()
+                release_batch_two.wait(timeout=5.0)
+            return super().embed(texts)
+
+    st.embedder = PausedSecondBatchEmbedder()
+    st.embedder.model = "count-v2"
+    r = client.post("/api/v3/memory/reindex", headers=h)
+    assert r.status_code == 200 and r.json()["ok"]
+    assert batch_two_entered.wait(timeout=5.0)
+
+    job = services.jobs.list_jobs(kind="memory_reindex")[-1]
+    t = thread_of(job)
+    try:
+        panel = client.get("/v3/jobs/panel")
+        assert panel.status_code == 200
+        stop_url = f"/api/v3/jobs/{job.id}/stop"
+        assert stop_url in panel.text
+        stopped = client.post(stop_url, headers=h)
+        assert stopped.status_code == 200
+    finally:
+        release_batch_two.set()
+        if t is not None:
+            t.join(timeout=5.0)
+
+    final_job = services.jobs.get_job(job.id)
+    assert final_job is not None and final_job.state == "cancelled"
+    done_v2 = st._rows("SELECT COUNT(*) FROM chunk_vectors WHERE model = 'count-v2'")[0][0]
+    kept_v1 = st._rows("SELECT COUNT(*) FROM chunk_vectors WHERE model = 'count-v1'")[0][0]
+    assert 0 < done_v2 < total_chunks
+    assert kept_v1 == total_chunks - done_v2
+
