@@ -1,6 +1,7 @@
 # Changelog
 
 ## Prometheus 3.0, M8 (on the prometheus-v3 branch, not released yet)
+- **M8 report & wrap-up (11 Dec):** wrote `docs/reports/M8_REPORT.md` covering M8 8.0–8.7, `fastembed:BAAI/bge-small-en-v1.5` selection (`74% → 96%`), laptop check results, bugs `299–308`, and leftover risks; updated `CLAUDE.md` status to `Built and reviewed; waiting for the final audit`.
 - **Live M8 laptop check & Stop button fix (M8 Phase 7, 11 Dec):** verified all 8 live checks from this clone against headless Chromium and real `fastembed:BAAI/bge-small-en-v1.5` (`101.9 MB` idle RSS, `243.6 MB` during meaning search, `252.1 MB` peak during re-index, `221.2 MB` settled after stop); fixed missing Stop button on running `memory_reindex` jobs in `web/jobs_view.py` (Bug #308).
 - **Re-index timing on the laptop (M8 8.5, 11 Dec):** timed `prometheus memory reindex` on 73 Markdown files (`docs/`, 1,442 chunks): `481.8 s` (`531.6 MB` peak RAM); stopping halfway (`736 / 1,442`) stopped cleanly with `0` leftovers, keeping 736 new vectors and 706 old ones.
 - **Search everywhere & full memory sync (M8 8.7, 11 Dec):** one search (`search_everywhere`, wired into Memory search) now searches memory, M4 repo knowledge, and laptop-only Cloudroom storage with source labels; sync (`sync.py`) now syncs project layers (never local folder paths), fact confidence/kind, safe correction lessons, and delete tombstones, keeping the laptop's value on clashes while preserving the other value in history.

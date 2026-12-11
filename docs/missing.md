@@ -3,6 +3,11 @@
 Updated 11 November 2026. Version 2.3. Built and tested here: 883 tests pass.
 Not yet run end to end on the owner's real laptop.
 
+## M8 wrap-up, 11 December 2026 (Antigravity) — remaining & awaiting final audit
+- **Needs final audit (`M15`):** step 8.7 (`search_everywhere` + layer/fact/lesson/tombstone sync) was built by Antigravity and needs independent audit (8.8).
+- **Real Cloudroom / Drive sync & live LLM chat turns NOT VERIFIED:** live laptop check verified all 8 M8 flows end-to-end against headless Chromium and real `fastembed:BAAI/bge-small-en-v1.5` with Ollama closed, using a local stub for chat completions; live Render/Google Drive sync runs were tested only in `tests/test_m8_8_7.py`.
+- **`#jobs-panel` location wording:** `pages_v3.py` / `memory.html` tell the user re-index progress and Stop are "on the Tasks page", whereas `#jobs-panel` renders on `/v3/agents` (`Abilities → Agents`).
+
 ## M8 8.2, 8.3, import and the Memory page, 8 December 2026 (Opus, built instead of Sonnet on the owner's instruction) — still missing or leftover
 - Not yet run on the owner's laptop (NOT VERIFIED); GitHub Windows run to come with the push.
 - Chat guesses (8.6, free sentences) and guessed facts (8.2, subject/attribute/value) are two lists on the Memory page, not one: joining them needs sentences split into facts, which would need an AI.
