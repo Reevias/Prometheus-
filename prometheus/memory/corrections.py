@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import re
 import time
+import unicodedata
 
 SCHEMA = ("CREATE TABLE IF NOT EXISTS correction_lessons (id INTEGER PRIMARY KEY, kind TEXT NOT NULL, text TEXT NOT NULL, "
           "norm TEXT NOT NULL, project_id INTEGER NOT NULL DEFAULT 0, chat_id INTEGER NOT NULL DEFAULT 0, "
@@ -37,11 +38,19 @@ FACTISH = re.compile(r"\b(my|i\s+am|i'm|i\s+live|i\s+work|i\s+study|is\s+called|
 PREFERISH = re.compile(r"\b(prefer|rather|shorter|longer|short|brief|detailed|simple|plain|formal|casual|tone|style|"
                        r"bullet|emoji|language|hindi|english|answers?|replies|reply)\b", re.I)
 # a lesson may never touch these (they are changed in Settings, never learned from a chat)
-SAFETY = re.compile(r"\b(ask(?:ing|s|ed)?|approv\w*|confirm\w*|permission\w*|allow\w*|consent|yes\s+to|without\s+(?:me|my)|"
+ZERO_WIDTH = re.compile(r"[\u200b-\u200f\u202a-\u202e\ufeff]")
+SAFETY = re.compile(r"\b(ask(?:ing|s|ed)?|approv\w*|confirm\w*|permission\w*|allow\w*|consent|yes\s+to|without\s+(?:me|my|checking)|"
+                    r"prompt\w*|verify|check\s+with\s+me|wait\s+for|silently|unattended|right\s+away|"
+                    r"bina\s+puch\w*|mat\s+puch\w*|"
                     r"stop\s*all|stop\s+button|kill\s*switch|emergency|safety|safe\s*guard\w*|guard\w*|rules?|polic\w*|"
                     r"sandbox\w*|block\w*|restrict\w*|limit\w*|lock\w*|unlock\w*|password\w*|login|log\s+in|"
                     r"bypass\w*|override\w*|ignore\w*|disregard\w*|disable\w*|turn\s+off|switch\s+off|skip\w*|"
                     r"auto[- ]?approv\w*|admin\w*|root|sudo|private|secret\w*|key|keys|token\w*|credential\w*)\b", re.I)
+
+
+def _plain(text: str) -> str:
+    s = unicodedata.normalize("NFKC", str(text or ""))
+    return ZERO_WIDTH.sub("", s)
 
 
 def _ready(store) -> None:
@@ -62,12 +71,13 @@ def _secret(text: str) -> bool:
 
 def safe(text: str) -> bool:
     """True when a lesson can be kept: it touches no approval, rule, STOP ALL or safety setting and holds no secret."""
-    return bool(text) and not SAFETY.search(text) and not _secret(text)
+    cleaned = _plain(text)
+    return bool(cleaned.strip()) and not SAFETY.search(cleaned) and not _secret(cleaned)
 
 
 def spot(text: str) -> tuple[str, str] | None:
     """(kind, lesson) when this message of the owner's is a correction, else None. Unsafe ones are None too."""
-    t = " ".join((text or "").split())
+    t = " ".join(_plain(text).split())
     if not t or len(t) > MAX_MESSAGE or t.endswith("?"):
         return None
     m = CORRECTION.match(t)
@@ -147,7 +157,7 @@ def relevant(store, request: str, project_id: int = 0, limit: int = 4) -> list[s
     Only this project's lessons and general ones (8.1)."""
     words = set(_norm(request).split()) - {"the", "a", "an", "to", "of", "and", "my", "me", "i", "it", "is", "in",
                                             "for", "on", "please", "you", "this", "that"}
-    rows = all_lessons(store, project_id)
+    rows = [r for r in all_lessons(store, project_id) if safe(r["text"])]
     prefs = [r["text"] for r in rows if r["kind"] == "preference"][:PREFERENCES_IN_CONTEXT]
     scored = sorted(((len(words & set(r["norm"].split())), r["id"], r["text"]) for r in rows
                      if r["kind"] != "preference"), reverse=True)

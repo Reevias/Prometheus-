@@ -40,6 +40,17 @@ def _words(text: str) -> list[str]:
     return [w for w in re.findall(r"[^\W_]+", text.lower()) if w not in SMALL]
 
 
+def _has_secret(text: str) -> bool:
+    if SECRET.search(text):
+        return True
+    try:
+        from prometheus.safety.secrets import find_secrets
+
+        return bool(find_secrets(text))
+    except Exception:                    # noqa: BLE001 - fail closed if scanner errors
+        return True
+
+
 def _matching(store, phrase: str, project_id: int | None = None) -> list:
     words = _words(phrase)
     if not words:
@@ -67,7 +78,7 @@ def handle(store, chat_id: int, text: str) -> tuple[str, str] | None:
         hits = _matching(store, old, pid)
         if not hits:
             return f"I don't have anything about “{old}” in memory. Say “remember …” to add it.", ""
-        if SECRET.search(new):
+        if _has_secret(new):
             return "That looks like a password or a key. I don't keep those in memory.", ""
         changed, added, removed = [], [], []
         for hit in hits[:5]:
@@ -106,7 +117,7 @@ def handle(store, chat_id: int, text: str) -> tuple[str, str] | None:
         # "remember this please", "remember things": nothing definite to save, so the AI works out what is meant
         if len(_words(what)) < 2 and not re.search(r"\d", what):
             return None
-        if SECRET.search(what):
+        if _has_secret(what):
             return "That looks like a password or a key. I don't keep those in memory.", rest
         what = what[0].upper() + what[1:]
         what = what[:MAX_LEN]

@@ -2,7 +2,19 @@
 
 Every bug found and fixed, newest first, so the count is always exact. Add a line for each new one.
 
-**Total fixed: 300** (as of 11 December 2026). M5 accounts for 28 of them (171–198); see `docs/reports/M5_REPORT.md`. M6 accounts for 39 (199–237); see `docs/reports/M6_REPORT.md`. M7 accounts for 61 (238–298).
+**Total fixed: 307** (as of 11 December 2026). M5 accounts for 28 of them (171–198); see `docs/reports/M5_REPORT.md`. M6 accounts for 39 (199–237); see `docs/reports/M6_REPORT.md`. M7 accounts for 61 (238–298).
+
+## 11 December 2026, M8 Phase 4 review fixes (M1, M4–M14)
+
+| # | Bug | Fixed by |
+|---|---|---|
+| 307 | Re-index job `start()` lacked a lock against double-clicks and exited on Pause instead of resuming (`M14`) | `memory/reindex.py` |
+| 306 | Imported files didn't filter steering/safety-override lines and entered planner prompts unlabelled (`M13`) | `memory/importer.py`, `memory/layers.py` |
+| 305 | Correction safeguards missed zero-width/NFKC obfuscation, bypass phrasing, and unsafe DB rows on read (`M12`) | `memory/corrections.py` |
+| 304 | Built-in `fastembed` list included unsupported `intfloat/multilingual-e5-small` (`M8`) | `models/fastembed_embedder.py` |
+| 303 | Auto-memory deduplication checked across all projects instead of `project_id IN (0, ?)` (`M6`) | `memory/auto.py` |
+| 302 | Saved Keystore secrets weren't checked in `facts.py`/`remember.py`, and `<untrusted>` prompts could trigger `_remember`/`_save_facts` (`M4`/`M6`/`M11`) | `memory/facts.py`, `remember.py`, `orchestrator/planner.py` |
+| 301 | MCP `find_files` searched project-specific indexed files without filtering `project_id=0` (`M1`) | `file_index.py`, `mcp_server.py` |
 
 ## 11 December 2026, M8 Phase 3 fixes (M2, M3)
 

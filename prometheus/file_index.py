@@ -12,7 +12,6 @@ import threading
 import time
 from pathlib import Path
 
-from prometheus.agents.textutil import extract_text
 
 SUFFIXES = {".pdf", ".docx", ".xlsx", ".pptx", ".txt", ".md", ".csv"}
 MAX_BYTES = 40 * 1024 * 1024
@@ -115,6 +114,8 @@ class FileIndex:
                 for r in self.store._rows(f"SELECT path, mtime, size FROM {self.TABLE}")}
 
     def read(self, path: Path) -> str:
+        from prometheus.agents.textutil import extract_text
+
         return extract_text(path, limit=READ_CHARS)
 
     def run(self, budget_seconds: float = 3600, only_at_night: bool = False) -> dict:
@@ -185,9 +186,10 @@ class FileIndex:
             self.store._db.commit()
 
     # -- searching -----------------------------------------------------------------------
-    def search(self, query: str, limit: int = 8) -> list[dict]:
+    def search(self, query: str, limit: int = 8, project_id: int | None = None) -> list[dict]:
         """Files whose text matches, best first, each with the passage that matched."""
-        hits = self.store.search_chunks(query, limit=limit * 3, include_private=True, chats=False)
+        hits = self.store.search_chunks(query, limit=limit * 3, include_private=True, chats=False,
+                                        project_id=project_id)
         out, seen = [], set()
         for h in hits:
             if not str(h.source).startswith(tuple(str(p) for p in self.policy.roots())) or h.source in seen:

@@ -94,7 +94,7 @@ class PrometheusMCP:
         index = self.services.file_index
         if index is None:
             return "File search isn't set up."
-        hits = index.search(query, limit=10)
+        hits = index.search(query, limit=10, project_id=0)
         return "\n".join(f"- {h['name']} ({h['path']})" for h in hits) or "No file mentions that."
 
     def ask(self, question: str) -> str:

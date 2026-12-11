@@ -83,15 +83,16 @@ def facts_in(text: str) -> list[str]:
     return out
 
 
-def _known(store, norm: str) -> bool:
-    if store._rows("SELECT 1 FROM memory_guesses WHERE norm = ? LIMIT 1", (norm,)):
-        return True                      # already a guess, confirmed or dismissed: never again
-    return any(_norm(m.text) == norm for m in store.memories())
+def _known(store, norm: str, project_id: int = 0) -> bool:
+    if store._rows("SELECT 1 FROM memory_guesses WHERE norm = ? AND project_id IN (0, ?) LIMIT 1",
+                   (norm, int(project_id))):
+        return True                      # already a guess, confirmed or dismissed in general or this project
+    return any(_norm(m.text) == norm for m in store.memories(int(project_id)))
 
 
 def _add(store, text: str, project_id: int, chat_id: int, message_id: int, source: str, status: str) -> bool:
     norm = _norm(text)
-    if not norm or _known(store, norm):
+    if not norm or _known(store, norm, int(project_id)):
         return False
     store._write("INSERT INTO memory_guesses (text, norm, project_id, chat_id, message_id, source, status, created) "
                  "VALUES (?, ?, ?, ?, ?, ?, ?, ?)", (text, norm, int(project_id), int(chat_id), int(message_id), source,

@@ -741,6 +741,11 @@ def register_memory_pages(app: FastAPI, services, shell) -> None:
                            "past": [f for f in rows if f["until"] is not None]})
         try:
             waiting = auto.guesses(store)                          # 8.6: possible facts from chats, Yes / No
+            from prometheus import projects as pj
+
+            pnames = {0: "General", **{p["id"]: p["name"] for p in pj.all_projects(store)}}
+            for g in waiting:
+                g["project"] = pnames.get(int(g.get("project_id") or 0), "General")
         except Exception:                                          # noqa: BLE001 - the page still opens
             waiting = []
         from prometheus.memory import importer

@@ -79,7 +79,7 @@
   {% if chat_guesses %}
   <h2 class="section">Is this right?</h2>
   <p class="muted">Things you said in a chat that might be worth remembering, and suggestions from pages or files. Nothing is remembered until you say yes.</p>
-  <div class="mem-list">{% for g in chat_guesses %}<div class="mem-row"><div><p>{{ g.text }}</p><small class="muted">{{ "suggested" if g.status == "suggested" else "guessed" }} · {{ g.source }}</small></div>
+  <div class="mem-list">{% for g in chat_guesses %}<div class="mem-row"><div><p>{{ g.text }}</p><small class="muted">{{ "suggested" if g.status == "suggested" else "guessed" }}{% if g.project %} · {{ g.project }}{% endif %} · {{ g.source }}</small></div>
     <div class="row-actions"><button type="button" data-api="/api/v3/guesses/{{ g.id }}/yes">Yes, remember</button>
     <button type="button" class="danger" data-api="/api/v3/guesses/{{ g.id }}/no">No</button></div></div>{% endfor %}</div>
   {% endif %}

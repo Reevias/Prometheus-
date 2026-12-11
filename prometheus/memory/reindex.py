@@ -7,9 +7,12 @@ everything done so far and the old vectors, so search still works and the next r
 from __future__ import annotations
 
 from array import array
+import threading
+import time
 from typing import Callable
 
 BATCH = 32
+_START_LOCK = threading.Lock()
 
 
 def _todo(store, model: str) -> list[tuple[str, int, str]]:
@@ -80,17 +83,20 @@ def start(services):
     from prometheus.runtime import start_job
 
     jobs = services.jobs
-    if any(j.state in (PENDING, RUNNING) for j in jobs.list_jobs(kind="memory_reindex")):
-        return None
 
     def work() -> None:
         jid = current_job_id()
 
         def stop() -> bool:
-            if getattr(services.killswitch, "is_set", False):
-                return True
-            job = jobs.get_job(jid) if jid else None
-            return job is not None and job.state in (PAUSED, CANCELLED)
+            while True:
+                if getattr(services.killswitch, "is_set", False):
+                    return True
+                job = jobs.get_job(jid) if jid else None
+                if job is None or job.state == CANCELLED:
+                    return True
+                if job.state != PAUSED:
+                    return False
+                time.sleep(0.1)
 
         def progress(done: int, total: int) -> None:
             if jid:
@@ -102,4 +108,7 @@ def start(services):
         services.store.audit("memory", "reindex", {"done": res["done"], "total": res["total"],
                                                    "stopped": res["stopped"]})
 
-    return start_job("memory_reindex", "Re-index memory for meaning search", work, name="prometheus-memory-reindex")
+    with _START_LOCK:
+        if any(j.state in (PENDING, RUNNING, PAUSED) for j in jobs.list_jobs(kind="memory_reindex")):
+            return None
+        return start_job("memory_reindex", "Re-index memory for meaning search", work, name="prometheus-memory-reindex")

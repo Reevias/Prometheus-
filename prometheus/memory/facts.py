@@ -72,6 +72,17 @@ def clean_subject(s: str) -> str:
     return s[:80]
 
 
+def _has_secret(text: str) -> bool:
+    if SECRET.search(text):
+        return True
+    try:
+        from prometheus.safety.secrets import find_secrets
+
+        return bool(find_secrets(text))
+    except Exception:                    # noqa: BLE001 - fail closed if scanner errors
+        return True
+
+
 def _norm(s: str) -> str:
     return " ".join(str(s or "").lower().split()).strip(" .")
 
@@ -173,7 +184,7 @@ class Facts:
         kind = "guessed" if kind == "guessed" else "stated"
         subject, attribute = clean_subject(subject), _norm(attribute)[:60]
         value = " ".join(str(value or "").split())[:200]
-        if not (subject and attribute and value) or SECRET.search(f"{subject} {attribute} {value}"):
+        if not (subject and attribute and value) or _has_secret(f"{subject} {attribute} {value}"):
             return None, ""
         same = [f for f in self._open() if f.subject.lower() == subject.lower() and f.attribute == attribute]
         match = next((f for f in same if _norm(f.value) == _norm(value)), None)
@@ -222,7 +233,7 @@ class Facts:
         """The owner gives a new value: the old one is kept as past; the new one is stated. Undoable."""
         f = self.get(fact_id)
         value = " ".join(str(value or "").split())[:200]
-        if f is None or f.until is not None or not value or SECRET.search(f"{f.attribute} {value}"):
+        if f is None or f.until is not None or not value or _has_secret(f"{f.attribute} {value}"):
             return None
         if _norm(value) == _norm(f.value):
             return fact_id

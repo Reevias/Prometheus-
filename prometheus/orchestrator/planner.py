@@ -431,9 +431,11 @@ class Orchestrator:
 
     def _remember(self, chat_id: int, facts: list[str], user_text: str = "") -> None:
         """Save facts only when the owner's own message asks for it, and never anything that looks like a secret."""
-        if not ASKED_TO_REMEMBER.search(user_text or ""):
+        if has_untrusted(user_text or "") or not ASKED_TO_REMEMBER.search(user_text or ""):
             return
-        facts = [f for f in facts if not SECRETISH.search(f)]
+        from prometheus.memory.auto import _secret
+
+        facts = [f for f in facts if not SECRETISH.search(f) and not _secret(f)]
         from prometheus.memory.layers import project_of
 
         pid = project_of(self.store, chat_id)        # M8 8.1: saved into the chat's project (0 = general)
@@ -450,13 +452,15 @@ class Orchestrator:
     def _save_facts(self, chat_id: int, task_id: int, facts: list[dict]) -> None:
         """Lasting facts from the owner's message are saved by themselves and listed under the answer."""
         from prometheus.features import memory_collects
+        from prometheus.memory.auto import _secret
 
         if not memory_collects(getattr(self, "settings", None), chat_id):   # Memory → Privacy
             return
         title = dict(self.store.chats()).get(chat_id, "chat")
         noted, saved_ids = [], []
         for f in facts[:MAX_FACTS]:
-            if SECRETISH.search(f"{f['attribute']} {f['value']}"):
+            pair = f"{f['attribute']} {f['value']}"
+            if SECRETISH.search(pair) or _secret(pair):
                 continue
             fid, said = self.facts.save(f["subject"], f["attribute"], f["value"], source=f"chat: {title}")
             if fid:
@@ -978,7 +982,7 @@ class Orchestrator:
         except Stopped as e:
             return self._finish(chat_id, task_id, "stopped", str(e))
 
-        if fast is None and not read_only:
+        if fast is None and not read_only and not outside:
             self._remember(chat_id, plan.remember, text)
             self._save_facts(chat_id, task_id, plan.facts)
         from prometheus.memory.archive import normalize_topic
