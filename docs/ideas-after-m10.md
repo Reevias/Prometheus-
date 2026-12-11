@@ -19,3 +19,18 @@ to their own words. "Where it goes" says which milestone it would join.
 | https://anoma.ly/hex/ | A local voice-dictation app (licence not checked): inspiration for the voice fix | waits |
 | Friday_mark2 | Already compared on 13 Nov: F1-F8 are in M3-M8 | done |
 | Ambient intelligence | M3 shows current assistant activity. Permission-based exposure checks with an authorized service belong in M7, full-duplex voice in M8 and proactive watching in M10. | M3 portion implemented |
+
+## From the competitor research (11 Dec 2026)
+
+Source: `reports/Prometheus competitors and gaps.md`. Only gaps not already in the code or in the M0–M22 roadmap.
+
+| Idea | Where it goes | Status |
+|---|---|---|
+| **Must-have.** Learning mode: one switch that makes any chat teach with questions and hints instead of giving the answer (like ChatGPT study mode, Claude learning mode) | Small: reuse how the homework checker already works; a Features on/off switch | waits (first to take up after M10) |
+| **Must-have.** Live lecture capture: record a class and watch notes build up as it goes, then flashcards (like Turbo AI). Today `lectures.py` only takes a finished file | Medium: reuse M12 live transcription; Whisper on CPU is slow on 8 GB | waits |
+| Audio overview: a spoken, podcast-style summary of your notes (like Google's Audio Overview) | Small–medium: text-to-speech already exists | waits |
+| Talk to Prometheus from Telegram or Discord (like OpenClaw) | Medium, plus security work (who may send commands) | waits |
+| Standard formats: export skills as SKILL.md folders, install MCP servers from the official MCP Registry, read AGENTS.md | Small; fits M15 marketplace | waits |
+| Mind map from notes | Small: charts already drawn in chat (Mermaid) | waits |
+| Link to school systems (Google Classroom, Canvas, Moodle) | Medium; mostly needs a school's approval | waits |
+| Share a deck or quiz by link | Small, but needs hosting | waits |
