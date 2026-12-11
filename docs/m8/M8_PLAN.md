@@ -62,7 +62,13 @@ Each builder does the items in order, a failing test first each time.
   - `BAAI/bge-small-en-v1.5`: **MIT** (`https://huggingface.co/BAAI/bge-small-en-v1.5`; quantized ONNX mirror `https://huggingface.co/Qdrant/bge-small-en-v1.5-onnx-Q`, also **MIT**).
   - `sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2`: **Apache-2.0** (`https://huggingface.co/sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2`; quantized ONNX mirror `https://huggingface.co/Qdrant/paraphrase-multilingual-MiniLM-L12-v2-onnx-Q`, also **Apache-2.0**).
   - `intfloat/multilingual-e5-small`: **MIT** (`https://huggingface.co/intfloat/multilingual-e5-small`). *(Note: not in `fastembed 0.9.1`'s `TextEmbedding.list_supported_models()`, so unmodified `FastEmbedder` fails unless registered with `add_custom_model`.)*
-- [ ] Choice of model: waits for item 2's decision (Phase 2).
+- [x] Choice of model (10 Dec 2026): **`fastembed:BAAI/bge-small-en-v1.5`** (MIT licence; `fastembed 0.9.1` Apache-2.0). Chosen by:
+  1. **RAM on the 8 GB laptop (highest priority):** `247.0–247.2 MB` RSS (`+162 MB` delta), vs `652 MB` (`+567 MB`) for `paraphrase-multilingual-MiniLM-L12-v2` and `827 MB` (`+741 MB`) for custom `multilingual-e5-small`.
+  2. **Speed:** fastest load (`0.327–0.441 s`) and fastest 1,000-chunk embed (`27.6–29.9 s`).
+  3. **Score:** highest on the fixed bench (**96%** top-5 vs `74%` words-only baseline; `94%` for both multilingual candidates).
+  4. **Languages:** English-primary, while `TranslateAgent` handles translation through the LLM pipeline rather than memory embeddings; `sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2` and Ollama stay selectable under Settings → Advanced (`embed_model`) if multilingual memory search or Ollama is wanted later.
+  5. **Licences:** all candidates and `fastembed` meet `AGENTS.md` (MIT / Apache-2.0, zero closed dependencies).
+  *(Note: `intfloat/multilingual-e5-small` also isn't in `fastembed 0.9.1`'s built-in list.)*
 
 #### 8.0 laptop numbers (10 Dec 2026)
 - **Machine & environment:** Owner's Windows 11 laptop (Core i3-1215U, 7.69 GB RAM, no GPU; `0.23 GB` available / `97.0%` used before benchmarks). Also open: `Antigravity.exe`, `Notion.exe`, `Notion Calendar.exe`, `Spotify.exe`, `RobloxPlayerBeta.exe`, `OneDrive.exe`.
@@ -150,16 +156,8 @@ Each builder does the items in order, a failing test first each time.
 - [x] `build_context()`: the best pieces inside a size limit, never over (tested with 200 random cases); the AI's
   memory context uses it (`layers.read`, at most 3,200 characters).
 - [x] Words only when no model is ready or it fails (`meaning_ready()`); facts and notes get vectors 64 at a time.
-- [ ] **Score: not yet beaten on this machine.** Without an embedding model (none can be downloaded here) the new
-  search scores the same as today: **74%** (same words 100%, said another way 48%). The "said another way"
-  questions need the meaning model: the real before/after number comes from the laptop with 8.0's chosen model
-  (Antigravity, 8.0 item 2), then this box is ticked. The built-in model isn't wired in yet: it waits for that
-  choice (`store.embedder` is still the optional Ollama one).
-- [x] Built-in meaning model ready to switch on (7 Dec): `models/fastembed_embedder.py` runs one of 8.0's three
-  small models through fastembed on the CPU, loads on first use, frees its RAM after 10 minutes unused, never sends
-  text off the laptop; the app picks it when the model name is `fastembed:<name>` (Ollama names still use Ollama).
-  **The default is not changed yet**: it waits for 8.0's laptop numbers and licence check; then one line in
-  `config.py` (`embed_model`) switches everyone to it.
+- [x] **Score (10 Dec 2026 on laptop):** baseline (words only) **74%** (`words 100%, meaning 48%`) → M8 hybrid search with default `fastembed:BAAI/bge-small-en-v1.5` **96%** (`words 100%, meaning 92%`, `+22` points; 4 misses on 100 questions).
+- [x] Built-in meaning model wired as default (`prometheus/config.py` `Settings.embed_model = "fastembed:BAAI/bge-small-en-v1.5"`, `OLD_EMBED_MODELS` migrates `nomic-embed-text` and `embeddinggemma-2:270m`); Ollama and custom embedding model names stay selectable under Settings → Advanced (`embed_model`).
 - [x] Vectors are kept in memory between searches and read again only after a change (was R-M8-8).
 - Tests: `tests/test_m8_search.py` (8), `tests/test_m8_fastembed.py` (6). Review needed: M5 and M8 in
   `docs/m8/REVIEW_QUEUE.md`.

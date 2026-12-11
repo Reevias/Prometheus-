@@ -81,3 +81,20 @@ def test_the_app_picks_the_embedder_from_the_model_name(fake_fastembed):
 def test_only_known_small_models_are_used():
     with pytest.raises(ValueError):
         fe.FastEmbedder("fastembed:some/unknown-huge-model")
+
+
+def test_default_embed_model_and_ollama_in_advanced(app_client, fake_fastembed):
+    from prometheus.config import Settings
+    from prometheus.models.ollama import OllamaEmbedder
+    from tests.conftest import login
+
+    assert Settings().embed_model == "fastembed:BAAI/bge-small-en-v1.5"
+    client, services = app_client()
+    token = login(client)
+    html = client.get("/settings").text
+    assert 'name="embed_model"' in html and "Ollama" in html
+    resp = client.post("/settings", data={"embed_model": "mxbai-embed-large"},
+                       headers={"X-CSRF-Token": token})
+    assert resp.status_code == 200
+    assert services.settings.embed_model == "mxbai-embed-large"
+    assert isinstance(services.store.embedder, OllamaEmbedder)
