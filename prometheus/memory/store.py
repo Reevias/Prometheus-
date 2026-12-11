@@ -731,6 +731,13 @@ class Store:
         self._write("DELETE FROM memories WHERE id = ?", (memory_id,))
         self._unindex("memory", memory_id)
 
+    def move_memory_project(self, memory_id: int, project_id: int) -> bool:
+        with self._lock:
+            cur = self._db.execute("UPDATE memories SET project_id = ? WHERE id = ?",
+                                   (int(project_id or 0), memory_id))
+            self._db.commit()
+        return cur.rowcount > 0
+
     def wipe_memories(self) -> None:
         self._write("DELETE FROM memories")
         self._unindex("memory")

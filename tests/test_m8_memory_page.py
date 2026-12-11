@@ -80,3 +80,27 @@ def test_guess_buttons_need_the_csrf_token(app_client):
     gid, _ = services.orchestrator.facts.save("me", "likes", "tea", kind="guessed")
     assert client.post(f"/api/v3/facts/{gid}/confirm").status_code in (401, 403)
     assert client.post("/api/v3/guesses/1/yes").status_code in (401, 403)
+
+
+def test_memory_page_shows_project_names_and_allows_moving(app_client):
+    from prometheus import projects
+
+    client, services = app_client()
+    h = {"X-CSRF-Token": login(client)}
+    st = services.store
+    pid = projects.create(st, services.policy, services.home, "Alpha")
+    gid = st.add_memory("general bicycle memory", project_id=0)
+    pmid = st.add_memory("alpha rocket blueprint", project_id=pid)
+
+    page = client.get("/v3/memory").text
+    assert "General" in page and "Alpha" in page
+    search_page = client.get("/v3/memory?tab=memories&q=rocket").text
+    assert "Alpha" in search_page
+
+    assert client.post(f"/api/v3/memory/{gid}/move", data={"project_id": str(pid)}, headers=h).json()["ok"]
+    assert st.project_of("memory", gid) == pid
+    resp = client.post("/api/v3/memory/add", data={"text": "added on alpha page", "project_id": str(pid)}, headers=h)
+    assert resp.json()["ok"]
+    assert st.project_of("memory", resp.json()["id"]) == pid
+    assert "Remember in this project" in client.get(f"/v3/projects/{pid}?tab=notes").text
+    assert st.project_of("memory", pmid) == pid

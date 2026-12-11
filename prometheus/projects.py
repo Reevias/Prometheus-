@@ -173,7 +173,14 @@ def chat_project(store, chat_id: int) -> dict | None:
 
 def set_chat_project(store, chat_id: int, project_id: int) -> None:
     ready(store)
-    store._write("UPDATE chats SET project_id = ? WHERE id = ?", (project_id, chat_id))
+    pid = int(project_id or 0)
+    with store._lock:
+        store._db.execute("UPDATE chats SET project_id = ? WHERE id = ?", (pid, chat_id))
+        if "project_id" in {r["name"] for r in store._db.execute("PRAGMA table_info(documents)")}:
+            store._db.execute("UPDATE documents SET project_id = ? WHERE key LIKE ?", (pid, f"chat:{int(chat_id)}:%"))
+        if store._db.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'memory_guesses'").fetchone():
+            store._db.execute("UPDATE memory_guesses SET project_id = ? WHERE chat_id = ?", (pid, chat_id))
+        store._db.commit()
 
 
 def chats(store, project_id: int) -> list[tuple[int, str]]:

@@ -2,7 +2,14 @@
 
 Every bug found and fixed, newest first, so the count is always exact. Add a line for each new one.
 
-**Total fixed: 298** (as of 8 December 2026). M5 accounts for 28 of them (171–198); see `docs/reports/M5_REPORT.md`. M6 accounts for 39 (199–237); see `docs/reports/M6_REPORT.md`. M7 so far: 18 (238–255), from the 7.0 findings in `docs/m7/M7_PLAN.md`.
+**Total fixed: 300** (as of 11 December 2026). M5 accounts for 28 of them (171–198); see `docs/reports/M5_REPORT.md`. M6 accounts for 39 (199–237); see `docs/reports/M6_REPORT.md`. M7 accounts for 61 (238–298).
+
+## 11 December 2026, M8 Phase 3 fixes (M2, M3)
+
+| # | Bug | Fixed by |
+|---|---|---|
+| 300 | The Memory page and its search showed no project name per memory, and memories couldn't be added to or moved between projects cleanly (M3) | `memory/store.py`, `web/pages_v3.py`, `templates/v3/memory.html`, `templates/v3/project.html` |
+| 299 | Moving a chat to another project left its archived document parts (`chat:<id>:%`) and pending guesses in the old project (M2) | `projects.py` `set_chat_project` |
 
 ## 8 December 2026, M7 review fixes (reviewer)
 

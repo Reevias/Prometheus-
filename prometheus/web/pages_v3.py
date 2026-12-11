@@ -770,9 +770,14 @@ def register_memory_pages(app: FastAPI, services, shell) -> None:
 
     @app.get("/v3/memory")
     def memory_page(request: Request, tab: str = "memories", q: str = "", show: str = "", said: str = ""):
+        from prometheus import projects as pj
+
         tab = tab if tab in MEMORY_TABS else "memories"
         q = q.strip()[:200]
-        ctx: dict = {"tab": tab, "q": q, "said": said[:300], "show": show}
+        live_projects = pj.all_projects(store)
+        project_names = {0: "General", **{p["id"]: p["name"] for p in live_projects},
+                         **{p["id"]: f"{p['name']} (trash)" for p in pj.all_projects(store, trashed=True)}}
+        ctx: dict = {"tab": tab, "q": q, "said": said[:300], "show": show, "projects": live_projects}
         if tab == "memories":
             found = []
             if q:
@@ -780,9 +785,12 @@ def register_memory_pages(app: FastAPI, services, shell) -> None:
                 owner = chat_of_message([h.ref_id for h in hits if h.kind == "message"])
                 left_out = set(off_chats())
                 found = [{"kind": KIND_LABEL.get(h.kind, h.kind), "text": h.text[:600], "source": h.source,
+                          "project": project_names.get(store.project_of(h.kind, h.ref_id), "General"),
                           "chat": owner.get(h.ref_id) if h.kind == "message" else None}
                          for h in hits if not (h.kind == "message" and owner.get(h.ref_id) in left_out)]
-            ctx.update(memories=list(reversed(store.memories())), found=found, **facts_view())
+            mems = [{**vars(m), "project": project_names.get(m.project_id, "General")}
+                    for m in reversed(store.memories())]
+            ctx.update(memories=mems, found=found, **facts_view())
         elif tab == "files":
             show = show if show in ("all", "pages", "made") else "all"
             ctx["show"] = show
@@ -791,6 +799,8 @@ def register_memory_pages(app: FastAPI, services, shell) -> None:
                                if q and show != "made" else [])
             ctx["documents"] = [d for d in store.documents()
                                 if not q or q.lower() in f"{d.title} {d.source}".lower()] if show != "made" else []
+            ctx["doc_projects"] = {int(r["id"]): project_names.get(int(r["project_id"] or 0), "General")
+                                   for r in store._rows("SELECT id, project_id FROM documents")}
             ctx["made"] = generated_files(q) if show in ("all", "made") else []
         elif tab == "answers":
             from prometheus.learning import current_rules
@@ -827,7 +837,8 @@ def register_memory_pages(app: FastAPI, services, shell) -> None:
         return JSONResponse({"error": text}, status_code=code)
 
     @app.post("/api/v3/memory/add")
-    def api_memory_add(text: str = Form("")):
+    def api_memory_add(text: str = Form(""), project_id: int = Form(0)):
+        from prometheus import projects as pj
         from prometheus.orchestrator.planner import SECRETISH
 
         text = " ".join(text.split())[:1000]
@@ -835,9 +846,26 @@ def register_memory_pages(app: FastAPI, services, shell) -> None:
             return bad("Type what Prometheus should remember.")
         if SECRETISH.search(text):
             return bad("That looks like a password or key: those go in Settings → AI models and keys, not in memory.")
-        mid = store.add_memory(text, source="added by you")
-        store.audit("user", "add_memory", {"id": mid})
+        pid = int(project_id or 0)
+        p = pj.get(store, pid) if pid else None
+        if pid and (p is None or p["trashed"]):
+            return bad("No such project.", 404)
+        mid = store.add_memory(text, source="added by you", project_id=pid)
+        store.audit("user", "add_memory", {"id": mid, "project": pid})
         return ok(id=mid)
+
+    @app.post("/api/v3/memory/{memory_id}/move")
+    def api_memory_move(memory_id: int, project_id: int = Form(0)):
+        from prometheus import projects as pj
+
+        pid = int(project_id or 0)
+        p = pj.get(store, pid) if pid else None
+        if pid and (p is None or p["trashed"]):
+            return bad("No such project.", 404)
+        if not store.move_memory_project(memory_id, pid):
+            return bad("That memory is gone.", 404)
+        store.audit("user", "move_memory", {"id": memory_id, "project": pid})
+        return ok(message="Moved.")
 
     @app.post("/api/v3/memory/{memory_id}/edit")
     def api_memory_edit(memory_id: int, text: str = Form("")):

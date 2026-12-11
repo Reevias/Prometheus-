@@ -211,3 +211,21 @@ def test_a_project_folder_inside_documents_moves_its_files_into_the_project(tmp_
     fi.run()                                   # linked now: the unchanged file moves into project A
     assert not s.search_chunks("launch checklist", include_private=True, project_id=b)
     assert s.search_chunks("launch checklist", include_private=True, project_id=a)
+
+
+def test_moving_a_chat_between_projects_moves_its_archived_parts(tmp_path):
+    from prometheus.memory.archive import ChatArchive
+
+    s = _store(tmp_path)
+    a, b = _project(s, "A"), _project(s, "B")
+    cid = _chat(s, a)
+    s.add_message(cid, "user", "zebra submarine blueprint stays in this chat")
+    s.add_message(cid, "assistant", "Noted about zebra submarine.")
+    arc = ChatArchive(s, tmp_path / "archive")
+    arc.sync(cid)
+    assert s.search_chunks("zebra submarine", include_private=True, project_id=a)
+    assert not s.search_chunks("zebra submarine", include_private=True, project_id=b)
+    projects.set_chat_project(s, cid, b)
+    assert not s.search_chunks("zebra submarine", include_private=True, project_id=a)
+    assert s.search_chunks("zebra submarine", include_private=True, project_id=b)
+    assert [r["project_id"] for r in s._rows("SELECT project_id FROM documents WHERE key LIKE ?", (f"chat:{cid}:%",))] == [b]
