@@ -220,13 +220,9 @@ class Facts:
     def apply_undo(self, data: dict) -> None:
         """Put the rows back as they were before an owner change (used by the M7 undo list)."""
         for fid in data.get("delete", []):
-            self.store._write("UPDATE facts SET until = NULL, replaced_by = NULL WHERE replaced_by = ?", (int(fid),))
-            self.store._write("DELETE FROM facts WHERE id = ?", (int(fid),))
+            self.forget(int(fid))
         for f in data.get("restore", []):
-            fkey = f"{str(f['subject']).lower()}|{f['attribute']}|{f['value']}|{round(float(f['created']), 3)}"
-            gone = list(self.store.kv_get("deleted_facts", []) or [])
-            if fkey in gone:
-                self.store.kv_set("deleted_facts", [x for x in gone if x != fkey])
+            self._mark(f, deleted=False)              # brought back: the other copy brings it back too (audit 8.8)
             self.store._write("INSERT OR REPLACE INTO facts (id, subject, attribute, value, created, until, source, "
                               "replaced_by, kind, confidence, last_confirmed) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
                               (f["id"], f["subject"], f["attribute"], f["value"], f["created"], f["until"],
@@ -256,11 +252,6 @@ class Facts:
         f = self.get(fact_id)
         if f is None:
             return False
-        fkey = f"{f.subject.lower()}|{f.attribute}|{f.value}|{round(float(f.created), 3)}"
-        gone = list(self.store.kv_get("deleted_facts", []) or [])
-        if fkey not in gone:
-            gone.append(fkey)
-            self.store.kv_set("deleted_facts", gone[-5000:])
         older = [x.id for x in self._facts("WHERE replaced_by = ?", (fact_id,))]
         self._undo(f"Forgot: {f.sentence()}", [fact_id] + older)
         self.forget(fact_id)
@@ -290,8 +281,19 @@ class Facts:
                           (self.clock(), fact_id))
         return True
 
+    def _mark(self, f, deleted: bool = True) -> None:
+        """Tell the other copy (sync) that this fact went or came back (audit 8.8)."""
+        from prometheus import sync
+
+        get = f.get if isinstance(f, dict) else lambda k: getattr(f, k)
+        sync.mark(self.store, "facts", sync._tkey_fact(get("subject"), get("attribute"), get("value"), get("created")),
+                  deleted=deleted)
+
     def forget(self, fact_id: int) -> None:
-        """Undo a saved fact: delete it and make the value it replaced current again."""
+        """Undo a saved fact: delete it and make the value it replaced current again. The other copy forgets it too."""
+        rows = self.store._rows("SELECT * FROM facts WHERE id = ?", (fact_id,))
+        if rows:
+            self._mark(dict(rows[0]))
         self.store._write("UPDATE facts SET until = NULL, replaced_by = NULL WHERE replaced_by = ?", (fact_id,))
         self.store._write("DELETE FROM facts WHERE id = ?", (fact_id,))
 
@@ -360,6 +362,7 @@ class Facts:
             key = (f.subject.lower(), f.attribute, _norm(f.value))
             if key in seen:
                 undo = [("restore", self._row(f.id))]
+                self._mark(f)                         # else the other copy sends the double back (audit 8.8)
                 self.store._write("DELETE FROM facts WHERE id = ?", (f.id,))
                 self._log(f"Removed a duplicate: {f.sentence()}", undo)
                 done.append("duplicate")

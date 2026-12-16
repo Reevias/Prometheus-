@@ -181,11 +181,9 @@ def remove(store, lesson_id: int) -> bool:
     if not rows:
         return False
     row = dict(rows[0])
-    lkey = _lesson_tombstone(store, row)
-    gone = list(store.kv_get("deleted_lessons", []) or [])
-    if lkey not in gone:
-        gone.append(lkey)
-        store.kv_set("deleted_lessons", gone[-5000:])
+    from prometheus import sync
+
+    sync.mark(store, "lessons", _lesson_tombstone(store, row))
     store._write("DELETE FROM correction_lessons WHERE id = ?", (int(lesson_id),))
     from prometheus import undo
 
@@ -198,10 +196,9 @@ def restore(store, row: dict) -> None:
     """Undo a removal (the M7 undo list); the safeguards are checked again."""
     if safe(str(row.get("text") or "")):
         _ready(store)
-        lkey = _lesson_tombstone(store, row)
-        gone = list(store.kv_get("deleted_lessons", []) or [])
-        if lkey in gone:
-            store.kv_set("deleted_lessons", [x for x in gone if x != lkey])
+        from prometheus import sync
+
+        sync.mark(store, "lessons", _lesson_tombstone(store, row), deleted=False)   # back on both copies (audit 8.8)
         store._write("INSERT OR IGNORE INTO correction_lessons (id, kind, text, norm, project_id, chat_id, message_id, "
                      "source, created) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
                      (row["id"], row["kind"], row["text"], row["norm"], row["project_id"], row["chat_id"],

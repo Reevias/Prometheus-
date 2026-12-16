@@ -718,7 +718,16 @@ class Store:
             rows = self._rows("SELECT * FROM memories WHERE project_id IN (0, ?) ORDER BY id", (int(project_id),))
         return [Note(r["id"], r["text"], r["created"], r["source"], int(r["project_id"] or 0)) for r in rows]
 
+    def _mark_memory_gone(self, memory_id: int | None = None) -> None:
+        """Tell the other copy (sync) that these memories went; None = all of them (audit 8.8)."""
+        from prometheus import sync
+
+        sql = "SELECT text, created FROM memories" + (" WHERE id = ?" if memory_id is not None else "")
+        for r in self._rows(sql, () if memory_id is None else (memory_id,)):
+            sync.mark(self, "memories", sync._tkey_mem(r["created"], r["text"] or ""))
+
     def update_memory(self, memory_id: int, text: str) -> bool:
+        self._mark_memory_gone(memory_id)             # the old words go on the other copy too: no double (audit 8.8)
         with self._lock:
             cur = self._db.execute("UPDATE memories SET text = ? WHERE id = ?", (text, memory_id))
             self._db.commit()
@@ -728,13 +737,7 @@ class Store:
         return cur.rowcount > 0
 
     def delete_memory(self, memory_id: int) -> None:
-        rows = self._rows("SELECT text, created FROM memories WHERE id = ?", (memory_id,))
-        if rows:
-            tkey = f"{round(float(rows[0]['created']), 3)}:{hashlib.sha256((rows[0]['text'] or '').encode()).hexdigest()[:16]}"
-            gone = list(self.kv_get("deleted_memories", []) or [])
-            if tkey not in gone:
-                gone.append(tkey)
-                self.kv_set("deleted_memories", gone[-5000:])
+        self._mark_memory_gone(memory_id)
         self._write("DELETE FROM memories WHERE id = ?", (memory_id,))
         self._unindex("memory", memory_id)
 
@@ -746,6 +749,7 @@ class Store:
         return cur.rowcount > 0
 
     def wipe_memories(self) -> None:
+        self._mark_memory_gone()                      # "Forget everything" reaches the other copy too (audit 8.8)
         self._write("DELETE FROM memories")
         self._unindex("memory")
 
