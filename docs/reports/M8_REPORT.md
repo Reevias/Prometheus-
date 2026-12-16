@@ -122,7 +122,7 @@ synced goals still ask; private messages still sync only as a placeholder; folde
 | Where | Commit | Result |
 |---|---|---|
 | Linux here, full suite | audit fixes | **2498 passed, 74 skipped, 1 xfailed** (the xfail is the self-update attack left open by the owner's choice, R-1) |
-| GitHub CI, all 6 checks | `9037a7a` | Running when this was written; result added in the next commit |
+| GitHub CI, all 6 checks | `9037a7a` | **All 6 green** (windows-latest 3.14 and 3.15, Click through the interface (Windows), Windows add-ons 3.14, ubuntu-latest 3.14 and 3.15) |
 
 ### Leftover risks after the audit
 
