@@ -1,6 +1,6 @@
 # M8 Laptop Check (`prometheus-v3`)
 
-Run live on the owner's Windows laptop (`C:\Users\saive\prometheus-m5`, branch `prometheus-v3`) by launching the clone server directly via `python -m prometheus.cli serve` against an isolated `PROMETHEUS_HOME` pre-seeded with the cached `fastembed:BAAI/bge-small-en-v1.5` model and driving the real web UI with headless Playwright Chromium (zero Ollama installed/running on port `11434`). Chat completions during the first four steps used a local stub Ollama HTTP server that was shut down completely before testing meaning search and re-index. **Did not touch `main` or the installed copy.**
+Run live on the owner's Windows laptop (`%USERPROFILE%\prometheus-m5`, branch `prometheus-v3`) by launching the clone server directly via `python -m prometheus.cli serve` against an isolated `PROMETHEUS_HOME` pre-seeded with the cached `fastembed:BAAI/bge-small-en-v1.5` model and driving the real web UI with headless Playwright Chromium (zero Ollama installed/running on port `11434`). Chat completions during the first four steps used a local stub Ollama HTTP server that was shut down completely before testing meaning search and re-index. **Did not touch `main` or the installed copy.**
 
 ## Checklist
 

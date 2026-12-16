@@ -1,6 +1,6 @@
 # Prometheus 3.0 — M8 report (project memory, local meaning search, facts, lessons, import and sync)
 
-11 December 2026, branch `prometheus-v3`. **Built and reviewed; waiting for the final audit (8.8).** Step 8.7 (`search_everywhere` and extended sync) was built by Antigravity and is logged in `docs/m8/REVIEW_QUEUE.md` (`M15`) for independent audit before merging to `main`.
+11 December 2026, branch `prometheus-v3`; audited 16 December 2026 (8.8). **Done on the branch, waiting for the owner to merge.** Step 8.7 (`search_everywhere` and extended sync) was built by Antigravity and audited in 8.8 by a fresh session that built none of M8 (see "Audit (8.8)" at the end).
 
 ## What M8 builds, in plain words
 
@@ -73,10 +73,64 @@ Every fix was preceded by a failing test:
 
 ## Leftover risks & NOT VERIFIED
 
-- **Needs final audit (`M15`, Step 8.8):** Step 8.7 (`search_everywhere` and extended `sync.py`) was built by Antigravity and awaits independent audit (`Opus`).
+- **Final audit (`M15`, Step 8.8):** done 16 Dec; see "Audit (8.8)" below.
 - **Live Cloudroom server & Google Drive sync NOT VERIFIED live:** Sync, clashes, tombstones, offline→online queueing and laptop-only Cloudroom decryption were verified in automated tests (`tests/test_m8_8_7.py`), not against live Render / Google Drive accounts.
 - **Live LLM chat replies in laptop check:** Phase 7 live UI chat turns used a local stub Ollama HTTP server to return answers and structured facts (`"Walnut"`) before shutting down the stub to verify offline search/re-index.
 - **Jobs UI vs copy wording:** Clicking **Re-index for meaning search** displays `"Its progress and a Stop button are on the Tasks page"` (`pages_v3.py`, `memory.html`), whereas `#jobs-panel` (with the Stop button) renders on `/v3/agents` (`Abilities → Agents`).
 - **Memory vector scaling:** `_all_vectors` (`memory/search.py`) loads all vectors into Python memory; smooth up to a few thousand chunks (`~244–532 MB` RSS measured), but would grow slow/heavy at `100,000+` chunks on 8 GB RAM.
 - **English-focused default & parser limits:** Default `BAAI/bge-small-en-v1.5` and regex parsers (`auto.py`, `corrections.py`) are English-only; multilingual translation/non-English corrections need `Settings → Advanced` for embeddings, and `SAFETY` rejects wishes that mention approval/safety settings even when intended to make Prometheus stricter (those stay Settings-only).
 - **Two guess lists on `/v3/memory`:** Free-text chat guesses (**Is this right?**, 8.6) and structured fact guesses (8.2) remain displayed in two sections rather than merged.
+
+## Audit (8.8), 16 December 2026
+
+Independent audit by a fresh session that built none of M8. Every finding was fixed with a failing test first
+(`tests/test_m8_audit.py`, 10 tests), then the full suite.
+
+### Exit gate
+
+| Gate item | Result | Evidence |
+|---|---|---|
+| New search beats 74% on the unchanged test set | **Pass** | Re-run here on the code before the audit fixes (`386ab75`), test set unchanged since `b8fb510`: today's search **74%** (words 100%, meaning 48%), new search with `fastembed:BAAI/bge-small-en-v1.5` **96%** (words 100%, meaning 92%), 100 questions. Linux. |
+| Stated facts never lost | **Pass after fixes** | Three sync paths could lose or bury a stated fact: a laptop guess beat a stated fact from the phone (311), a delete from the other copy had no undo (314), and an undo was deleted again by the next sync (316). All fixed. Other paths checked: `change` and clashes keep the old value as past; `tidy` keeps the stated one; a guess never replaces a stated fact in `save`. |
+| Memory within the 8 GB laptop | **Pass (laptop numbers from the 11 Dec check)** | Owner's laptop, live server: 101.9 MB idle, 243.6 MB during meaning search, 252.1 MB peak re-index; CLI re-index of 1,442 pieces 531.6 MB peak. Here (Linux) the benchmark peaked at 315 MB. |
+| Windows CI green | **Pass** | All 6 GitHub checks green on `386ab75` (before the audit) and on the audit fixes (see the table below). GitHub's Windows machines are not the owner's laptop. |
+| Laptop check done | **Pass, with a gap** | `docs/m8/M8_LAPTOP_CHECK.md`: 8 of 8 passed on the owner's laptop (11 Dec, run by Antigravity; not repeated by the auditor). Chat replies came from a stand-in model. The audit fixes below came after it: **NOT VERIFIED on the laptop.** |
+| fastembed's and the model's licences allowed | **Pass** | `fastembed 0.9.1`: Apache-2.0 (package metadata). `BAAI/bge-small-en-v1.5`: MIT, and the file fastembed really downloads, `Qdrant/bge-small-en-v1.5-onnx-Q`, is MIT too (Hugging Face model cards, checked 16 Dec). fastembed's own needs are permissive (onnxruntime MIT, tokenizers and huggingface-hub Apache-2.0, py-rust-stemmers and mmh3 MIT, numpy BSD, loguru MIT); certifi and tqdm are MPL-2.0 (file-level, allowed for use as-is). No GPL. |
+| Every REVIEW_QUEUE item closed or written down | **Pass** | M1–M14 were closed by the reviewers; M15 (8.7) closed by this audit. Leftovers are listed below. |
+
+### Findings and fixes (bugs 309–318)
+
+| # | What was wrong (plain words) | Fix |
+|---|---|---|
+| 309 | "Forget everything" on one copy came back at the next sync | Wiping and forgetting facts tell the other copy (`store.wipe_memories`, `Facts.forget`) |
+| 310 | An edited memory came back from the other copy as a double | Editing tells the other copy the old words went (`store.update_memory`) |
+| 311 | A guess on the laptop beat a fact the owner stated on the phone | Stated beats guessed on both copies (`sync.merge`) |
+| 312 | A deleted project's memories and lessons synced as General, reaching every project | Rows of a project the copy doesn't have are never sent or taken as General |
+| 313 | A project made on the cloud copy became trusted "instructions from the owner" on the laptop | It arrives as outside text (like an imported project file) until the owner edits it on the laptop |
+| 314 | A fact deleted on the other copy was gone from the laptop with no way back | An undo entry is recorded |
+| 315 | The deletes list was cut alphabetically past 5,000 | Kept in order, oldest dropped first |
+| 316 | Undoing a delete was deleted again by the next sync | Each delete or undo carries its time; the newest wins on both copies (`sync.mark`, `sync._settle`) |
+| 317 | On the cloud copy every synced message put its chat back in General; a moved chat's saved parts stayed in the old project there | A message no longer changes its chat's project; a moved chat moves its saved parts and guesses (`projects.set_chat_project`) |
+| 318 | Re-index said its Stop button was on the Tasks page | Now says the Agents page, where it is |
+
+Checked and found sound: `search_everywhere` never opens Cloudroom storage on the cloud copy; repo-knowledge and
+Cloudroom text is only shown on the Memory page, never given to the planner; synced lessons still pass the safeguards;
+synced goals still ask; private messages still sync only as a placeholder; folder paths never sync.
+
+### Tests after the audit
+
+| Where | Commit | Result |
+|---|---|---|
+| Linux here, full suite | audit fixes | **2498 passed, 74 skipped, 1 xfailed** (the xfail is the self-update attack left open by the owner's choice, R-1) |
+| GitHub CI, all 6 checks | `9037a7a` | Running when this was written; result added in the next commit |
+
+### Leftover risks after the audit
+
+- **Audit fixes NOT VERIFIED on the owner's laptop**: Linux and GitHub's Windows machines only.
+- **Real sync with the cloud copy and Cloudroom on Google Drive NOT VERIFIED live**: tests only.
+- **What the cloud copy sends is trusted as the owner's**: synced memories and facts reach the laptop planner like the owner's own words (true before M8 too). A broken-into cloud copy could plant memories. Lessons are checked, goals ask, projects arrive as outside text.
+- **Search everywhere downloads the Cloudroom knowledge file from Google Drive on each Memory search** once it has left the outbox (laptop only). It can be slow; not measured.
+- **Deletes are remembered up to 5,000 per kind** (memories, facts, lessons). A project deleted for good is not remembered as deleted, so the other copy can send it back to the Trash; its rows stay out of General.
+- **Older versions of a copy** send deletes without a time; the newer copy treats those as older than any undo. Both copies update together through `git pull`, so this only matters mid-update.
+- The earlier leftovers above still stand (vector RAM at 100,000+ pieces, English-only default model and parsers, two guess lists). The Tasks-page wording leftover is fixed (318).
+

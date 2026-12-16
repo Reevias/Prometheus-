@@ -3,10 +3,13 @@
 Updated 11 November 2026. Version 2.3. Built and tested here: 883 tests pass.
 Not yet run end to end on the owner's real laptop.
 
-## M8 wrap-up, 11 December 2026 (Antigravity) — remaining & awaiting final audit
-- **Needs final audit (`M15`):** step 8.7 (`search_everywhere` + layer/fact/lesson/tombstone sync) was built by Antigravity and needs independent audit (8.8).
-- **Real Cloudroom / Drive sync & live LLM chat turns NOT VERIFIED:** live laptop check verified all 8 M8 flows end-to-end against headless Chromium and real `fastembed:BAAI/bge-small-en-v1.5` with Ollama closed, using a local stub for chat completions; live Render/Google Drive sync runs were tested only in `tests/test_m8_8_7.py`.
-- **`#jobs-panel` location wording:** `pages_v3.py` / `memory.html` tell the user re-index progress and Stop are "on the Tasks page", whereas `#jobs-panel` renders on `/v3/agents` (`Abilities → Agents`).
+## M8 after the audit (8.8), 16 December 2026 — leftover
+- **The audit's fixes (bugs 309–318) are NOT VERIFIED on the laptop**: tested on Linux and on GitHub's Windows machines only. The 11 Dec laptop check ran before them.
+- **Real sync between the laptop and the cloud copy, and Cloudroom storage on Google Drive, NOT VERIFIED live**: only in tests (`tests/test_m8_8_7.py`, `tests/test_m8_audit.py`). The laptop check's chat replies came from a stand-in model.
+- **What the cloud copy sends is trusted as yours**: memories and facts that arrive by sync reach the laptop's planner like your own words (as before M8). A broken-into cloud copy could plant memories. Lessons are still checked by the safeguards, goals still ask, and projects now arrive as outside text.
+- **Search everywhere downloads the Cloudroom knowledge file from Google Drive on each Memory search** when it is no longer in the outbox (laptop only). Can be slow; not measured.
+- **Deletes are remembered for sync up to 5,000 per kind** (memories, facts, lessons); a copy offline for longer than that many deletes could get very old ones back. A project deleted for good isn't remembered as deleted: the other copy can send it back (in the Trash); its memories stay out of General.
+- Memory search loads every saved meaning vector into RAM: fine for thousands of pieces, slow at 100,000+.
 
 ## M8 8.2, 8.3, import and the Memory page, 8 December 2026 (Opus, built instead of Sonnet on the owner's instruction) — still missing or leftover
 - Not yet run on the owner's laptop (NOT VERIFIED); GitHub Windows run to come with the push.

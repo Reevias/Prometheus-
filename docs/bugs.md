@@ -2,7 +2,22 @@
 
 Every bug found and fixed, newest first, so the count is always exact. Add a line for each new one.
 
-**Total fixed: 308** (as of 11 December 2026). M5 accounts for 28 of them (171–198); see `docs/reports/M5_REPORT.md`. M6 accounts for 39 (199–237); see `docs/reports/M6_REPORT.md`. M7 accounts for 61 (238–298).
+**Total fixed: 318** (as of 16 December 2026). M5 accounts for 28 of them (171–198); see `docs/reports/M5_REPORT.md`. M6 accounts for 39 (199–237); see `docs/reports/M6_REPORT.md`. M7 accounts for 61 (238–298). M8 accounts for 20 (299–318).
+
+## 16 December 2026, M8 audit (8.8) fixes
+
+| # | Bug | Fixed by |
+|---|---|---|
+| 318 | Re-index said its progress and Stop button were "on the Tasks page"; they are on the Agents page | `web/pages_v3.py`, `templates/v3/memory.html` |
+| 317 | On the cloud copy every synced message put its chat back in General, and a chat moved to another project on the laptop left its saved chat parts and guesses in the old project there | `sync.py` (`chat_id`) |
+| 316 | Undoing a fact or lesson delete on one copy was deleted again by the next sync (the other copy kept sending the old delete) | `sync.py` (`mark`, `_settle`), `memory/facts.py`, `memory/corrections.py` |
+| 315 | The list of deletes kept for sync was cut alphabetically past 5,000, so recent deletes could be dropped first and come back | `sync.py` (`mark`, `_settle`) |
+| 314 | A fact deleted on the other copy was deleted on the laptop with no way back (no undo entry) | `sync.py` (`merge`) |
+| 313 | A project made on the cloud copy arrived on the laptop as trusted "Project instructions from the owner" | `sync.py` (`merge`: such projects arrive as imported, outside text) |
+| 312 | Memories and lessons of a project deleted for good (or unknown to the other copy) were synced as General, so they reached every project | `sync.py` (`export`, `merge`) |
+| 311 | A guess on the laptop beat a fact the owner stated on the phone when the two copies synced | `sync.py` (`merge`: stated beats guessed on both copies) |
+| 310 | Editing a memory left the old words on the other copy, so the next sync brought them back as a double | `memory/store.py` (`update_memory`) |
+| 309 | "Forget everything" on one copy was undone by the next sync: the other copy sent every memory and fact back | `memory/store.py` (`wipe_memories`), `memory/facts.py` (`forget`) |
 
 ## 11 December 2026, M8 Phase 7 live check fix
 
