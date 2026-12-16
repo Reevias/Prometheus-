@@ -167,3 +167,22 @@ def test_a9_a_chat_moved_on_the_laptop_takes_its_saved_parts_along_on_the_cloud_
     assert cloud._rows("SELECT project_id FROM chats WHERE id = ?", (ccid,))[0]["project_id"] == cb
     assert {r["project_id"] for r in cloud._rows("SELECT project_id FROM documents WHERE key LIKE ?",
                                                   (f"chat:{ccid}:%",))} == {cb}
+
+
+def test_a10_reindex_points_to_the_page_that_has_its_stop_button(app_client):
+    from conftest import login
+
+    client, services = app_client()
+    h = {"X-CSRF-Token": login(client)}
+
+    class Emb:
+        model = "e-v1"
+
+        def embed(self, texts):
+            return [[1.0, 0.0] for _ in texts]
+
+    services.store.embedder = Emb()
+    r = client.post("/api/v3/memory/reindex", headers=h).json()
+    assert "Agents page" in r["message"] and "Tasks page" not in r["message"]
+    page = client.get("/v3/memory?tab=files").text
+    assert "job on the Tasks page" not in page and "Agents page" in page

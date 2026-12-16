@@ -941,15 +941,15 @@ def register_memory_pages(app: FastAPI, services, shell) -> None:
 
     @app.post("/api/v3/memory/reindex")
     def api_memory_reindex():
-        """M8 8.5: redo the meaning-search pieces as a job (Tasks page, with Stop)."""
+        """M8 8.5: redo the meaning-search pieces as a job (Agents page, with Stop)."""
         from prometheus.memory import reindex
 
         if getattr(store, "embedder", None) is None:
             return bad("No meaning model is set up, so there is nothing to re-index. Word search still works.")
         if reindex.start(services) is None:
-            return bad("A re-index is already running: see the Tasks page.", 409)
+            return bad("A re-index is already running: see the Agents page.", 409)
         store.audit("user", "memory_reindex_started", {})
-        return ok(message="Re-indexing started. Its progress and a Stop button are on the Tasks page.")
+        return ok(message="Re-indexing started. Its progress and a Stop button are on the Agents page.")
 
     @app.post("/api/v3/memory/import")
     async def api_memory_import(file: UploadFile = File(...)):

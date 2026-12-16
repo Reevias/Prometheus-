@@ -105,7 +105,7 @@
       <a class="{{ 'on' if show == key }}" href="/v3/memory?tab=files&show={{ key }}{% if q %}&q={{ q|urlencode }}{% endif %}">{{ label }}</a>
       {% endfor %}
     </div>
-    <button type="button" class="pill" data-api="/api/v3/memory/reindex" data-confirm="Work out the meaning of every saved piece again (after the meaning model changed)? It runs as a job on the Tasks page and can be stopped there.">Re-index for meaning search</button>
+    <button type="button" class="pill" data-api="/api/v3/memory/reindex" data-confirm="Work out the meaning of every saved piece again (after the meaning model changed)? It runs as a job on the Agents page and can be stopped there.">Re-index for meaning search</button>
   </div>
   {% if q and show != "made" %}
   <h2 class="section">Inside your files for “{{ q }}”</h2>
