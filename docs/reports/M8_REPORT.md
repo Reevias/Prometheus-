@@ -1,6 +1,6 @@
 # Prometheus 3.0 — M8 report (project memory, local meaning search, facts, lessons, import and sync)
 
-11 December 2026, branch `prometheus-v3`; audited 16 December 2026 (8.8). **Done on the branch, waiting for the owner to merge.** Step 8.7 (`search_everywhere` and extended sync) was built by Antigravity and audited in 8.8 by a fresh session that built none of M8 (see "Audit (8.8)" at the end).
+11 December 2026, branch `prometheus-v3`; audited 16 December 2026 (8.8). **Done; merged into main 19 December 2026 on the owner's instruction.** Step 8.7 (`search_everywhere` and extended sync) was built by Antigravity and audited in 8.8 by a fresh session that built none of M8 (see "Audit (8.8)" at the end).
 
 ## What M8 builds, in plain words
 
