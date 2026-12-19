@@ -741,6 +741,11 @@ def register_memory_pages(app: FastAPI, services, shell) -> None:
                            "past": [f for f in rows if f["until"] is not None]})
         try:
             waiting = auto.guesses(store)                          # 8.6: possible facts from chats, Yes / No
+            from prometheus import projects as pj
+
+            pnames = {0: "General", **{p["id"]: p["name"] for p in pj.all_projects(store)}}
+            for g in waiting:
+                g["project"] = pnames.get(int(g.get("project_id") or 0), "General")
         except Exception:                                          # noqa: BLE001 - the page still opens
             waiting = []
         from prometheus.memory import importer
@@ -770,19 +775,36 @@ def register_memory_pages(app: FastAPI, services, shell) -> None:
 
     @app.get("/v3/memory")
     def memory_page(request: Request, tab: str = "memories", q: str = "", show: str = "", said: str = ""):
+        from prometheus import projects as pj
+
         tab = tab if tab in MEMORY_TABS else "memories"
         q = q.strip()[:200]
-        ctx: dict = {"tab": tab, "q": q, "said": said[:300], "show": show}
+        live_projects = pj.all_projects(store)
+        project_names = {0: "General", **{p["id"]: p["name"] for p in live_projects},
+                         **{p["id"]: f"{p['name']} (trash)" for p in pj.all_projects(store, trashed=True)}}
+        ctx: dict = {"tab": tab, "q": q, "said": said[:300], "show": show, "projects": live_projects}
         if tab == "memories":
             found = []
             if q:
+                from prometheus.memory import search as msearch
+
                 hits = store.recall(q, limit=30, kinds=("memory", "chat_note", "agent_note", "message"))
                 owner = chat_of_message([h.ref_id for h in hits if h.kind == "message"])
                 left_out = set(off_chats())
                 found = [{"kind": KIND_LABEL.get(h.kind, h.kind), "text": h.text[:600], "source": h.source,
+                          "where": f"Memory · {project_names.get(store.project_of(h.kind, h.ref_id), 'General')}",
+                          "project": project_names.get(store.project_of(h.kind, h.ref_id), "General"),
                           "chat": owner.get(h.ref_id) if h.kind == "message" else None}
                          for h in hits if not (h.kind == "message" and owner.get(h.ref_id) in left_out)]
-            ctx.update(memories=list(reversed(store.memories())), found=found, **facts_view())
+                seen_txt = {f["text"][:80].lower() for f in found}
+                for eh in msearch.search_everywhere(store, q, limit=10, include_private=True, settings=services.settings):
+                    if eh["origin"] != "memory" and eh["text"][:80].lower() not in seen_txt:
+                        found.append({"kind": eh["where"], "text": eh["text"][:600], "source": eh["source"],
+                                      "project": project_names.get(eh["project_id"], "General"), "chat": None})
+                        seen_txt.add(eh["text"][:80].lower())
+            mems = [{**vars(m), "project": project_names.get(m.project_id, "General")}
+                    for m in reversed(store.memories())]
+            ctx.update(memories=mems, found=found, **facts_view())
         elif tab == "files":
             show = show if show in ("all", "pages", "made") else "all"
             ctx["show"] = show
@@ -791,6 +813,8 @@ def register_memory_pages(app: FastAPI, services, shell) -> None:
                                if q and show != "made" else [])
             ctx["documents"] = [d for d in store.documents()
                                 if not q or q.lower() in f"{d.title} {d.source}".lower()] if show != "made" else []
+            ctx["doc_projects"] = {int(r["id"]): project_names.get(int(r["project_id"] or 0), "General")
+                                   for r in store._rows("SELECT id, project_id FROM documents")}
             ctx["made"] = generated_files(q) if show in ("all", "made") else []
         elif tab == "answers":
             from prometheus.learning import current_rules
@@ -827,7 +851,8 @@ def register_memory_pages(app: FastAPI, services, shell) -> None:
         return JSONResponse({"error": text}, status_code=code)
 
     @app.post("/api/v3/memory/add")
-    def api_memory_add(text: str = Form("")):
+    def api_memory_add(text: str = Form(""), project_id: int = Form(0)):
+        from prometheus import projects as pj
         from prometheus.orchestrator.planner import SECRETISH
 
         text = " ".join(text.split())[:1000]
@@ -835,9 +860,26 @@ def register_memory_pages(app: FastAPI, services, shell) -> None:
             return bad("Type what Prometheus should remember.")
         if SECRETISH.search(text):
             return bad("That looks like a password or key: those go in Settings → AI models and keys, not in memory.")
-        mid = store.add_memory(text, source="added by you")
-        store.audit("user", "add_memory", {"id": mid})
+        pid = int(project_id or 0)
+        p = pj.get(store, pid) if pid else None
+        if pid and (p is None or p["trashed"]):
+            return bad("No such project.", 404)
+        mid = store.add_memory(text, source="added by you", project_id=pid)
+        store.audit("user", "add_memory", {"id": mid, "project": pid})
         return ok(id=mid)
+
+    @app.post("/api/v3/memory/{memory_id}/move")
+    def api_memory_move(memory_id: int, project_id: int = Form(0)):
+        from prometheus import projects as pj
+
+        pid = int(project_id or 0)
+        p = pj.get(store, pid) if pid else None
+        if pid and (p is None or p["trashed"]):
+            return bad("No such project.", 404)
+        if not store.move_memory_project(memory_id, pid):
+            return bad("That memory is gone.", 404)
+        store.audit("user", "move_memory", {"id": memory_id, "project": pid})
+        return ok(message="Moved.")
 
     @app.post("/api/v3/memory/{memory_id}/edit")
     def api_memory_edit(memory_id: int, text: str = Form("")):
@@ -899,15 +941,15 @@ def register_memory_pages(app: FastAPI, services, shell) -> None:
 
     @app.post("/api/v3/memory/reindex")
     def api_memory_reindex():
-        """M8 8.5: redo the meaning-search pieces as a job (Tasks page, with Stop)."""
+        """M8 8.5: redo the meaning-search pieces as a job (Agents page, with Stop)."""
         from prometheus.memory import reindex
 
         if getattr(store, "embedder", None) is None:
             return bad("No meaning model is set up, so there is nothing to re-index. Word search still works.")
         if reindex.start(services) is None:
-            return bad("A re-index is already running: see the Tasks page.", 409)
+            return bad("A re-index is already running: see the Agents page.", 409)
         store.audit("user", "memory_reindex_started", {})
-        return ok(message="Re-indexing started. Its progress and a Stop button are on the Tasks page.")
+        return ok(message="Re-indexing started. Its progress and a Stop button are on the Agents page.")
 
     @app.post("/api/v3/memory/import")
     async def api_memory_import(file: UploadFile = File(...)):

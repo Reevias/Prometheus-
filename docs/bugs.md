@@ -2,7 +2,47 @@
 
 Every bug found and fixed, newest first, so the count is always exact. Add a line for each new one.
 
-**Total fixed: 298** (as of 8 December 2026). M5 accounts for 28 of them (171–198); see `docs/reports/M5_REPORT.md`. M6 accounts for 39 (199–237); see `docs/reports/M6_REPORT.md`. M7 so far: 18 (238–255), from the 7.0 findings in `docs/m7/M7_PLAN.md`.
+**Total fixed: 318** (as of 16 December 2026). M5 accounts for 28 of them (171–198); see `docs/reports/M5_REPORT.md`. M6 accounts for 39 (199–237); see `docs/reports/M6_REPORT.md`. M7 accounts for 61 (238–298). M8 accounts for 20 (299–318).
+
+## 16 December 2026, M8 audit (8.8) fixes
+
+| # | Bug | Fixed by |
+|---|---|---|
+| 318 | Re-index said its progress and Stop button were "on the Tasks page"; they are on the Agents page | `web/pages_v3.py`, `templates/v3/memory.html` |
+| 317 | On the cloud copy every synced message put its chat back in General, and a chat moved to another project on the laptop left its saved chat parts and guesses in the old project there | `sync.py` (`chat_id`) |
+| 316 | Undoing a fact or lesson delete on one copy was deleted again by the next sync (the other copy kept sending the old delete) | `sync.py` (`mark`, `_settle`), `memory/facts.py`, `memory/corrections.py` |
+| 315 | The list of deletes kept for sync was cut alphabetically past 5,000, so recent deletes could be dropped first and come back | `sync.py` (`mark`, `_settle`) |
+| 314 | A fact deleted on the other copy was deleted on the laptop with no way back (no undo entry) | `sync.py` (`merge`) |
+| 313 | A project made on the cloud copy arrived on the laptop as trusted "Project instructions from the owner" | `sync.py` (`merge`: such projects arrive as imported, outside text) |
+| 312 | Memories and lessons of a project deleted for good (or unknown to the other copy) were synced as General, so they reached every project | `sync.py` (`export`, `merge`) |
+| 311 | A guess on the laptop beat a fact the owner stated on the phone when the two copies synced | `sync.py` (`merge`: stated beats guessed on both copies) |
+| 310 | Editing a memory left the old words on the other copy, so the next sync brought them back as a double | `memory/store.py` (`update_memory`) |
+| 309 | "Forget everything" on one copy was undone by the next sync: the other copy sent every memory and fact back | `memory/store.py` (`wipe_memories`), `memory/facts.py` (`forget`) |
+
+## 11 December 2026, M8 Phase 7 live check fix
+
+| # | Bug | Fixed by |
+|---|---|---|
+| 308 | Running `memory_reindex` jobs showed no Stop button on `#jobs-panel` because `controls_for` only checked asyncio tasks | `web/jobs_view.py` |
+
+## 11 December 2026, M8 Phase 4 review fixes (M1, M4–M14)
+
+| # | Bug | Fixed by |
+|---|---|---|
+| 307 | Re-index job `start()` lacked a lock against double-clicks and exited on Pause instead of resuming (`M14`) | `memory/reindex.py` |
+| 306 | Imported files didn't filter steering/safety-override lines and entered planner prompts unlabelled (`M13`) | `memory/importer.py`, `memory/layers.py` |
+| 305 | Correction safeguards missed zero-width/NFKC obfuscation, bypass phrasing, and unsafe DB rows on read (`M12`) | `memory/corrections.py` |
+| 304 | Built-in `fastembed` list included unsupported `intfloat/multilingual-e5-small` (`M8`) | `models/fastembed_embedder.py` |
+| 303 | Auto-memory deduplication checked across all projects instead of `project_id IN (0, ?)` (`M6`) | `memory/auto.py` |
+| 302 | Saved Keystore secrets weren't checked in `facts.py`/`remember.py`, and `<untrusted>` prompts could trigger `_remember`/`_save_facts` (`M4`/`M6`/`M11`) | `memory/facts.py`, `remember.py`, `orchestrator/planner.py` |
+| 301 | MCP `find_files` searched project-specific indexed files without filtering `project_id=0` (`M1`) | `file_index.py`, `mcp_server.py` |
+
+## 11 December 2026, M8 Phase 3 fixes (M2, M3)
+
+| # | Bug | Fixed by |
+|---|---|---|
+| 300 | The Memory page and its search showed no project name per memory, and memories couldn't be added to or moved between projects cleanly (M3) | `memory/store.py`, `web/pages_v3.py`, `templates/v3/memory.html`, `templates/v3/project.html` |
+| 299 | Moving a chat to another project left its archived document parts (`chat:<id>:%`) and pending guesses in the old project (M2) | `projects.py` `set_chat_project` |
 
 ## 8 December 2026, M7 review fixes (reviewer)
 

@@ -1216,6 +1216,7 @@ def register_routes(app: FastAPI, services: Services) -> None:
 
     @app.post("/settings", response_class=HTMLResponse)
     def save(request: Request, budget_usd: str | None = Form(None), ollama_model: str | None = Form(None),
+             embed_model: str | None = Form(None),
              anthropic_model: str | None = Form(None), allow_lan: str = Form(""), allow_lan_form: str = Form(""),
              openrouter_model: str | None = Form(None), openrouter_fast_model: str | None = Form(None),
              github_repo: str | None = Form(None), step_tries: str | None = Form(None),
@@ -1253,13 +1254,19 @@ def register_routes(app: FastAPI, services: Services) -> None:
 
         new = replace(cur, github_repo=repo, budget_usd=budget, step_tries=tries, task_budget_usd=task_cap,
                       ollama_model=text(ollama_model, cur.ollama_model, 100),
+                      embed_model=text(embed_model, cur.embed_model, 120),
                       anthropic_model=text(anthropic_model, cur.anthropic_model, 100),
                       allow_lan=bool(allow_lan) if allow_lan_form else cur.allow_lan,
                       openrouter_model=text(openrouter_model, cur.openrouter_model, 150),
                       openrouter_fast_model=text(openrouter_fast_model, cur.openrouter_fast_model, 150, False))
         save_settings(new)
+        old_embed = cur.embed_model
         services.settings.__dict__.update(new.__dict__)
         apply_settings(services)
+        if new.embed_model != old_embed:
+            from prometheus.models.fastembed_embedder import pick
+
+            services.store.embedder = pick(new.embed_model, new.ollama_url)
         store.audit("user", "settings", {"budget_usd": budget, "allow_lan": new.allow_lan})
         return settings_page(request, saved=True)
 

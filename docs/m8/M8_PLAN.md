@@ -57,12 +57,29 @@ Each builder does the items in order, a failing test first each time.
   questions, half with the answer's own words, half said another way). No real personal data (checked by a test).
 - [x] Baseline, today's search (words only, no embedding model), on Linux: **top-5 74%** (same words 100%, said
   another way 48%). `tests/test_m8_bench.py` fails if search ever scores lower. Run: `python -m tests.memory_bench.bench`.
-- [ ] Licences: candidates `BAAI/bge-small-en-v1.5` (small, English), `sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2`
-  and `intfloat/multilingual-e5-small` (several languages, for translate), all through `fastembed` (0.9.1 on PyPI).
-  **NOT VERIFIED**: this cloud machine can't reach Hugging Face, so the licences weren't read from the model cards;
-  Antigravity checks them on the laptop with the speed and RAM numbers (item 2). `fastembed` isn't installed in the
-  test machine either (it is optional, used for photos).
-- [ ] Choice of model: waits for item 2's numbers.
+- [x] Licences (verified 10 Dec 2026):
+  - `fastembed` `0.9.1` (already installed in `.venv`, no install needed): **Apache-2.0** (`https://github.com/qdrant/fastembed/blob/main/LICENSE`).
+  - `BAAI/bge-small-en-v1.5`: **MIT** (`https://huggingface.co/BAAI/bge-small-en-v1.5`; quantized ONNX mirror `https://huggingface.co/Qdrant/bge-small-en-v1.5-onnx-Q`, also **MIT**).
+  - `sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2`: **Apache-2.0** (`https://huggingface.co/sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2`; quantized ONNX mirror `https://huggingface.co/Qdrant/paraphrase-multilingual-MiniLM-L12-v2-onnx-Q`, also **Apache-2.0**).
+  - `intfloat/multilingual-e5-small`: **MIT** (`https://huggingface.co/intfloat/multilingual-e5-small`). *(Note: not in `fastembed 0.9.1`'s `TextEmbedding.list_supported_models()`, so unmodified `FastEmbedder` fails unless registered with `add_custom_model`.)*
+- [x] Choice of model (10 Dec 2026): **`fastembed:BAAI/bge-small-en-v1.5`** (MIT licence; `fastembed 0.9.1` Apache-2.0). Chosen by:
+  1. **RAM on the 8 GB laptop (highest priority):** `247.0–247.2 MB` RSS (`+162 MB` delta), vs `652 MB` (`+567 MB`) for `paraphrase-multilingual-MiniLM-L12-v2` and `827 MB` (`+741 MB`) for custom `multilingual-e5-small`.
+  2. **Speed:** fastest load (`0.327–0.441 s`) and fastest 1,000-chunk embed (`27.6–29.9 s`).
+  3. **Score:** highest on the fixed bench (**96%** top-5 vs `74%` words-only baseline; `94%` for both multilingual candidates).
+  4. **Languages:** English-primary, while `TranslateAgent` handles translation through the LLM pipeline rather than memory embeddings; `sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2` and Ollama stay selectable under Settings → Advanced (`embed_model`) if multilingual memory search or Ollama is wanted later.
+  5. **Licences:** all candidates and `fastembed` meet `AGENTS.md` (MIT / Apache-2.0, zero closed dependencies).
+  *(Note: `intfloat/multilingual-e5-small` also isn't in `fastembed 0.9.1`'s built-in list.)*
+
+#### 8.0 laptop numbers (10 Dec 2026)
+- **Machine & environment:** Owner's Windows 11 laptop (Core i3-1215U, 7.69 GB RAM, no GPU; `0.23 GB` available / `97.0%` used before benchmarks). Also open: `Antigravity.exe`, `Notion.exe`, `Notion Calendar.exe`, `Spotify.exe`, `RobloxPlayerBeta.exe`, `OneDrive.exe`.
+- **Today's baseline (`python -m tests.memory_bench.bench`, words only):** **top-5 74% (words 100%, meaning 48%)** on 100 questions.
+- **Per-model isolated subprocess measurements (Run 1 / Run 2 after cache warm-up; RSS = process resident RAM; 1,000 chunks, `batch_size=16`, ~94-char chunks):**
+
+| Model | Licence & Disk | Load time (Run 1 / Run 2) | RAM after embed (`+delta` vs Python baseline) | Embed 1,000 chunks (Run 1 / Run 2) | Bench score (`top-5`, words / meaning, misses) |
+|---|---|---|---|---|---|
+| `BAAI/bge-small-en-v1.5` (built-in ONNX-Q, 384d) | MIT, `0.067 GB` | `0.441 s` / `0.327 s` | `247.0 MB` (`+161.8 MB`) / `247.2 MB` (`+162.2 MB`) | `29.932 s` / `27.583 s` | **96%** (`100%` / `92%`, 4 misses) |
+| `sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2` (built-in ONNX-Q, 384d) | Apache-2.0, `0.22 GB` | `1.850 s` / `1.361 s` | `652.1 MB` (`+567.0 MB`) / `652.6 MB` (`+567.4 MB`) | `30.516 s` / `30.696 s` | **94%** (`100%` / `88%`, 6 misses) |
+| `intfloat/multilingual-e5-small` (`add_custom_model` FP32 `onnx/model.onnx`, 384d) | MIT, `~0.47 GB` | `2.501 s` / `2.061 s` | `826.5 MB` (`+741.2 MB`) / `826.8 MB` (`+741.6 MB`) | `29.233 s` / `35.924 s` | **94%** (`100%` / `88%`, 6 misses) |
 
 ### 8.1 Memory layers (builder: Opus)
 1. Map today's memory tables (`memory/store.py`, `facts.py`, `archive.py`, `file_index.py`) to the five layers.
@@ -139,16 +156,8 @@ Each builder does the items in order, a failing test first each time.
 - [x] `build_context()`: the best pieces inside a size limit, never over (tested with 200 random cases); the AI's
   memory context uses it (`layers.read`, at most 3,200 characters).
 - [x] Words only when no model is ready or it fails (`meaning_ready()`); facts and notes get vectors 64 at a time.
-- [ ] **Score: not yet beaten on this machine.** Without an embedding model (none can be downloaded here) the new
-  search scores the same as today: **74%** (same words 100%, said another way 48%). The "said another way"
-  questions need the meaning model: the real before/after number comes from the laptop with 8.0's chosen model
-  (Antigravity, 8.0 item 2), then this box is ticked. The built-in model isn't wired in yet: it waits for that
-  choice (`store.embedder` is still the optional Ollama one).
-- [x] Built-in meaning model ready to switch on (7 Dec): `models/fastembed_embedder.py` runs one of 8.0's three
-  small models through fastembed on the CPU, loads on first use, frees its RAM after 10 minutes unused, never sends
-  text off the laptop; the app picks it when the model name is `fastembed:<name>` (Ollama names still use Ollama).
-  **The default is not changed yet**: it waits for 8.0's laptop numbers and licence check; then one line in
-  `config.py` (`embed_model`) switches everyone to it.
+- [x] **Score (10 Dec 2026 on laptop):** baseline (words only) **74%** (`words 100%, meaning 48%`) → M8 hybrid search with default `fastembed:BAAI/bge-small-en-v1.5` **96%** (`words 100%, meaning 92%`, `+22` points; 4 misses on 100 questions).
+- [x] Built-in meaning model wired as default (`prometheus/config.py` `Settings.embed_model = "fastembed:BAAI/bge-small-en-v1.5"`, `OLD_EMBED_MODELS` migrates `nomic-embed-text` and `embeddinggemma-2:270m`); Ollama and custom embedding model names stay selectable under Settings → Advanced (`embed_model`).
 - [x] Vectors are kept in memory between searches and read again only after a change (was R-M8-8).
 - Tests: `tests/test_m8_search.py` (8), `tests/test_m8_fastembed.py` (6). Review needed: M5 and M8 in
   `docs/m8/REVIEW_QUEUE.md`.
@@ -174,6 +183,11 @@ what's done and the old vectors; old-model vectors are removed only after a full
 Stop button (only the command line for now). Windows: GitHub windows-latest run to come; laptop NOT VERIFIED.
 - [x] Re-index as a job (8 Dec, review M10): "Re-index for meaning search" on Memory → Files and pages starts it on the
   Tasks page with progress; its Stop and STOP ALL end it after the batch in hand (`reindex.start`).
+
+#### 8.5 laptop timing (11 Dec 2026)
+- **Folder tested:** `docs/` on the owner's laptop (**73** Markdown files, **1,442** child chunks, isolated `PROMETHEUS_HOME`), running `python -m prometheus.cli memory reindex` with default `fastembed:BAAI/bge-small-en-v1.5`.
+- **Full completion run:** **`481.783 s`** (~8 min 2 s), peak process RAM (RSS) **`531.6 MB`**, saved **`1,442 / 1,442`** vectors (`Re-indexed 1442 piece(s) with fastembed:BAAI/bge-small-en-v1.5.`).
+- **Stopped halfway (`CTRL_BREAK_EVENT` / `3221225786` exit):** stopped after **`736 of 1,442`** chunks in **`255.738 s`**, peak RSS **`497.2 MB`**, `0` leftover child processes; SQLite kept all **`736`** new vectors and preserved the remaining **`706`** `old-v1` vectors untouched.
 
 ### 8.6 Automatic memory and import (builder: Opus for automatic memory · Sonnet for import)
 1. Opus: after a chat, pick out possible facts and save them as "guessed" (8.2), with the chat as source.
@@ -211,6 +225,11 @@ Stop button (only the command line for now). Windows: GitHub windows-latest run 
 3. Sync memory changes (facts, lessons, layers) with the cloud copy through the existing sync (`sync.py`): no doubles,
    no losses, the laptop wins on a clash, the other value kept in history.
 4. Tests for clashes, deletes on one side, and offline then online.
+
+**8.7 progress (Antigravity, 11 Dec 2026; review M15 waits for final audit):**
+- [x] `search_everywhere()` in `memory/search.py` searches memory, M4 repo knowledge, and (when `role == "laptop"` and Cloudroom storage is enabled) Cloudroom storage `repo-knowledge.pcr`, labelling each hit's `origin` and `where`; wired into Memory page search (`web/pages_v3.py`).
+- [x] Sync (`sync.py`, `server.py`, `projects.py`, `memory/store.py`, `facts.py`, `corrections.py`): syncs projects (without local folder paths), chat project ids, memories, facts (`kind`, `confidence`, `last_confirmed`), safe correction lessons, and delete tombstones (`deleted_memories`, `deleted_facts`, `deleted_lessons`). On single-value fact clashes the laptop wins and the other value stays in fact history; offline failures keep state and catch up online.
+- [x] Tests: `tests/test_m8_8_7.py` (3); `tests/test_v18_sync.py`. Windows laptop & Cloudroom live Drive: offline/mock-transport verified in tests; live Cloudroom Drive remains NOT VERIFIED.
 
 ### 8.8 Audit and report (Opus, a fresh session · writing: Sonnet)
 1. Independent review of all M8 changes: privacy, memory poisoning, project separation, sync, the 8 GB limit.

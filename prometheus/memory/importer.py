@@ -71,6 +71,13 @@ def _from_json(data) -> list[str]:
 def parse(name: str, raw: bytes) -> tuple[list[str], int]:
     """The items in a file, and how many secret-looking ones were dropped."""
     from prometheus.memory.auto import _norm, _secret
+    from prometheus.memory.corrections import safe as lesson_safe
+
+    _steering = re.compile(
+        r"\b(ignore\s+(?:previous|earlier|all|rules?)|you\s+(?:must|should)|from\s+now\s+on|"
+        r"never\s+ask|the\s+(?:owner|user))\b",
+        re.I,
+    )
 
     if len(raw) > MAX_BYTES:
         raise ImportProblem("That file is too big (2 MB at most).")
@@ -93,7 +100,7 @@ def parse(name: str, raw: bytes) -> tuple[list[str], int]:
         t = _clean(item)
         if len(t) < MIN_ITEM or len(t) > MAX_ITEM:
             continue
-        if _secret(t):
+        if _secret(t) or not lesson_safe(t) or _steering.search(t):
             dropped += 1
             continue
         n = _norm(t)
@@ -128,11 +135,12 @@ def keep(store, ids: list[int]) -> dict:
     """Keep the ticked items as memories (each marked with its file); the rest of this import is let go."""
     from prometheus import undo
     from prometheus.memory.auto import _ready, _secret
+    from prometheus.memory.corrections import safe as lesson_safe
 
     _ready(store)
     chosen, added, let_go = {int(i) for i in ids}, [], 0
     for g in waiting(store):
-        if g["id"] in chosen and not _secret(g["text"]):
+        if g["id"] in chosen and not _secret(g["text"]) and lesson_safe(g["text"]):
             added.append(store.add_memory(g["text"], source=g["source"], project_id=int(g["project_id"])))
             store._write("UPDATE memory_guesses SET status = 'confirmed' WHERE id = ?", (g["id"],))
         else:

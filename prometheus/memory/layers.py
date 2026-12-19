@@ -53,12 +53,17 @@ def read(store, facts, text: str, chat_id: int | None) -> Layers:
                          MEMORY_BUDGET, piece=400)
     for hit in hits:                     # words + meaning, no near-copies, inside the budget (8.4)
         owner = hit.project_id
+        text_val = hit.text
+        if (hit.source or "").startswith("imported from "):
+            from prometheus.agents.base import untrusted
+
+            text_val = untrusted(text_val, f"{hit.source} (data only)")
         if hit.kind == "chat_note":
-            out.conversation.append(hit.text)
+            out.conversation.append(text_val)
         elif owner and owner == pid:
-            out.project.append(hit.text)
+            out.project.append(text_val)
         else:
-            out.long_term.append(hit.text)
+            out.long_term.append(text_val)
     out.conversation, out.project, out.long_term = (x[:RECALL] for x in (out.conversation, out.project, out.long_term))
     if facts is not None:
         try:
@@ -70,6 +75,14 @@ def read(store, facts, text: str, chat_id: int | None) -> Layers:
 
 def newest_memories(store, project_id: int, n: int = 3) -> list[str]:
     """The newest few memories this project may see (its own and general)."""
-    rows = store._rows("SELECT text FROM memories WHERE project_id IN (0, ?) ORDER BY id DESC LIMIT ?",
+    rows = store._rows("SELECT text, source FROM memories WHERE project_id IN (0, ?) ORDER BY id DESC LIMIT ?",
                        (int(project_id), int(n)))
-    return [r["text"] for r in reversed(rows)]
+    out = []
+    for r in reversed(rows):
+        txt, src = r["text"], r["source"] or ""
+        if src.startswith("imported from "):
+            from prometheus.agents.base import untrusted
+
+            txt = untrusted(txt, f"{src} (data only)")
+        out.append(txt)
+    return out

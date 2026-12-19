@@ -32,24 +32,132 @@ def _tables(store) -> set[str]:
     return {r["name"] for r in store._rows("SELECT name FROM sqlite_master WHERE type = 'table'")}
 
 
+def _tkey_mem(created: float, text: str) -> str:
+    return f"{round(float(created or 0), 3)}:{_h(text)}"
+
+
+def _tkey_fact(subject: str, attribute: str, value: str, created: float) -> str:
+    return f"{str(subject or '').lower()}|{attribute}|{value}|{round(float(created or 0), 3)}"
+
+
+KEEP = 5000
+KINDS = ("memories", "facts", "lessons")
+
+
+def _marks(raw) -> dict[str, list]:
+    """{key: [1 deleted / 0 brought back, when]}; anything else in the data is ignored."""
+    if not isinstance(raw, dict):
+        return {}
+    out = {}
+    for k, v in raw.items():
+        if isinstance(k, str) and isinstance(v, list) and len(v) == 2 and v[0] in (0, 1) \
+                and isinstance(v[1], (int, float)):
+            out[k] = [int(v[0]), float(v[1])]
+    return out
+
+
+def _keep_marks(store, kind: str, marks: dict) -> None:
+    if len(marks) > KEEP:
+        marks = dict(sorted(marks.items(), key=lambda kv: kv[1][1])[-KEEP:])
+    store.kv_set(f"marks_{kind}", marks)
+
+
+def mark(store, kind: str, key: str, deleted: bool = True, now: float | None = None) -> None:
+    """Note on this copy that a memory, fact or lesson was deleted (or brought back by Undo), so the other copy does
+    the same at the next sync (audit 8.8). kind: "memories", "facts" or "lessons". The newest mark wins; the oldest
+    deletes are dropped first once there are more than KEEP."""
+    now = time.time() if now is None else now
+    gone = [g for g in store.kv_get(f"deleted_{kind}", []) or [] if isinstance(g, str) and g != key]
+    if deleted:
+        gone.append(key)
+    store.kv_set(f"deleted_{kind}", gone[-KEEP:])
+    marks = _marks(store.kv_get(f"marks_{kind}", {}))
+    marks[key] = [1 if deleted else 0, now]
+    _keep_marks(store, kind, marks)
+
+
+def _settle(store, kind: str, data: dict) -> tuple[set[str], set[str]]:
+    """Put the other copy's deletes and Undos together with this copy's. Returns (every deleted key, the keys that
+    are newly deleted here and must be removed now). A key brought back here after the other copy deleted it stays."""
+    gone = [g for g in store.kv_get(f"deleted_{kind}", []) or [] if isinstance(g, str)]
+    marks = _marks(store.kv_get(f"marks_{kind}", {}))
+    theirs = _marks(data.get(f"marks_{kind}"))
+    for k, (state, when) in theirs.items():           # brought back on the other copy after it was deleted here
+        if state == 0 and when > marks.get(k, [1, 0.0])[1]:
+            gone = [g for g in gone if g != k]
+            marks[k] = [0, when]
+    have, newly = set(gone), []
+    for k in data.get(f"deleted_{kind}", []) or []:
+        if not isinstance(k, str) or k in have:
+            continue
+        when = theirs.get(k, [1, 0.0])[1]
+        mine = marks.get(k)
+        if mine and mine[0] == 0 and mine[1] >= when:
+            continue                                  # brought back here later than it was deleted there
+        gone.append(k)
+        have.add(k)
+        newly.append(k)
+        marks[k] = [1, when]
+    store.kv_set(f"deleted_{kind}", gone[-KEEP:])
+    _keep_marks(store, kind, marks)
+    return set(gone[-KEEP:]), set(newly)
+
+
 def export(store, since: float) -> dict:
     """Everything made or changed after `since` (small tables are sent whole; their keys make that harmless)."""
     have = _tables(store)
-    chats = {r["id"]: (r["title"], r["created"], r["uid"]) for r in store._rows("SELECT id, title, created, uid FROM chats")}
+    proj_uid: dict[int, str] = {0: ""}
+    prows = []
+    if "projects" in have:
+        for r in store._rows("SELECT id, name, about, created, trashed, uid FROM projects"):
+            uid = r["uid"] if "uid" in r.keys() else ""
+            if uid:
+                proj_uid[int(r["id"])] = uid
+                prows.append({"uid": uid, "name": r["name"], "about": r["about"],
+                              "created": r["created"], "trashed": r["trashed"]})
+    chats = {}
+    for r in store._rows("SELECT * FROM chats"):
+        pid = int(r["project_id"] or 0) if "project_id" in r.keys() else 0
+        chats[r["id"]] = (r["title"], r["created"], r["uid"], proj_uid.get(pid, ""))
     out = {"deleted_chats": [g for g in store.kv_get("deleted_chats", []) or [] if isinstance(g, str)],
-           "chats": [{"title": t, "created": c, "uid": u} for t, c, u in chats.values()],
-           "messages": [{"chat": list(chats.get(r["chat_id"], ("", 0))), "role": r["role"],
+           "projects": prows,
+           "chats": [{"title": t, "created": c, "uid": u, "project_uid": pu} for t, c, u, pu in chats.values()],
+           "messages": [{"chat": list(chats.get(r["chat_id"], ("", 0, ""))[:3]), "role": r["role"],
                          "text": PRIVATE_NOTE if r["private"] else r["text"],
                          "created": r["created"], "model": r["model"], "private": r["private"], "topic": r["topic"]}
                         for r in store._rows("SELECT * FROM messages WHERE created > ? ORDER BY id LIMIT ?",
                                              (since, LIMIT)) if r["chat_id"] in chats],
-           "memories": [dict(r) for r in store._rows("SELECT text, created, source FROM memories")],
-           "reminders": [{"chat": list(chats.get(r["chat_id"], ("", 0))), "text": r["text"], "due": r["due"],
+           "memories": [{"text": r["text"], "created": r["created"], "source": r["source"],
+                         "project_uid": proj_uid.get(int(r["project_id"] or 0), "")}
+                        for r in store._rows("SELECT * FROM memories")
+                        if int(r["project_id"] or 0) in proj_uid],       # a deleted project's rows never go as General
+           "deleted_memories": [g for g in store.kv_get("deleted_memories", []) or [] if isinstance(g, str)],
+           "reminders": [{"chat": list(chats.get(r["chat_id"], ("", 0, ""))[:3]), "text": r["text"], "due": r["due"],
                           "repeat": r["repeat"], "state": r["state"], "created": r["created"], "kind": r["kind"]}
                          for r in store._rows("SELECT * FROM reminders")]}
     if "facts" in have:
-        out["facts"] = [dict(r) for r in store._rows("SELECT subject, attribute, value, created, until, source "
-                                                     "FROM facts")]
+        frows = []
+        for r in store._rows("SELECT * FROM facts"):
+            keys = set(r.keys())
+            frows.append({
+                "subject": r["subject"], "attribute": r["attribute"], "value": r["value"],
+                "created": r["created"], "until": r["until"], "source": r["source"],
+                "kind": r["kind"] if "kind" in keys else "stated",
+                "confidence": r["confidence"] if "confidence" in keys else None,
+                "last_confirmed": r["last_confirmed"] if "last_confirmed" in keys else None,
+            })
+        out["facts"] = frows
+    out["deleted_facts"] = [g for g in store.kv_get("deleted_facts", []) or [] if isinstance(g, str)]
+    if "correction_lessons" in have:
+        out["correction_lessons"] = [
+            {"kind": r["kind"], "text": r["text"], "norm": r["norm"],
+             "project_uid": proj_uid.get(int(r["project_id"] or 0), ""),
+             "source": r["source"], "created": r["created"]}
+            for r in store._rows("SELECT * FROM correction_lessons") if int(r["project_id"] or 0) in proj_uid
+        ]
+    out["deleted_lessons"] = [g for g in store.kv_get("deleted_lessons", []) or [] if isinstance(g, str)]
+    for kind in KINDS:
+        out[f"marks_{kind}"] = _marks(store.kv_get(f"marks_{kind}", {}))
     if "cards" in have:
         out["cards"] = [dict(r) for r in store._rows("SELECT deck, question, answer, source, ease, interval, due, "
                                                      "reps, lapses, created FROM cards")]
@@ -62,26 +170,54 @@ def export(store, since: float) -> dict:
     return out
 
 
-def merge(store, data: dict, trust_goals: bool = True) -> dict:
+def merge(store, data: dict, trust_goals: bool = True, prefer_incoming: bool = False) -> dict:
     """Add what this side doesn't have yet. Returns counts of what was new.
     trust_goals=False (the laptop taking the cloud's changes): standing goals arrive as 'needs_ok' and only run
-    after the owner says yes here, so a compromised cloud machine can't make the laptop run commands."""
-    from prometheus.memory.facts import Facts
+    after the owner says yes here, so a compromised cloud machine can't make the laptop run commands.
+    prefer_incoming: True when the cloud copy merges updates from the laptop (the laptop wins on clashes)."""
+    from prometheus import projects as pj
+    from prometheus.memory import corrections
+    from prometheus.memory.facts import MANY, Facts
     from prometheus.study import Study
 
+    pj.ready(store)
     Facts(store)                       # make sure the tables exist on this side
+    corrections._ready(store)
     Study(store)
     from prometheus.assignments import Assignments
     from prometheus.money import Money
 
     Money(store)
     Assignments(store)
-    n = {k: 0 for k in ("chats", "messages", "memories", "facts", "cards", "spending", "assignments", "reminders")}
+    n = {k: 0 for k in ("chats", "messages", "memories", "facts", "lessons", "projects", "cards", "spending",
+                        "assignments", "reminders")}
     from prometheus.memory.store import chat_uid_for
 
     def uid_of(key) -> str:
         """[title, created, uid]; an older copy sends no uid: the same id is worked out from title and start time."""
         return str(key[2]) if len(key) > 2 and key[2] else chat_uid_for(key[0], key[1])
+
+    # M8 8.7: projects (folder paths stay local, never synced)
+    existing_projs = {r["uid"]: dict(r) for r in store._rows("SELECT * FROM projects") if r["uid"]}
+    for p in data.get("projects", []):
+        puid = str(p.get("uid") or "")
+        if not puid:
+            continue
+        if puid not in existing_projs:
+            # on the laptop (trust_goals=False) a project made on the cloud copy is outside text, like an imported
+            # project file, until the owner edits it here: its instructions never steer the laptop (audit 8.8)
+            store._write("INSERT INTO projects (name, folder, about, created, trashed, uid, imported) "
+                         "VALUES (?, '', ?, ?, ?, ?, ?)",
+                         (p["name"], p.get("about", ""), float(p.get("created") or time.time()),
+                          float(p.get("trashed") or 0), puid, 0 if trust_goals else 1))
+            n["projects"] += 1
+        elif prefer_incoming:
+            cur = existing_projs[puid]
+            if (cur["name"], cur["about"], cur["trashed"]) != (p["name"], p.get("about", ""), float(p.get("trashed") or 0)):
+                store._write("UPDATE projects SET name = ?, about = ?, trashed = ? WHERE id = ?",
+                             (p["name"], p.get("about", ""), float(p.get("trashed") or 0), cur["id"]))
+    proj_id_by_uid = {"": 0, **{r["uid"]: int(r["id"]) for r in store._rows("SELECT id, uid FROM projects") if r["uid"]}}
+    proj_uid_by_id = {0: "", **{v: k for k, v in proj_id_by_uid.items() if k}}
 
     # chats deleted on either side stay deleted: deleted here too, and never added back (laptop check, 20 Nov)
     gone = {g for g in store.kv_get("deleted_chats", []) or [] if isinstance(g, str)}
@@ -95,20 +231,25 @@ def merge(store, data: dict, trust_goals: bool = True) -> dict:
     # a chat is known by its permanent id, not its title: a renamed chat isn't added again under its old name
     chat_ids = {r["uid"]: r["id"] for r in store._rows("SELECT id, uid FROM chats")}
 
-    def chat_id(key) -> int | None:
+    def chat_id(key, project_uid: str | None = None) -> int | None:
+        """project_uid None (a message or reminder naming its chat): the chat's project is left as it is."""
         if not key or not key[0]:
             return None
         uid = uid_of(key)
         if uid in gone:
             return None
+        pid = proj_id_by_uid.get(str(project_uid or ""), 0)
         if uid not in chat_ids:
-            chat_ids[uid] = store._write("INSERT INTO chats (title, created, uid) VALUES (?, ?, ?)",
-                                         (key[0], round(float(key[1] or 0), 3), uid))
+            chat_ids[uid] = store._write("INSERT INTO chats (title, created, uid, project_id) VALUES (?, ?, ?, ?)",
+                                         (key[0], round(float(key[1] or 0), 3), uid, pid))
             n["chats"] += 1
+        elif prefer_incoming and project_uid is not None and str(project_uid) in proj_id_by_uid:
+            if store._rows("SELECT 1 FROM chats WHERE id = ? AND project_id != ?", (chat_ids[uid], pid)):
+                pj.set_chat_project(store, chat_ids[uid], pid)   # its saved chat parts and guesses move too (M2)
         return chat_ids[uid]
 
     for c in data.get("chats", []):
-        chat_id([c["title"], c["created"], c.get("uid", "")])
+        chat_id([c["title"], c["created"], c.get("uid", "")], str(c.get("project_uid") or ""))
     seen = {(r["chat_id"], round(r["created"], 3), _h(r["text"]))
             for r in store._rows("SELECT chat_id, created, text FROM messages WHERE created > ?",
                                  (min([m["created"] for m in data.get("messages", [])] or [time.time()]) - 1,))}
@@ -121,25 +262,133 @@ def merge(store, data: dict, trust_goals: bool = True) -> dict:
                                                      int(m.get("private", 0)), m.get("topic", "")))
         store._index("message", mid, m["text"])
         n["messages"] += 1
-    known = {r["text"] for r in store._rows("SELECT text FROM memories")}
+
+    # memories: layers (project_id), deletes, no doubles
+    gone_mems, inc_mems = _settle(store, "memories", data)
+    if inc_mems:
+        for r in store._rows("SELECT id, text, created FROM memories"):
+            if _tkey_mem(r["created"], r["text"]) in inc_mems:
+                store._write("DELETE FROM memories WHERE id = ?", (r["id"],))
+                store._unindex("memory", r["id"])
+
+    known_mems = {(r["text"], int(r["project_id"] or 0)) for r in store._rows("SELECT text, project_id FROM memories")}
+    mem_by_sig = {_tkey_mem(r["created"], r["text"]): int(r["id"]) for r in store._rows("SELECT id, text, created FROM memories")}
     for m in data.get("memories", []):
-        if m["text"] not in known:
-            mid = store._write("INSERT INTO memories (text, created, source) VALUES (?, ?, ?)",
-                               (m["text"], m["created"], m.get("source", "")))
+        tkey = _tkey_mem(m.get("created", 0), m["text"])
+        if tkey in gone_mems:
+            continue
+        pid = proj_id_by_uid.get(str(m.get("project_uid") or ""))
+        if pid is None:
+            continue                                  # a project this copy doesn't have: never into General
+        if tkey in mem_by_sig:
+            if prefer_incoming:
+                store._write("UPDATE memories SET project_id = ? WHERE id = ? AND project_id != ?",
+                             (pid, mem_by_sig[tkey], pid))
+            continue
+        if (m["text"], pid) not in known_mems:
+            mid = store._write("INSERT INTO memories (text, created, source, project_id) VALUES (?, ?, ?, ?)",
+                               (m["text"], m["created"], m.get("source", ""), pid))
             store._index("memory", mid, m["text"])
-            known.add(m["text"])
+            known_mems.add((m["text"], pid))
+            mem_by_sig[tkey] = mid
             n["memories"] += 1
-    facts = {(r["subject"].lower(), r["attribute"], r["value"], round(r["created"], 3)): r
+
+    # facts: deletions + M8 kind/confidence + clashes (laptop wins, other value kept in history)
+    gone_facts, inc_facts = _settle(store, "facts", data)
+    if inc_facts:
+        undo_rows = []
+        for r in store._rows("SELECT * FROM facts"):
+            if _tkey_fact(r["subject"], r["attribute"], r["value"], r["created"]) in inc_facts:
+                undo_rows.append(dict(r))
+                store._write("UPDATE facts SET until = NULL, replaced_by = NULL WHERE replaced_by = ?", (r["id"],))
+                store._write("DELETE FROM facts WHERE id = ?", (r["id"],))
+        if undo_rows:                                 # deleted on the other copy: one click on Undo brings them back
+            from prometheus import undo
+
+            undo.record(store, "fact_change", f"Forgot on your other copy: {len(undo_rows)} fact(s)",
+                        {"restore": undo_rows, "delete": []})
+
+    facts = {_tkey_fact(r["subject"], r["attribute"], r["value"], r["created"]): dict(r)
              for r in store._rows("SELECT * FROM facts")}
     for f in data.get("facts", []):
-        key = (f["subject"].lower(), f["attribute"], f["value"], round(f["created"], 3))
-        if key not in facts:
-            store._write("INSERT INTO facts (subject, attribute, value, created, until, source) VALUES "
-                         "(?, ?, ?, ?, ?, ?)", (f["subject"], f["attribute"], f["value"], f["created"], f["until"],
-                                                f.get("source", "")))
-            n["facts"] += 1
-        elif f["until"] and not facts[key]["until"]:
-            store._write("UPDATE facts SET until = ? WHERE id = ?", (f["until"], facts[key]["id"]))
+        fk = _tkey_fact(f["subject"], f["attribute"], f["value"], f["created"])
+        if fk in gone_facts:
+            continue
+        inc_kind = "guessed" if f.get("kind") == "guessed" else "stated"
+        if fk in facts:
+            mine = facts[fk]
+            if f.get("until") and not mine["until"]:
+                if not (mine.get("kind") == "stated" and inc_kind == "guessed"):
+                    store._write("UPDATE facts SET until = ? WHERE id = ?", (f["until"], mine["id"]))
+            if inc_kind == "stated" and mine.get("kind") == "guessed":
+                store._write("UPDATE facts SET kind = 'stated', confidence = NULL, last_confirmed = ? WHERE id = ?",
+                             (f.get("last_confirmed") or f["created"], mine["id"]))
+            continue
+
+        inc_until = f.get("until")
+        replaced_by = None
+        incoming_wins = prefer_incoming
+        if inc_until is None and f["attribute"] not in MANY:
+            open_same = store._rows(
+                "SELECT id, value, created, kind FROM facts WHERE until IS NULL AND lower(subject) = lower(?) AND attribute = ?",
+                (f["subject"], f["attribute"]),
+            )
+            clashes = [r for r in open_same if r["value"].strip().lower() != str(f["value"]).strip().lower()]
+            if clashes:
+                local_stated = any((r["kind"] or "stated") != "guessed" for r in clashes)
+                if local_stated and inc_kind == "guessed":
+                    inc_until = max(float(f["created"]), max(float(r["created"]) for r in clashes))
+                    replaced_by = int(clashes[-1]["id"])
+                elif inc_kind == "stated" and not local_stated:
+                    incoming_wins = True              # what the owner said beats a guess on either copy (audit 8.8)
+                elif not prefer_incoming:
+                    # laptop (local) wins; cloud's value goes into history pointing to local winner
+                    inc_until = max(float(f["created"]), max(float(r["created"]) for r in clashes))
+                    replaced_by = int(clashes[-1]["id"])
+                else:
+                    # incoming (laptop) wins on cloud; cloud's conflicting value moves to history
+                    pass
+        fid = store._write(
+            "INSERT INTO facts (subject, attribute, value, created, until, source, replaced_by, kind, confidence, last_confirmed) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (f["subject"], f["attribute"], f["value"], f["created"], inc_until, f.get("source", ""), replaced_by,
+             inc_kind, f.get("confidence"), f.get("last_confirmed")),
+        )
+        if incoming_wins and inc_until is None and f["attribute"] not in MANY:
+            for r in store._rows(
+                "SELECT id, created, value FROM facts WHERE until IS NULL AND id != ? AND lower(subject) = lower(?) AND attribute = ?",
+                (fid, f["subject"], f["attribute"]),
+            ):
+                if r["value"].strip().lower() != str(f["value"]).strip().lower():
+                    store._write("UPDATE facts SET until = ?, replaced_by = ? WHERE id = ?",
+                                 (max(float(f["created"]), float(r["created"])), fid, r["id"]))
+        facts[fk] = {"id": fid, "subject": f["subject"], "attribute": f["attribute"], "value": f["value"],
+                     "created": f["created"], "until": inc_until, "kind": inc_kind}
+        n["facts"] += 1
+
+    # correction lessons: safeguards checked on sync too, plus deletions
+    gone_lessons, inc_lessons = _settle(store, "lessons", data)
+    if inc_lessons:
+        for r in store._rows("SELECT id, norm, project_id FROM correction_lessons"):
+            lk = f"{r['norm']}|{proj_uid_by_id.get(int(r['project_id'] or 0), '')}"
+            if lk in inc_lessons:
+                store._write("DELETE FROM correction_lessons WHERE id = ?", (r["id"],))
+    have_lessons = {(r["norm"], int(r["project_id"] or 0))
+                    for r in store._rows("SELECT norm, project_id FROM correction_lessons")}
+    for l in data.get("correction_lessons", []):
+        puid = str(l.get("project_uid") or "")
+        if f"{l['norm']}|{puid}" in gone_lessons:
+            continue
+        if not corrections.safe(l.get("text", "")):
+            continue
+        pid = proj_id_by_uid.get(puid)
+        if pid is None or (l["norm"], pid) in have_lessons:
+            continue
+        store._write("INSERT INTO correction_lessons (kind, text, norm, project_id, chat_id, message_id, source, created) "
+                     "VALUES (?, ?, ?, ?, 0, 0, ?, ?)",
+                     (l.get("kind", "task"), l["text"], l["norm"], pid, l.get("source", ""), l["created"]))
+        have_lessons.add((l["norm"], pid))
+        n["lessons"] += 1
     cards = {(r["deck"], r["question"].lower()): r for r in store._rows("SELECT * FROM cards")}
     for c in data.get("cards", []):
         key = (c["deck"], c["question"].lower())

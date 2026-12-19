@@ -718,7 +718,16 @@ class Store:
             rows = self._rows("SELECT * FROM memories WHERE project_id IN (0, ?) ORDER BY id", (int(project_id),))
         return [Note(r["id"], r["text"], r["created"], r["source"], int(r["project_id"] or 0)) for r in rows]
 
+    def _mark_memory_gone(self, memory_id: int | None = None) -> None:
+        """Tell the other copy (sync) that these memories went; None = all of them (audit 8.8)."""
+        from prometheus import sync
+
+        sql = "SELECT text, created FROM memories" + (" WHERE id = ?" if memory_id is not None else "")
+        for r in self._rows(sql, () if memory_id is None else (memory_id,)):
+            sync.mark(self, "memories", sync._tkey_mem(r["created"], r["text"] or ""))
+
     def update_memory(self, memory_id: int, text: str) -> bool:
+        self._mark_memory_gone(memory_id)             # the old words go on the other copy too: no double (audit 8.8)
         with self._lock:
             cur = self._db.execute("UPDATE memories SET text = ? WHERE id = ?", (text, memory_id))
             self._db.commit()
@@ -728,10 +737,19 @@ class Store:
         return cur.rowcount > 0
 
     def delete_memory(self, memory_id: int) -> None:
+        self._mark_memory_gone(memory_id)
         self._write("DELETE FROM memories WHERE id = ?", (memory_id,))
         self._unindex("memory", memory_id)
 
+    def move_memory_project(self, memory_id: int, project_id: int) -> bool:
+        with self._lock:
+            cur = self._db.execute("UPDATE memories SET project_id = ? WHERE id = ?",
+                                   (int(project_id or 0), memory_id))
+            self._db.commit()
+        return cur.rowcount > 0
+
     def wipe_memories(self) -> None:
+        self._mark_memory_gone()                      # "Forget everything" reaches the other copy too (audit 8.8)
         self._write("DELETE FROM memories")
         self._unindex("memory")
 

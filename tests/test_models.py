@@ -202,7 +202,7 @@ def test_new_models_ripple_codes_ollama_cloud_never_private(monkeypatch):
     assert routes["code"][1:] == [e for e in routes["plan"] if e != routes["code"][0]]   # normal brain behind it
     assert not any(e.startswith("ollama-cloud") for e in routes.get("private", []))
     assert "code" not in build_routes(Settings(code_brain="off"))
-    assert Settings().ollama_model == "granite4.2:3b" and Settings().embed_model == "embeddinggemma-2:270m"
+    assert Settings().ollama_model == "granite4.2:3b" and Settings().embed_model == "fastembed:BAAI/bge-small-en-v1.5"
 
 
 def test_old_default_models_move_to_the_new_ones(tmp_path):
@@ -211,9 +211,12 @@ def test_old_default_models_move_to_the_new_ones(tmp_path):
     path = tmp_path / "settings.json"
     save_settings(Settings(ollama_model="qwen3.5:2b", embed_model="nomic-embed-text"), path)
     s = load_settings(path)
-    assert s.ollama_model == "granite4.2:3b" and s.embed_model == "embeddinggemma-2:270m"
-    save_settings(Settings(ollama_model="llama9:7b"), path)
-    assert load_settings(path).ollama_model == "llama9:7b"          # one picked by hand stays
+    assert s.ollama_model == "granite4.2:3b" and s.embed_model == "fastembed:BAAI/bge-small-en-v1.5"
+    save_settings(Settings(embed_model="embeddinggemma-2:270m"), path)
+    assert load_settings(path).embed_model == "fastembed:BAAI/bge-small-en-v1.5"
+    save_settings(Settings(ollama_model="llama9:7b", embed_model="mxbai-embed-large"), path)
+    loaded = load_settings(path)
+    assert loaded.ollama_model == "llama9:7b" and loaded.embed_model == "mxbai-embed-large"   # chosen by hand stays
 
 
 def test_coding_requests_go_to_the_coding_brain():

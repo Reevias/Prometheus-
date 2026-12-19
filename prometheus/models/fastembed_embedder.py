@@ -11,8 +11,7 @@ from __future__ import annotations
 import threading
 
 PREFIX = "fastembed:"
-KNOWN = ("BAAI/bge-small-en-v1.5", "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2",
-         "intfloat/multilingual-e5-small")
+KNOWN = ("BAAI/bge-small-en-v1.5", "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2")
 IDLE_SECONDS = 600
 BATCH = 16
 

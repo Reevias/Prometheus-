@@ -35,7 +35,7 @@
   {% if q %}
   <h2 class="section">Results for “{{ q }}”</h2>
   <div class="mem-list">
-    {% for h in found %}<div class="mem-row"><div><p>{{ h.text }}</p><small class="muted">{{ h.kind }}{% if h.source %} · {{ h.source }}{% endif %}{% if h.chat %} · <a href="/c/{{ h.chat }}">open chat</a>{% endif %}</small></div></div>
+    {% for h in found %}<div class="mem-row"><div><p>{{ h.text }}</p><small class="muted">{{ h.kind }} · {{ h.project }}{% if h.source %} · {{ h.source }}{% endif %}{% if h.chat %} · <a href="/c/{{ h.chat }}">open chat</a>{% endif %}</small></div></div>
     {% else %}<p class="muted empty">Nothing found. Try fewer or different words, or search your files in Files and pages.</p>{% endfor %}
   </div>
   {% endif %}
@@ -44,8 +44,12 @@
   <div class="mem-list">
     {% for m in memories %}
     <div class="mem-row">
-      <div><p>{{ m.text }}</p><small class="muted">{{ m.source or "saved" }} · {{ m.created|day }}</small></div>
+      <div><p>{{ m.text }}</p><small class="muted">{{ m.project }} · {{ m.source or "saved" }} · {{ m.created|day }}</small></div>
       <div class="row-actions">
+        <select aria-label="Project for memory" data-move-memory="{{ m.id }}">
+          <option value="0"{{ " selected" if m.project_id == 0 }}>General</option>
+          {% for p in projects %}<option value="{{ p.id }}"{{ " selected" if m.project_id == p.id }}>{{ p.name }}</option>{% endfor %}
+        </select>
         <button type="button" data-api="/api/v3/memory/{{ m.id }}/edit" data-prompt="Change this memory" data-value="{{ m.text }}">Edit</button>
         <button type="button" class="danger" data-api="/api/v3/memory/{{ m.id }}/delete" data-confirm="Delete this memory?">Delete</button>
       </div>
@@ -75,7 +79,7 @@
   {% if chat_guesses %}
   <h2 class="section">Is this right?</h2>
   <p class="muted">Things you said in a chat that might be worth remembering, and suggestions from pages or files. Nothing is remembered until you say yes.</p>
-  <div class="mem-list">{% for g in chat_guesses %}<div class="mem-row"><div><p>{{ g.text }}</p><small class="muted">{{ "suggested" if g.status == "suggested" else "guessed" }} · {{ g.source }}</small></div>
+  <div class="mem-list">{% for g in chat_guesses %}<div class="mem-row"><div><p>{{ g.text }}</p><small class="muted">{{ "suggested" if g.status == "suggested" else "guessed" }}{% if g.project %} · {{ g.project }}{% endif %} · {{ g.source }}</small></div>
     <div class="row-actions"><button type="button" data-api="/api/v3/guesses/{{ g.id }}/yes">Yes, remember</button>
     <button type="button" class="danger" data-api="/api/v3/guesses/{{ g.id }}/no">No</button></div></div>{% endfor %}</div>
   {% endif %}
@@ -101,7 +105,7 @@
       <a class="{{ 'on' if show == key }}" href="/v3/memory?tab=files&show={{ key }}{% if q %}&q={{ q|urlencode }}{% endif %}">{{ label }}</a>
       {% endfor %}
     </div>
-    <button type="button" class="pill" data-api="/api/v3/memory/reindex" data-confirm="Work out the meaning of every saved piece again (after the meaning model changed)? It runs as a job on the Tasks page and can be stopped there.">Re-index for meaning search</button>
+    <button type="button" class="pill" data-api="/api/v3/memory/reindex" data-confirm="Work out the meaning of every saved piece again (after the meaning model changed)? It runs as a job on the Agents page and can be stopped there.">Re-index for meaning search</button>
   </div>
   {% if q and show != "made" %}
   <h2 class="section">Inside your files for “{{ q }}”</h2>
@@ -114,7 +118,7 @@
   <h2 class="section">Saved pages and files <span class="muted">{{ documents|length }}</span></h2>
   <p class="muted">Long texts the agents read, split into small searchable parts. Your files' text stays on this laptop.</p>
   <div class="mem-list">
-    {% for d in documents %}<div class="mem-row"><div><p>{{ d.title }}</p><small class="muted">{{ "your file" if d.private else "web page" }} · {{ d.source }} · {{ d.chunks }} part{{ "s" if d.chunks != 1 }} · {{ d.updated|day }}</small></div>
+    {% for d in documents %}<div class="mem-row"><div><p>{{ d.title }}</p><small class="muted">{{ doc_projects.get(d.id, "General") }} · {{ "your file" if d.private else "web page" }} · {{ d.source }} · {{ d.chunks }} part{{ "s" if d.chunks != 1 }} · {{ d.updated|day }}</small></div>
       <div class="row-actions"><button type="button" class="danger" data-api="/api/v3/documents/{{ d.id }}/delete" data-confirm="Forget this saved text? The file itself isn't touched.">Forget</button></div></div>
     {% else %}<p class="muted empty">{% if q %}None match.{% else %}Nothing saved yet.{% endif %}</p>{% endfor %}
   </div>
@@ -211,6 +215,12 @@
   if (imp) imp.addEventListener("change", function (e) {
     if (!e.target.files.length) return;
     var b = new FormData(); b.append("file", e.target.files[0]); post("/api/v3/memory/import", b);
+  });
+  document.querySelectorAll("[data-move-memory]").forEach(function (sel) {
+    sel.addEventListener("change", function () {
+      var b = new FormData(); b.append("project_id", sel.value);
+      post("/api/v3/memory/" + sel.dataset.moveMemory + "/move", b);
+    });
   });
   var keep = document.getElementById("import-keep-form");
   if (keep) {

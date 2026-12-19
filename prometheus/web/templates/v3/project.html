@@ -51,6 +51,7 @@
     {% else %}<p class="muted empty">No notes yet.</p>{% endfor %}
   </div>
   <button type="button" class="pill" data-api="/api/v3/projects/{{ p.id }}/notes" data-prompt="A note for this project">{{ icon("plus") }}Add a note</button>
+  <button type="button" class="pill" data-api="/api/v3/memory/add" data-send='{"project_id": {{ p.id }}}' data-prompt="Remember something for {{ p.name }}">{{ icon("plus") }}Remember in this project</button>
 
   <h2>NOTES.md</h2>
   <p class="muted small">A notes file in the project folder: what it is, the decisions made and what changed, each with its date.</p>

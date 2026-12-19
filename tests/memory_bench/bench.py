@@ -74,5 +74,15 @@ def m8_search(store, query: str) -> list[str]:
 if __name__ == "__main__":
     r = score(today_search)
     print(f"top-5: {r['top5']:.0%} (words {r['words']:.0%}, meaning {r['meaning']:.0%}) on {r['questions']} questions")
-    r = score(m8_search)
-    print(f"M8 search top-5: {r['top5']:.0%} (words {r['words']:.0%}, meaning {r['meaning']:.0%})")
+    from pathlib import Path
+    import tempfile
+    from prometheus.config import Settings
+    from prometheus.memory.store import Store
+    from prometheus.models.fastembed_embedder import pick
+
+    _s = Settings()
+    _store = Store(Path(tempfile.mkdtemp(prefix="prom-bench-")) / "bench.db")
+    load(_store)
+    _store.embedder = pick(_s.embed_model, _s.ollama_url)
+    r = score(m8_search, _store)
+    print(f"M8 search top-5 ({_s.embed_model or 'words-only'}): {r['top5']:.0%} (words {r['words']:.0%}, meaning {r['meaning']:.0%})")

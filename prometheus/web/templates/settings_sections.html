@@ -604,6 +604,7 @@
   <form hx-post="/settings" hx-target="body" class="panel" style="display:grid;gap:10px">
     <div style="display:grid;gap:10px;margin-top:10px">
         <label>Local model (Ollama) <input name="ollama_model" value="{{ s.ollama_model }}"></label>
+        <label>Meaning search model (built-in fastembed or Ollama) <input name="embed_model" value="{{ s.embed_model }}"></label>
         <label>Claude model <input name="anthropic_model" value="{{ s.anthropic_model }}"></label>
         <label>OpenRouter model for planning and answers <input name="openrouter_model" value="{{ s.openrouter_model }}"></label>
         <label>OpenRouter cheaper model for research (optional) <input name="openrouter_fast_model" value="{{ s.openrouter_fast_model }}"></label>

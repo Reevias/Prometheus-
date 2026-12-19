@@ -244,3 +244,94 @@ def build_context(hits: list[Hit], budget: int, piece: int = 600) -> list[Hit]:
         if used >= budget:
             break
     return out
+
+
+def _project_names(store) -> dict[int, str]:
+    try:
+        rows = store._rows("SELECT id, name FROM projects")
+        return {0: "General", **{int(r["id"]): r["name"] for r in rows}}
+    except sqlite3.OperationalError:
+        return {0: "General"}
+
+
+def search_everywhere(store, query: str, limit: int = 8, project_id: int | None = None,
+                      include_private: bool = False, settings=None, storage=None) -> list[dict]:
+    """M8 8.7: one search over memory, M4 repo knowledge and (on the laptop only) M6 Cloudroom storage.
+    Every hit carries `origin` and plain `where` saying where it came from."""
+    from prometheus.repos import knowledge
+
+    q = (query or "").strip()
+    if not q:
+        return []
+    pnames = _project_names(store)
+    results: list[dict] = []
+
+    # 1. Memory layers (facts, notes, saved pages/files; excludes repo:* to avoid duplicating section 2)
+    for h in search(store, q, limit=limit * 2, project_id=project_id, include_private=include_private):
+        if h.kind == "chunk" and store._rows("SELECT 1 FROM documents d JOIN chunks c ON c.doc_id = d.id "
+                                           "WHERE c.id = ? AND d.key LIKE 'repo:%'", (h.ref_id,)):
+            continue
+        pname = pnames.get(h.project_id, "General")
+        results.append({
+            "origin": "memory",
+            "kind": h.kind,
+            "where": f"Memory · {pname}",
+            "text": h.text,
+            "source": h.source,
+            "title": h.source or h.kind,
+            "project_id": h.project_id,
+            "score": h.score,
+        })
+
+    # 2. M4 repo knowledge
+    for rk in knowledge.search(store, q, limit=limit):
+        results.append({
+            "origin": "repo",
+            "kind": "repo_note",
+            "where": f"Repo knowledge · {rk['repo']} ({rk['source']})",
+            "text": rk["passage"],
+            "source": rk["source"],
+            "title": rk["title"],
+            "project_id": 0,
+            "score": 0.015,
+        })
+
+    # 3. M6 Cloudroom storage — laptop ONLY, never opened on the cloud copy
+    if getattr(settings, "role", "laptop") == "laptop":
+        from prometheus import cloudroom_storage
+
+        if storage is not None or cloudroom_storage.enabled(settings):
+            try:
+                cr = storage or cloudroom_storage.Storage(store, cloudroom_storage.outbox_dir())
+                import json
+
+                raw = cr.open_item("knowledge", cloudroom_storage.KNOWLEDGE)
+                notes = (json.loads(raw.decode("utf-8")) or {}).get("notes") or []
+                terms = _terms(q)
+                for note in notes:
+                    hay = f"{note.get('title', '')} {note.get('source', '')} {note.get('text', '')}".lower()
+                    if terms and any(t in hay for t in terms):
+                        results.append({
+                            "origin": "cloudroom",
+                            "kind": "cloudroom_knowledge",
+                            "where": f"Cloudroom storage · {note.get('title', cloudroom_storage.KNOWLEDGE)}",
+                            "text": " ".join(str(note.get("text") or "").split())[:400],
+                            "source": str(note.get("source") or ""),
+                            "title": str(note.get("title") or cloudroom_storage.KNOWLEDGE),
+                            "project_id": 0,
+                            "score": 0.014,
+                        })
+            except Exception:          # noqa: BLE001 - offline, unconfigured, or backup code not set up: skip gracefully
+                pass
+
+    results.sort(key=lambda r: r["score"], reverse=True)
+    deduped, seen_norm = [], set()
+    for r in results:
+        sig = " ".join(_terms(r["text"])[:8]) or r["text"][:60].lower()
+        if sig in seen_norm:
+            continue
+        seen_norm.add(sig)
+        deduped.append(r)
+        if len(deduped) >= limit:
+            break
+    return deduped

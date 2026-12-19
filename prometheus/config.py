@@ -144,7 +144,7 @@ class Settings:
     head_model: str = ""                        # the lead AI chosen by hand, e.g. "anthropic:claude-haiku-5-5" ("" = auto)
     extra_folders: list[str] = field(default_factory=list)   # drives or folders outside the user folder it may use
     memory_folder: str = ""                     # where every chat is saved as files ("" = <home>/Prometheus memory)
-    embed_model: str = "embeddinggemma-2:270m"       # local model for meaning-based memory search ("" = words only)
+    embed_model: str = "fastembed:BAAI/bge-small-en-v1.5"  # built-in meaning model for memory search ("" = words only)
     anthropic_model: str = "claude-opus-5-5"
     openrouter_model: str = "openrouter/auto"   # strong model: planning and final answers
     github_repo: str = "Reevias/Prometheus-"    # the repository Prometheus may read and update
@@ -180,7 +180,7 @@ def load_settings(path: Path | None = None) -> Settings:
 
 
 OLD_LOCAL_MODELS = {"qwen3.5:2b"}
-OLD_EMBED_MODELS = {"nomic-embed-text"}
+OLD_EMBED_MODELS = {"nomic-embed-text", "embeddinggemma-2:270m"}
 
 
 def save_settings(settings: Settings, path: Path | None = None) -> None:

@@ -218,8 +218,8 @@ OneDrive. Only the matching parts of earlier chats are fetched for a new questio
 
 ## Where it's going
 
-The plan is one document, [`docs/PLAN.md`](docs/PLAN.md), with 11 milestones and 60 steps. **M0 to M6 are on
-`main`; M7 onwards is a plan, not a feature.**
+The plan is one document, [`docs/PLAN.md`](docs/PLAN.md), with 11 milestones and 60 steps. **M0 to M8 are on
+`main`; M9 onwards is a plan, not a feature.**
 
 | Milestone | Steps | Status |
 |---|---|---|
@@ -230,12 +230,12 @@ The plan is one document, [`docs/PLAN.md`](docs/PLAN.md), with 11 milestones and
 | M4 Repository-to-skill | 8 | ✅ Done |
 | M5 Many agents | 6 | ✅ Done (laptop re-check written in `docs/m5/`) |
 | M6 Runtime and Cloudroom | 5 | ✅ Done (not yet run on a real Render service or fully on the laptop) |
-| M7 Security hardening | 5 | ⬜ Not started |
-| M8 Memory engine | 7 | ⬜ Not started |
+| M7 Security hardening | 5 | ✅ Done (the 7.8 audit report is still to write) |
+| M8 Memory engine | 7 | ✅ Done (the audit fixes are not yet checked on the laptop) |
 | M9 Evaluation and release | 6 | ⬜ Not started |
 | M10 Autonomy | 3 | ⬜ Reserved until M0–M9 are done |
 
-**Next up, M7:** security hardening and the safe-stop system (plan: [`docs/PLAN.md`](docs/PLAN.md)).
+**Next up, M9:** end-to-end evaluation and the release audit (plan: [`docs/PLAN.md`](docs/PLAN.md)).
 
 ## Documentation
 
