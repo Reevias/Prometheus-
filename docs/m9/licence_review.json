@@ -1,0 +1,146 @@
+{
+  "_about": "M9 9.6: what the SBOM generator cannot read from package files. Reviewed by hand against AGENTS.md's 7-step licence check; each entry names where the licence was read. Add a line here, with its source, before a new component can pass `make_sbom.py --check`.",
+  "allowed": [
+    "MIT",
+    "MIT-0",
+    "Apache-2.0",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "BSD-4-Clause",
+    "0BSD",
+    "ISC",
+    "Unlicense",
+    "CC0-1.0",
+    "Zlib",
+    "PSF-2.0",
+    "Python-2.0",
+    "BlueOak-1.0.0",
+    "HPND",
+    "MIT-CMU",
+    "Unicode-3.0",
+    "Unicode-DFS-2016",
+    "WTFPL",
+    "BSD",
+    "CNRI-Python"
+  ],
+  "_allowed_note": "AGENTS.md prefers MIT, Apache-2.0, BSD-2/3, ISC, Unlicense. The extra names are other permissive licences (no copyleft duty). Anything with GPL, LGPL, AGPL, MPL, EPL, CDDL or EUPL needs an entry under `exceptions` with the owner's decision. CNRI-Python (found in `regex`) is an OSI-approved permissive licence similar to BSD.",
+  "exceptions": [
+    {
+      "name": "pywebpush",
+      "licence": "MPL-2.0",
+      "owner_signed": false,
+      "source": "THIRD_PARTY_LICENSES.md",
+      "why": "Used unmodified as a separate pip package (phone notifications). File-level copyleft: nothing to share unless Prometheus changes its files."
+    },
+    {
+      "name": "pystray",
+      "licence": "LGPL-3.0",
+      "owner_signed": false,
+      "source": "THIRD_PARTY_LICENSES.md",
+      "why": "Used unmodified as a separate pip package (tray icon). Same footing as above."
+    },
+    {
+      "name": "certifi",
+      "licence": "MPL-2.0",
+      "owner_signed": false,
+      "source": "pip metadata (a dependency of httpx and others)",
+      "why": "Used unmodified as a separate pip package (a list of trusted web certificates). File-level copyleft, nothing to share unless changed."
+    },
+    {
+      "name": "tqdm",
+      "licence": "MPL-2.0 AND MIT",
+      "owner_signed": false,
+      "source": "pip metadata",
+      "why": "Progress bars, used unmodified, pulled in by a dependency."
+    },
+    {
+      "name": "py-vapid",
+      "licence": "MPL-2.0",
+      "owner_signed": false,
+      "source": "pip metadata (a dependency of pywebpush)",
+      "why": "Used unmodified as a separate pip package, only as part of pywebpush (phone notifications). Same footing as pywebpush."
+    }
+  ],
+  "manual_components": [
+    {
+      "name": "kokoro-onnx",
+      "version": "0.4+",
+      "type": "library",
+      "source": "pip (installed with --no-deps by Setup)",
+      "licence": "MIT",
+      "read_from": "its PyPI page and LICENSE (M0 dependency matrix)"
+    },
+    {
+      "name": "@mobilenext/mobile-mcp",
+      "version": "1.0.20",
+      "type": "application",
+      "source": "npm (run through npx as a separate program)",
+      "licence": "Apache-2.0",
+      "read_from": "docs/m6/M6_PLAN.md, 'mobile-mcp (for 6.5)' (25 Nov 2026): LICENSE file and npm agree"
+    },
+    {
+      "name": "highlight.js",
+      "version": "bundled",
+      "type": "library",
+      "source": "prometheus/web/static/vendor",
+      "licence": "BSD-3-Clause",
+      "read_from": "Settings → About"
+    },
+    {
+      "name": "KaTeX",
+      "version": "bundled",
+      "type": "library",
+      "source": "prometheus/web/static/vendor",
+      "licence": "MIT",
+      "read_from": "Settings → About"
+    },
+    {
+      "name": "Mermaid",
+      "version": "bundled",
+      "type": "library",
+      "source": "prometheus/web/static/vendor",
+      "licence": "MIT",
+      "read_from": "Settings → About"
+    },
+    {
+      "name": "htmx",
+      "version": "bundled",
+      "type": "library",
+      "source": "prometheus/web/static",
+      "licence": "BSD-2-Clause",
+      "read_from": "Settings → About"
+    },
+    {
+      "name": "BAAI/bge-small-en-v1.5",
+      "version": "downloaded on first use",
+      "type": "machine-learning-model",
+      "source": "Hugging Face, through fastembed",
+      "licence": "MIT",
+      "read_from": "docs/m8/M8_PLAN.md (model choice, 10 Dec 2026)"
+    },
+    {
+      "name": "granite4.2:3b",
+      "version": "downloaded by Setup",
+      "type": "machine-learning-model",
+      "source": "Ollama library",
+      "licence": "Apache-2.0",
+      "read_from": "NOT re-read in M9: the model's own licence page must be checked on the owner's check day (open item)",
+      "status": "unchecked"
+    }
+  ],
+  "android_licences_by_group": {
+    "androidx.": "Apache-2.0",
+    "com.google.androidbrowserhelper": "Apache-2.0",
+    "org.jetbrains.kotlin": "Apache-2.0",
+    "org.jetbrains.kotlinx": "Apache-2.0",
+    "org.jetbrains": "Apache-2.0",
+    "com.google.guava": "Apache-2.0",
+    "com.google.errorprone": "Apache-2.0",
+    "org.jspecify": "Apache-2.0",
+    "com.google.code.findbugs": "BSD-3-Clause",
+    "org.checkerframework": "MIT",
+    "com.google.android": "Apache-2.0",
+    "com.google.firebase": "Apache-2.0"
+  },
+  "_android_note": "Read from each library's own POM when first added; the Android part of the SBOM is NOT VERIFIED until the Release workflow has run once on GitHub."
+}

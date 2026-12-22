@@ -82,19 +82,67 @@ jobs:
         run: |
           gradle -p android assembleRelease --no-daemon
           mkdir -p dist && cp android/app/build/outputs/apk/release/app-release.apk dist/Prometheus.apk
+      - name: List the Android parts (for the component and licence list)
+        run: gradle -p android :app:dependencies --configuration releaseRuntimeClasspath --no-daemon > android-deps.txt
       - uses: actions/upload-artifact@v4
         with:
           name: android
           path: dist/Prometheus.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-deps
+          path: android-deps.txt
+
+  # M9 9.6: the list of every component and its licence. FAILS the release if a licence isn't allowed by AGENTS.md
+  # (or can't be read), or if a part that Setup installs isn't installed here (the list would be incomplete).
+  sbom:
+    runs-on: windows-latest
+    needs: [windows, android]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+      - uses: actions/download-artifact@v4
+        with:
+          name: android-deps
+          path: android-deps
+      - name: Install what Setup installs
+        shell: bash
+        run: |
+          pip install -e ".[desktop,browser,photos,voice,antigravity]"
+          pip install --no-deps --ignore-requires-python "kokoro-onnx>=0.4"
+      - name: Make the list and check the licences
+        shell: bash
+        run: python scripts/make_sbom.py --out dist-sbom --check --strict --gradle-report android-deps/android-deps.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: sbom
+          path: dist-sbom/
 
   release:
     runs-on: ubuntu-latest
-    needs: [windows, android]
+    needs: [windows, android, sbom]
     steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
       - uses: actions/download-artifact@v4
         with:
+          name: windows
           path: dist
-          merge-multiple: true
+      - uses: actions/download-artifact@v4
+        with:
+          name: android
+          path: dist
+      - uses: actions/download-artifact@v4
+        with:
+          name: sbom
+          path: dist
+      - name: Install manifest and SHA-256 list
+        run: python scripts/make_manifest.py --dist dist
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ github.ref_type == 'tag' && github.ref_name || format('v{0}', needs.windows.outputs.version) }}
@@ -103,9 +151,16 @@ jobs:
           files: |
             dist/Prometheus-Setup.exe
             dist/Prometheus.apk
+            dist/SHA256SUMS.txt
+            dist/install-manifest.json
+            dist/sbom.cdx.json
+            dist/sbom.md
           body: |
             **Windows:** download Prometheus-Setup.exe and open it. Windows may say "Windows protected your PC" because the file isn't signed: click More info, then Run anyway.
             Or install with one line in PowerShell:
             `irm https://raw.githubusercontent.com/Reevias/Prometheus-/main/scripts/install-windows.ps1 | iex`
+
+            **Check your download (optional):** in PowerShell, `Get-FileHash .\Prometheus-Setup.exe -Algorithm SHA256` must match the line for that file in SHA256SUMS.txt.
+            What Setup installs and where: install-manifest.json. Every component and its licence: sbom.md.
 
             **Android:** download Prometheus.apk in Chrome on the phone and open it (allow "install unknown apps" for Chrome once). Then type your cloud copy's address, or tap "Open in the app" on the laptop's Get it on your phone page.
