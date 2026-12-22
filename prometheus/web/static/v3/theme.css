@@ -1307,3 +1307,17 @@ dialog.pw-again p { margin: 0 0 10px; }
 dialog.pw-again input { width: 100%; box-sizing: border-box; padding: 10px 12px; border-radius: 10px; margin-bottom: 12px;
   border: 1px solid rgb(var(--text-rgb) / 0.14); background: rgb(var(--base-rgb)); color: var(--text); }
 dialog.pw-again .row { display: flex; gap: 8px; justify-content: flex-end; }
+
+/* M9 9.3 accessibility: every control is at least 24 x 24 CSS pixels (WCAG 2.2 AA 2.5.8); spacing and colours unchanged. */
+.code-bar button, .msg .actions button, .agent-chip button, .help-q, .v3set .help-q, .v3set button.help-q { min-width: 24px; min-height: 24px; }
+.help-q, .v3set .help-q, .v3set button.help-q { width: 24px; height: 24px; }
+.steps summary, .archived summary, .nav-more summary, .mem-person summary, details > summary.muted, .tool-row summary, .v3set summary { min-height: 24px; box-sizing: border-box; }
+.steps summary, details > summary.muted { display: flex; align-items: center; }
+/* skip link: the first Tab stop on every page, shown only while it has focus (WCAG 2.4.1) */
+.skip-link { position: absolute; left: 8px; top: -60px; z-index: 1000; padding: 10px 16px; border-radius: 10px; background: var(--orange);
+  color: var(--base); font-weight: 600; text-decoration: none; }
+.skip-link:focus { top: 8px; }
+.main:focus { outline: none; }
+/* focus is always visible, also where a field draws its own frame (M9 9.3, WCAG 2.4.7) */
+.search:focus-visible, .ask-box:focus-within, .palette:focus-within { outline: 2px solid var(--amber); outline-offset: 2px; }
+.command .bar:focus-within { outline: 2px solid var(--amber); outline-offset: 3px; }

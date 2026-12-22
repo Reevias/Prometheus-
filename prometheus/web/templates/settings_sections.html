@@ -46,8 +46,8 @@
     <form hx-post="/settings/keys#ollama" hx-target="body" class="row">
       <span class="{{ 'status-done' if ollama.cloud_key else 'muted' }}">{{ "Key set ✓" if ollama.cloud_key else "No key yet" }}</span>
       <input type="hidden" name="name" value="OLLAMA_CLOUD_API_KEY">
-      <input type="text" class="secret" spellcheck="false" data-lpignore="true" data-1p-ignore name="value" placeholder="Paste the Ollama API key" autocomplete="off" required>
-      <input type="password" name="password" placeholder="Your Prometheus password" autocomplete="current-password" required>
+      <input aria-label="Paste the Ollama API key" type="text" class="secret" spellcheck="false" data-lpignore="true" data-1p-ignore name="value" placeholder="Paste the Ollama API key" autocomplete="off" required>
+      <input aria-label="Your Prometheus password" type="password" name="password" placeholder="Your Prometheus password" autocomplete="current-password" required>
       <button type="submit">Save key</button>
     </form>
     {% if key_saved == "Ollama cloud" %}<p class="status-done" style="margin:0">Ollama cloud key saved: its models are now in the Brain list.</p>{% endif %}
@@ -62,7 +62,7 @@
     <strong>Research brain</strong>
     <span class="muted">Writes research reports and summaries of web pages (never your private files). Kimi needs an
       OpenRouter key below; if it's down or out of credit, Prometheus falls back to the others.</span>
-    <select name="brain" onchange="this.form.requestSubmit()">
+    <select aria-label="Research brain" name="brain" onchange="this.form.requestSubmit()">
       {% for bid, label in research_brains %}<option value="{{ bid }}" {{ "selected" if bid == s.research_brain }}>{{ label }}</option>{% endfor %}
     </select>
   </form>
@@ -94,8 +94,8 @@
     <form class="row" hx-post="/settings/keys" hx-target="body">
       <input type="hidden" name="name" value="{{ p.key_name }}">
       {% if p.key_set %}<span class="status-done">key added ✓</span>{% endif %}
-      <input type="text" class="secret" spellcheck="false" data-lpignore="true" data-1p-ignore name="value" placeholder="{{ 'Replace the key' if p.key_set else 'Paste the key' }}" autocomplete="off" required>
-      <input type="password" name="password" placeholder="Your Prometheus password" autocomplete="current-password" required>
+      <input aria-label="Key value" type="text" class="secret" spellcheck="false" data-lpignore="true" data-1p-ignore name="value" placeholder="{{ 'Replace the key' if p.key_set else 'Paste the key' }}" autocomplete="off" required>
+      <input aria-label="Your Prometheus password" type="password" name="password" placeholder="Your Prometheus password" autocomplete="current-password" required>
       <button type="submit" class="primary">{{ "Replace" if p.key_set else "Add key" }}</button>
       {% if p.key_set %}<button type="submit" class="danger" hx-post="/settings/keys/delete" hx-target="body" formnovalidate>Remove</button>{% endif %}
     </form>
@@ -150,8 +150,8 @@
       <form hx-post="/settings/keys#voice" hx-target="body" class="row">
         <span class="{{ 'status-done' if eleven_key else 'muted' }}">{{ "Key set ✓" if eleven_key else "No key yet" }}</span>
         <input type="hidden" name="name" value="ELEVENLABS_API_KEY">
-        <input type="text" class="secret" spellcheck="false" data-lpignore="true" data-1p-ignore name="value" placeholder="Paste the ElevenLabs key" autocomplete="off" required>
-        <input type="password" name="password" placeholder="Your Prometheus password" autocomplete="current-password" required>
+        <input aria-label="Paste the ElevenLabs key" type="text" class="secret" spellcheck="false" data-lpignore="true" data-1p-ignore name="value" placeholder="Paste the ElevenLabs key" autocomplete="off" required>
+        <input aria-label="Your Prometheus password" type="password" name="password" placeholder="Your Prometheus password" autocomplete="current-password" required>
         <button type="submit">Save key</button>
       </form>
       <form hx-post="/settings/voice/engine" hx-target="body" class="row">
@@ -211,10 +211,10 @@
     <p class="muted" style="margin:0">Type your address: Prometheus works out the server settings and tells you where to make an <strong>app password</strong>
       <span id="email-help">{% if s.email_address %}({{ email_help }}){% endif %}</span>.</p>
     <form class="row" hx-post="/settings/email" hx-target="body">
-      <input type="email" name="address" value="{{ s.email_address if s.email_via != 'google' else '' }}" placeholder="you@college.edu" required
+      <input aria-label="Your email address" type="email" name="address" value="{{ s.email_address if s.email_via != 'google' else '' }}" placeholder="you@college.edu" required
              hx-get="/settings/email/help" hx-trigger="keyup changed delay:400ms" hx-target="#email-help" hx-swap="innerHTML" hx-params="address">
-      <input type="text" class="secret" spellcheck="false" data-lpignore="true" data-1p-ignore name="app_password" placeholder="{{ 'App password saved ✓ (type to replace)' if email_key_set else 'App password' }}" autocomplete="off">
-      <input type="password" name="password" placeholder="Your Prometheus password" autocomplete="current-password" required>
+      <input aria-label="App password" type="text" class="secret" spellcheck="false" data-lpignore="true" data-1p-ignore name="app_password" placeholder="{{ 'App password saved ✓ (type to replace)' if email_key_set else 'App password' }}" autocomplete="off">
+      <input aria-label="Your Prometheus password" type="password" name="password" placeholder="Your Prometheus password" autocomplete="current-password" required>
       <button type="submit">Connect</button>
     </form>
     </details>
@@ -226,8 +226,8 @@
     <p class="muted" style="margin:0">Paste your calendar's secret iCal link. Google: Calendar settings → your calendar → “Secret address in iCal
     format”. Outlook: Settings → Calendar → Shared calendars → Publish → ICS. Several links: one per line. Read only.</p>
     <form class="row" hx-post="/settings/calendar" hx-target="body">
-      <input type="text" class="secret" spellcheck="false" data-lpignore="true" data-1p-ignore name="links" placeholder="{{ 'Calendar connected ✓ (paste to replace)' if calendar_set else 'https://calendar.google.com/calendar/ical/…/basic.ics' }}" autocomplete="off" required>
-      <input type="password" name="password" placeholder="Your Prometheus password" autocomplete="current-password" required>
+      <input aria-label="Calendar links" type="text" class="secret" spellcheck="false" data-lpignore="true" data-1p-ignore name="links" placeholder="{{ 'Calendar connected ✓ (paste to replace)' if calendar_set else 'https://calendar.google.com/calendar/ical/…/basic.ics' }}" autocomplete="off" required>
+      <input aria-label="Your Prometheus password" type="password" name="password" placeholder="Your Prometheus password" autocomplete="current-password" required>
       <button type="submit">Save</button>
     </form>
 
@@ -243,9 +243,9 @@
       </ol>
     </details>
     <form class="row" hx-post="/settings/google" hx-target="body" style="flex-wrap:wrap">
-      <input type="text" name="client_id" placeholder="{{ 'Client saved ✓ (paste to replace)' if google_client else 'Client ID (…apps.googleusercontent.com)' }}" required>
-      <input type="text" class="secret" spellcheck="false" data-lpignore="true" data-1p-ignore name="client_secret" placeholder="Client secret" autocomplete="off" required style="max-width:220px">
-      <input type="password" name="password" placeholder="Your Prometheus password" autocomplete="current-password" required style="max-width:220px">
+      <input aria-label="Google client ID" type="text" name="client_id" placeholder="{{ 'Client saved ✓ (paste to replace)' if google_client else 'Client ID (…apps.googleusercontent.com)' }}" required>
+      <input aria-label="Client secret" type="text" class="secret" spellcheck="false" data-lpignore="true" data-1p-ignore name="client_secret" placeholder="Client secret" autocomplete="off" required style="max-width:220px">
+      <input aria-label="Your Prometheus password" type="password" name="password" placeholder="Your Prometheus password" autocomplete="current-password" required style="max-width:220px">
       <button type="submit">Save</button>
     </form>
     {% if google_client %}<button type="button" class="primary" hx-post="/google/start" hx-swap="none"
@@ -264,10 +264,10 @@
       {% else %}<li class="muted">No apps connected yet.</li>{% endfor %}
     </ul>
     <form class="row" hx-post="/settings/apps" hx-target="body" style="flex-wrap:wrap">
-      <input type="text" name="name" placeholder="Name, e.g. Notion" required style="max-width:160px">
-      <input type="text" name="target" placeholder="Command or https address" required>
-      <input type="text" class="secret" spellcheck="false" data-lpignore="true" data-1p-ignore name="secret" placeholder="Key (optional)" autocomplete="off" style="max-width:200px">
-      <input type="password" name="password" placeholder="Your Prometheus password" autocomplete="current-password" required style="max-width:220px">
+      <input aria-label="Name, e.g. Notion" type="text" name="name" placeholder="Name, e.g. Notion" required style="max-width:160px">
+      <input aria-label="Address or command" type="text" name="target" placeholder="Command or https address" required>
+      <input aria-label="Key (optional)" type="text" class="secret" spellcheck="false" data-lpignore="true" data-1p-ignore name="secret" placeholder="Key (optional)" autocomplete="off" style="max-width:200px">
+      <input aria-label="Your Prometheus password" type="password" name="password" placeholder="Your Prometheus password" autocomplete="current-password" required style="max-width:220px">
       <button type="submit">Connect</button>
     </form>
   </div>
@@ -301,12 +301,12 @@
       {% for v in vaults %}
       <form class="row" hx-post="/settings/obsidian" hx-target="body"><input type="hidden" name="folder" value="{{ v }}">
         <span>{{ v }}</span>
-        <input type="password" name="password" placeholder="Your Prometheus password" autocomplete="current-password" required>
+        <input aria-label="Your Prometheus password" type="password" name="password" placeholder="Your Prometheus password" autocomplete="current-password" required>
         <button type="submit" class="primary">Connect</button></form>
       {% endfor %}
       <form class="row" hx-post="/settings/obsidian" hx-target="body">
-        <input type="text" name="folder" placeholder="{{ 'Or another vault folder' if vaults else 'Your vault folder, e.g. C:\\Users\\you\\Documents\\Notes' }}" required>
-        <input type="password" name="password" placeholder="Your Prometheus password" autocomplete="current-password" required>
+        <input aria-label="Folder" type="text" name="folder" placeholder="{{ 'Or another vault folder' if vaults else 'Your vault folder, e.g. C:\\Users\\you\\Documents\\Notes' }}" required>
+        <input aria-label="Your Prometheus password" type="password" name="password" placeholder="Your Prometheus password" autocomplete="current-password" required>
         <button type="submit">Connect</button></form>
     {% endif %}
   </div>
@@ -316,7 +316,7 @@
   <h3>Assignments {{ help("Deadlines from your college email or what you tell Prometheus, with reminders before each one is due.") }}</h3>
   <form class="panel" hx-post="/settings/assignments" hx-target="body" style="display:grid;gap:8px">
     <label>College or school email senders to read for deadlines (addresses or domains, comma separated)
-      <input name="senders" value="{{ s.assignment_senders|join(', ') }}" placeholder="@mycollege.edu.in, classroom.google.com" style="width:100%"></label>
+      <input aria-label="@mycollege.edu.in, classroom.google.com" name="senders" value="{{ s.assignment_senders|join(', ') }}" placeholder="@mycollege.edu.in, classroom.google.com" style="width:100%"></label>
     <p class="muted">Checked every half hour. You can also say "physics lab report due Friday". Each deadline gets a
       reminder two days before and on the day.</p>
     <button type="submit">Save</button>
@@ -358,8 +358,8 @@
     <label class="check"><input type="checkbox" name="dnd" value="1" {{ "checked" if s.focus_dnd }}> Turn on Windows Do Not Disturb</label>
     <label>Close these apps when focus starts <input name="apps" value="{{ s.focus_apps|join(', ') }}" style="width:100%"></label>
     <label class="check"><input type="checkbox" name="pomodoro" value="1" {{ "checked" if s.focus_pomodoro }}> Pomodoro breaks:
-      <input name="work" value="{{ s.focus_work }}" style="width:50px" inputmode="numeric"> minutes work,
-      <input name="rest" value="{{ s.focus_break }}" style="width:50px" inputmode="numeric"> minutes break</label>
+      <input aria-label="Minutes of work" name="work" value="{{ s.focus_work }}" style="width:50px" inputmode="numeric"> minutes work,
+      <input aria-label="Minutes of rest" name="rest" value="{{ s.focus_break }}" style="width:50px" inputmode="numeric"> minutes break</label>
     <button type="submit">Save</button>
   </form>
 
@@ -402,12 +402,12 @@
   <h3>Daily summary {{ help("A short brief in the morning (your day, deadlines, reminders) and in the evening (what got done).") }}</h3>
   <form class="panel" hx-post="/settings/briefing" hx-target="body" style="display:grid;gap:8px">
     <label class="check"><input type="checkbox" name="morning_on" value="1" {{ "checked" if s.briefing_morning_on }}> Morning briefing at
-      <input name="morning" value="{{ s.briefing_morning }}" style="width:80px" pattern="[0-2][0-9]:[0-5][0-9]"></label>
+      <input aria-label="Morning briefing time" name="morning" value="{{ s.briefing_morning }}" style="width:80px" pattern="[0-2][0-9]:[0-5][0-9]"></label>
     <label class="check"><input type="checkbox" name="evening_on" value="1" {{ "checked" if s.briefing_evening_on }}> Evening wrap-up at
-      <input name="evening" value="{{ s.briefing_evening }}" style="width:80px" pattern="[0-2][0-9]:[0-5][0-9]"></label>
+      <input aria-label="Evening briefing time" name="evening" value="{{ s.briefing_evening }}" style="width:80px" pattern="[0-2][0-9]:[0-5][0-9]"></label>
     <label>City for the weather (empty = where the laptop is) <input name="place" value="{{ s.weather_place }}" placeholder="e.g. Delhi"></label>
     <label>Tell me at once when these email me (addresses or names, comma separated)
-      <input name="senders" value="{{ s.email_alert_senders|join(', ') }}" placeholder="e.g. bank.com, college.edu, Mom"></label>
+      <input aria-label="e.g. bank.com, college.edu, Mom" name="senders" value="{{ s.email_alert_senders|join(', ') }}" placeholder="e.g. bank.com, college.edu, Mom"></label>
     <button type="submit">Save</button>
   </form>
 
@@ -443,8 +443,8 @@
       <form hx-post="/settings/watch/folder/remove" hx-target="body" style="display:inline"><input type="hidden" name="path" value="{{ w.path }}"><button type="submit" class="danger">Remove</button></form></li>
     {% else %}<li class="muted">No folders watched.</li>{% endfor %}</ul>
     <form class="row" hx-post="/settings/watch/folder" hx-target="body">
-      <input type="text" name="path" placeholder="Folder, e.g. Downloads" required style="max-width:220px">
-      <input type="text" name="goal" placeholder="What to do with new files (optional)">
+      <input aria-label="Folder, e.g. Downloads" type="text" name="path" placeholder="Folder, e.g. Downloads" required style="max-width:220px">
+      <input aria-label="What to do with new files (optional)" type="text" name="goal" placeholder="What to do with new files (optional)">
       <button type="submit">Watch</button>
     </form>
   </div>
@@ -462,13 +462,13 @@
     {% if phone_error %}<p class="error" style="margin:0">{{ phone_error }}</p>{% endif %}
     <form class="row" hx-post="/settings/phone/pair" hx-target="body" style="flex-wrap:wrap">
       <span class="muted">1. Pair once: tap “Pair device with pairing code” on the phone, then type what it shows</span>
-      <input name="target" placeholder="IP:port shown under the code" style="width:200px">
-      <input name="code" placeholder="6-digit code" inputmode="numeric" style="width:120px">
+      <input aria-label="Address or command" name="target" placeholder="IP:port shown under the code" style="width:200px">
+      <input aria-label="6-digit code" name="code" placeholder="6-digit code" inputmode="numeric" style="width:120px">
       <button type="submit">Pair</button>
     </form>
     <form class="row" hx-post="/settings/phone/connect" hx-target="body" style="flex-wrap:wrap">
       <span class="muted">2. Connect: the IP address &amp; port at the top of Wireless debugging (again after the phone restarts)</span>
-      <input name="target" value="{{ s.phone_target }}" placeholder="100.64.1.2:41234" style="width:200px">
+      <input aria-label="Address or command" name="target" value="{{ s.phone_target }}" placeholder="100.64.1.2:41234" style="width:200px">
       <button type="submit" class="primary">Connect</button>
     </form>
   </div>
@@ -486,9 +486,9 @@
         over a private link (Tailscale); while this laptop is on, the cloud copy stays quiet so nothing arrives twice.
         Setup guide: <code>docs/cloud-setup.md</code> in the Prometheus folder.</p>
       <form class="row" hx-post="/settings/cloud" hx-target="body" style="flex-wrap:wrap">
-        <input name="url" value="{{ s.cloud_url }}" placeholder="https://prometheus-cloud.your-tailnet.ts.net" style="flex:1;min-width:240px">
-        <input type="text" class="secret" spellcheck="false" data-lpignore="true" data-1p-ignore name="key" placeholder="{{ 'Sync key saved ✓ (paste to replace)' if sync_key_set else 'Sync key from the cloud setup' }}" autocomplete="off" style="width:220px">
-        <input type="password" name="password" placeholder="Your Prometheus password" autocomplete="current-password" required style="width:200px">
+        <input aria-label="https://prometheus-cloud.your-tailnet.ts.net" name="url" value="{{ s.cloud_url }}" placeholder="https://prometheus-cloud.your-tailnet.ts.net" style="flex:1;min-width:240px">
+        <input aria-label="Key" type="text" class="secret" spellcheck="false" data-lpignore="true" data-1p-ignore name="key" placeholder="{{ 'Sync key saved ✓ (paste to replace)' if sync_key_set else 'Sync key from the cloud setup' }}" autocomplete="off" style="width:220px">
+        <input aria-label="Your Prometheus password" type="password" name="password" placeholder="Your Prometheus password" autocomplete="current-password" required style="width:200px">
         <button type="submit">Save</button>
       </form>
       {% if s.cloud_url %}<div class="row"><button type="button" hx-post="/settings/cloud/sync" hx-target="body">Sync now</button>
@@ -503,9 +503,9 @@
       ("work this out in Cloudroom") and say yes on the Approvals page, which shows exactly what goes up. No internet there,
       at most 300 seconds and 256 MB; none of your other keys go up. Setup guide: <code>docs/cloud-setup.md</code>.</p>
     <form class="row" hx-post="/settings/cloudroom" hx-target="body" style="flex-wrap:wrap">
-      <input name="url" value="{{ s.cloudroom_url }}" placeholder="https://your-room.onrender.com" style="flex:1;min-width:240px">
-      <input type="text" class="secret" spellcheck="false" data-lpignore="true" data-1p-ignore name="key" placeholder="{{ 'Cloudroom key saved ✓ (paste to replace)' if cloudroom_key_set else 'Cloudroom key (from the setup guide)' }}" autocomplete="off" style="width:220px">
-      <input type="password" name="password" placeholder="Your Prometheus password" autocomplete="current-password" required style="width:200px">
+      <input aria-label="https://your-room.onrender.com" name="url" value="{{ s.cloudroom_url }}" placeholder="https://your-room.onrender.com" style="flex:1;min-width:240px">
+      <input aria-label="Key" type="text" class="secret" spellcheck="false" data-lpignore="true" data-1p-ignore name="key" placeholder="{{ 'Cloudroom key saved ✓ (paste to replace)' if cloudroom_key_set else 'Cloudroom key (from the setup guide)' }}" autocomplete="off" style="width:220px">
+      <input aria-label="Your Prometheus password" type="password" name="password" placeholder="Your Prometheus password" autocomplete="current-password" required style="width:200px">
       <button type="submit">Save</button>
     </form>
   </div>
@@ -571,8 +571,8 @@
       <button type="submit" class="danger">Remove</button></form></li>{% endfor %}
   </ul>
   <form class="row" hx-post="/settings/places" hx-target="body">
-    <input type="text" name="folder" placeholder="A drive or folder, for example D:\ or E:\Photos" required>
-    <input type="password" name="password" placeholder="Your Prometheus password" autocomplete="current-password" required>
+    <input aria-label="A drive or folder, for example D:\ or E:\Photos" type="text" name="folder" placeholder="A drive or folder, for example D:\ or E:\Photos" required>
+    <input aria-label="Your Prometheus password" type="password" name="password" placeholder="Your Prometheus password" autocomplete="current-password" required>
     <button type="submit">Add place</button>
   </form>
 
@@ -655,8 +655,8 @@
   <form hx-post="/settings/keys" hx-target="body" class="panel row">
     <strong>{{ k.label }}</strong> <span class="{{ 'status-done' if k.set else 'muted' }}">{{ "set ✓" if k.set else "not set" }}</span>
     <input type="hidden" name="name" value="{{ k.name }}">
-    <input type="text" class="secret" spellcheck="false" data-lpignore="true" data-1p-ignore name="value" placeholder="Paste the key" autocomplete="off" required>
-    <input type="password" name="password" placeholder="Your Prometheus password" autocomplete="current-password" required>
+    <input aria-label="Paste the key" type="text" class="secret" spellcheck="false" data-lpignore="true" data-1p-ignore name="value" placeholder="Paste the key" autocomplete="off" required>
+    <input aria-label="Your Prometheus password" type="password" name="password" placeholder="Your Prometheus password" autocomplete="current-password" required>
     <button type="submit">Save key</button>
   </form>
   {% endfor %}
