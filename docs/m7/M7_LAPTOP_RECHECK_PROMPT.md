@@ -10,8 +10,9 @@ it. Be honest: anything you could not run for real, write NOT VERIFIED. Never in
 RULES
 - Do NOT touch the owner's real data folder (%LOCALAPPDATA%\Prometheus) or their real Credential Manager entries
   named "Prometheus/<KEY>". Never print a key value. Everything below runs in a throwaway data folder.
-- Do not push, merge, force-push or change main. The only file you may commit is docs/m7/M7_LAPTOP_CHECK.md (add a
-  new section "Re-check 22 Dec 2026"); ask nothing, just report.
+- Do not push, merge, force-push or change main. The only file you may edit is docs/m7/M7_LAPTOP_CHECK.md in your
+  clone (add a new section "Re-check 22 Dec 2026"); leave it uncommitted and unpushed, and paste its new section in
+  your final answer so the owner can bring it back. Ask nothing, just report.
 - Windows first: use PowerShell and the real Windows tools. Say clearly when something was a stand-in.
 
 SETUP
