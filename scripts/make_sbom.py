@@ -143,7 +143,7 @@ def gradle_components(report: str, review: dict) -> list[dict]:
     return out
 
 
-def build(review: dict, gradle_report: str = "", strict: bool = False):
+def build(review: dict, gradle_report: str = "", strict: bool = False, require_signed: bool = False):
     comps, missing = python_components(strict)
     for m in review.get("manual_components", []):
         comps.append({"name": m["name"], "version": m["version"], "type": m["type"], "source": m["source"], "licence": m["licence"],
@@ -164,6 +164,8 @@ def build(review: dict, gradle_report: str = "", strict: bool = False):
         c["check"] = "allowed" if ok else "exception" if exc else "FAIL"
         if not ok and exc:
             notes.append(f"{c['name']} ({c['licence']}) is on the reviewed-exception list; owner signed: {exc['owner_signed']}")
+            if require_signed and exc.get("owner_signed") is not True:   # AGENTS.md: copyleft needs the owner's sign-off
+                problems.append(f"{c['name']} {c['version']}: {c['licence']}: reviewed but NOT signed by the owner (owner_signed in docs/m9/licence_review.json)")
         elif not ok:
             kind = "needs the owner's sign-off (copyleft)" if COPYLEFT.search(c["licence"]) else "licence unknown or not on the allowed list"
             problems.append(f"{c['name']} {c['version']}: {c['licence']}: {kind}")
@@ -221,11 +223,12 @@ def main(argv=None) -> int:
     ap.add_argument("--out", default="dist")
     ap.add_argument("--check", action="store_true")
     ap.add_argument("--strict", action="store_true")
+    ap.add_argument("--require-signed", action="store_true", help="fail while any copyleft exception is not signed by the owner (used when publishing)")
     ap.add_argument("--gradle-report", default="")
     args = ap.parse_args(argv)
     review = json.loads(REVIEW.read_text(encoding="utf-8"))
     report = Path(args.gradle_report).read_text(encoding="utf-8", errors="replace") if args.gradle_report else ""
-    comps, problems, notes, _ = build(review, report, args.strict)
+    comps, problems, notes, _ = build(review, report, args.strict, args.require_signed)
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     when = float(os.environ.get("SOURCE_DATE_EPOCH", time.time()))

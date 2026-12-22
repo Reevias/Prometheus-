@@ -94,3 +94,18 @@ def test_licence_read_by_hand_replaces_unknown_and_never_claims_a_signature():
     for e in review["exceptions"]:   # only the owner can sign: a builder must never write True
         assert e["owner_signed"] is False, e["name"]
     assert {"phonemizer-fork", "espeakng-loader"} <= {e["name"] for e in review["exceptions"]}
+
+
+def test_publishing_refuses_an_unsigned_copyleft_exception(monkeypatch):
+    fake = [{"name": "pywebpush", "version": "2", "type": "library", "source": "pip", "licence": "MPL-2.0", "read_from": "x", "scope": "dependency"}]
+    monkeypatch.setitem(sbom["build"].__globals__, "python_components", lambda strict: (fake, []))
+    review = {**REVIEW, "manual_components": []}
+    assert sbom["build"](review, require_signed=True)[1] and "NOT signed" in sbom["build"](review, require_signed=True)[1][0]
+    signed = {**review, "exceptions": [{**e, "owner_signed": True} for e in review["exceptions"]]}
+    assert sbom["build"](signed, require_signed=True)[1] == []      # once the owner signs, publishing is allowed
+    assert sbom["build"](review)[1] == []                           # a practice build is not blocked
+
+
+def test_the_release_workflow_requires_signatures_when_publishing():
+    wf = (ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
+    assert "--require-signed" in wf and "inputs.publish" in wf

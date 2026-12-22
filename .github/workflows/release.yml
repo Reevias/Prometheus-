@@ -119,7 +119,7 @@ jobs:
           pip install --no-deps --ignore-requires-python "kokoro-onnx>=0.4"
       - name: Make the list and check the licences
         shell: bash
-        run: python scripts/make_sbom.py --out dist-sbom --check --strict --gradle-report android-deps/android-deps.txt
+        run: python scripts/make_sbom.py --out dist-sbom --check --strict ${{ (github.ref_type == 'tag' || inputs.publish) && '--require-signed' || '' }} --gradle-report android-deps/android-deps.txt
       - uses: actions/upload-artifact@v4
         if: always()
         with:
