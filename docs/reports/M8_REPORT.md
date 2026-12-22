@@ -94,7 +94,7 @@ Independent audit by a fresh session that built none of M8. Every finding was fi
 | Stated facts never lost | **Pass after fixes** | Three sync paths could lose or bury a stated fact: a laptop guess beat a stated fact from the phone (311), a delete from the other copy had no undo (314), and an undo was deleted again by the next sync (316). All fixed. Other paths checked: `change` and clashes keep the old value as past; `tidy` keeps the stated one; a guess never replaces a stated fact in `save`. |
 | Memory within the 8 GB laptop | **Pass (laptop numbers from the 11 Dec check)** | Owner's laptop, live server: 101.9 MB idle, 243.6 MB during meaning search, 252.1 MB peak re-index; CLI re-index of 1,442 pieces 531.6 MB peak. Here (Linux) the benchmark peaked at 315 MB. |
 | Windows CI green | **Pass** | All 6 GitHub checks green on `386ab75` (before the audit) and on the audit fixes (see the table below). GitHub's Windows machines are not the owner's laptop. |
-| Laptop check done | **Pass, with a gap** | `docs/m8/M8_LAPTOP_CHECK.md`: 8 of 8 passed on the owner's laptop (11 Dec, run by Antigravity; not repeated by the auditor). Chat replies came from a stand-in model. The audit fixes below came after it: **NOT VERIFIED on the laptop.** |
+| Laptop check done | **Pass, with a gap** | `docs/m8/M8_LAPTOP_CHECK.md`: 8 of 8 passed on the owner's laptop (11 Dec, run by Antigravity; not repeated by the auditor). Chat replies came from a stand-in model. The audit fixes below came after it. On 22 Dec the owner re-ran the laptop check after the fixes and reported that everything passed (no test counts given). |
 | fastembed's and the model's licences allowed | **Pass** | `fastembed 0.9.1`: Apache-2.0 (package metadata). `BAAI/bge-small-en-v1.5`: MIT, and the file fastembed really downloads, `Qdrant/bge-small-en-v1.5-onnx-Q`, is MIT too (Hugging Face model cards, checked 16 Dec). fastembed's own needs are permissive (onnxruntime MIT, tokenizers and huggingface-hub Apache-2.0, py-rust-stemmers and mmh3 MIT, numpy BSD, loguru MIT); certifi and tqdm are MPL-2.0 (file-level, allowed for use as-is). No GPL. |
 | Every REVIEW_QUEUE item closed or written down | **Pass** | M1–M14 were closed by the reviewers; M15 (8.7) closed by this audit. Leftovers are listed below. |
 
@@ -126,7 +126,7 @@ synced goals still ask; private messages still sync only as a placeholder; folde
 
 ### Leftover risks after the audit
 
-- **Audit fixes NOT VERIFIED on the owner's laptop**: Linux and GitHub's Windows machines only.
+- **Audit fixes on the owner's laptop**: re-checked on 22 Dec; the owner reported that everything passed (their report only, no test counts given).
 - **Real sync with the cloud copy and Cloudroom on Google Drive NOT VERIFIED live**: tests only.
 - **What the cloud copy sends is trusted as the owner's**: synced memories and facts reach the laptop planner like the owner's own words (true before M8 too). A broken-into cloud copy could plant memories. Lessons are checked, goals ask, projects arrive as outside text.
 - **Search everywhere downloads the Cloudroom knowledge file from Google Drive on each Memory search** once it has left the outbox (laptop only). It can be slow; not measured.
