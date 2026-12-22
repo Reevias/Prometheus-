@@ -150,12 +150,17 @@ def build(review: dict, gradle_report: str = "", strict: bool = False):
                       "read_from": m["read_from"], "scope": "manual", "status": m.get("status", "reviewed")})
     if gradle_report:
         comps += gradle_components(gradle_report, review)
+    overrides = {o["name"].lower().replace("_", "-"): o for o in review.get("licence_overrides", [])}
+    for c in comps:    # a licence read by hand from the project's own LICENSE file, when its package file gives none
+        o = overrides.get(c["name"].lower().replace("_", "-"))
+        if o and c["licence"] == "UNKNOWN":
+            c["licence"], c["read_from"] = o["licence"], o["read_from"]
     allowed = set(review["allowed"])
     exceptions = {e["name"].lower(): e for e in review.get("exceptions", [])}
     problems, notes = [], []
     for c in comps:
         ok, bad = evaluate(c["licence"], allowed)
-        exc = exceptions.get(c["name"].lower())
+        exc = exceptions.get(c["name"].lower())  # exact names as the generator writes them
         c["check"] = "allowed" if ok else "exception" if exc else "FAIL"
         if not ok and exc:
             notes.append(f"{c['name']} ({c['licence']}) is on the reviewed-exception list; owner signed: {exc['owner_signed']}")

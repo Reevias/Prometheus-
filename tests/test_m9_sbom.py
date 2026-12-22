@@ -82,3 +82,15 @@ def test_the_pyproject_extras_are_all_known_to_the_sbom():
     import tomllib
     extras = set(tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["optional-dependencies"])
     assert extras - {"dev"} == set(sbom["RUNTIME_EXTRAS"]), "a new extra must be added to make_sbom.py's RUNTIME_EXTRAS"
+
+
+def test_licence_read_by_hand_replaces_unknown_and_never_claims_a_signature():
+    """First Windows run: clr_loader and py_rust_stemmers gave no licence in their package files."""
+    import json
+    from pathlib import Path
+    review = json.loads((Path(__file__).parent.parent / "docs/m9/licence_review.json").read_text(encoding="utf-8"))
+    assert {o["name"] for o in review["licence_overrides"]} >= {"clr_loader", "py_rust_stemmers"}
+    assert all(o["licence"] == "MIT" and o["read_from"].startswith("https://") for o in review["licence_overrides"])
+    for e in review["exceptions"]:   # only the owner can sign: a builder must never write True
+        assert e["owner_signed"] is False, e["name"]
+    assert {"phonemizer-fork", "espeakng-loader"} <= {e["name"] for e in review["exceptions"]}

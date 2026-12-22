@@ -59,6 +59,20 @@
       "owner_signed": false,
       "source": "pip metadata (a dependency of pywebpush)",
       "why": "Used unmodified as a separate pip package, only as part of pywebpush (phone notifications). Same footing as pywebpush."
+    },
+    {
+      "name": "espeakng-loader",
+      "licence": "MIT (loader) + GPL-3.0 (espeak-ng program inside it)",
+      "owner_signed": false,
+      "source": "https://github.com/thewh1teagle/espeakng-loader/blob/main/LICENSE (read 22 Dec 2026; the package's own metadata gives no licence)",
+      "why": "Voice extra only (Kokoro). The loader code is MIT but it ships the espeak-ng speech program, which is GPL-3.0. Needs the owner's decision together with phonemizer-fork."
+    },
+    {
+      "name": "phonemizer-fork",
+      "licence": "GPL-3.0-or-later",
+      "owner_signed": false,
+      "source": "PyPI classifier 'GPLv3+' (read 22 Dec 2026)",
+      "why": "Voice extra only (Kokoro speech). Strong copyleft. Prometheus installs it separately on the user's own computer, but whether that is acceptable, or the voice extra should change, is the owner's decision. Found by the first Windows run of the SBOM check."
     }
   ],
   "manual_components": [
@@ -142,5 +156,17 @@
     "com.google.android": "Apache-2.0",
     "com.google.firebase": "Apache-2.0"
   },
-  "_android_note": "Read from each library's own POM when first added; the Android part of the SBOM is NOT VERIFIED until the Release workflow has run once on GitHub."
+  "_android_note": "Read from each library's own POM when first added; the Android part of the SBOM is NOT VERIFIED until the Release workflow has run once on GitHub.",
+  "licence_overrides": [
+    {
+      "name": "clr_loader",
+      "licence": "MIT",
+      "read_from": "https://github.com/pythonnet/clr-loader/blob/main/LICENSE (read 22 Dec 2026; the package's own metadata gives no licence)"
+    },
+    {
+      "name": "py_rust_stemmers",
+      "licence": "MIT",
+      "read_from": "https://github.com/qdrant/py-rust-stemmers/blob/master/LICENSE (read 22 Dec 2026; the package's own metadata gives no licence)"
+    }
+  ]
 }
