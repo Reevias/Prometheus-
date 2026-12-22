@@ -1321,3 +1321,5 @@ dialog.pw-again .row { display: flex; gap: 8px; justify-content: flex-end; }
 /* focus is always visible, also where a field draws its own frame (M9 9.3, WCAG 2.4.7) */
 .search:focus-visible, .ask-box:focus-within, .palette:focus-within { outline: 2px solid var(--amber); outline-offset: 2px; }
 .command .bar:focus-within { outline: 2px solid var(--amber); outline-offset: 3px; }
+.health-list { list-style: none; padding: 0; margin: 0 0 14px; display: grid; gap: 10px; }
+.health-list .svc { align-items: flex-start; }
