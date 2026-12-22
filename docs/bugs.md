@@ -2,7 +2,19 @@
 
 Every bug found and fixed, newest first, so the count is always exact. Add a line for each new one.
 
-**Total fixed: 318** (as of 16 December 2026). M5 accounts for 28 of them (171–198); see `docs/reports/M5_REPORT.md`. M6 accounts for 39 (199–237); see `docs/reports/M6_REPORT.md`. M7 accounts for 61 (238–298). M8 accounts for 20 (299–318).
+**Total fixed: 330** (as of 22 December 2026; 319–323 are the M7 closing audit's). M5 accounts for 28 of them (171–198); see `docs/reports/M5_REPORT.md`. M6 accounts for 39 (199–237); see `docs/reports/M6_REPORT.md`. M7 accounts for 61 (238–298). M8 accounts for 20 (299–318).
+
+## 22 December 2026, M9 accessibility fixes (9.3)
+
+| # | Bug | Fixed by |
+|---|---|---|
+| 330 | The chat page had no main heading, so a screen reader had nothing to jump to | `templates/v3/chat.html` |
+| 329 | Several buttons were smaller than 24 × 24 px (the "?" help buttons, the × on the agent chip, Copy / Download on code, step headings), hard to hit and below WCAG 2.2 | `static/v3/theme.css` |
+| 328 | The "/" list didn't tell a screen reader it was open or which choice was highlighted, and its choices were extra Tab stops | `static/v3/app.js` |
+| 327 | The command bar and search boxes showed no focus frame when you tabbed to them | `static/v3/theme.css` |
+| 326 | No way to jump past the sidebar: every page began with about twenty Tab stops | `templates/v3/layout.html`, `theme.css` |
+| 325 | About 50 text boxes and drop-downs (Settings, Connections, approvals, new automation) had only a placeholder, so a screen reader said "edit, blank" | `templates/*.html` |
+| 324 | The right panel's gauges were read as unnamed pictures | `static/v3/app.js` |
 
 ## 16 December 2026, M8 audit (8.8) fixes
 
