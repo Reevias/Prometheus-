@@ -81,7 +81,7 @@ def main(argv=None) -> int:
 
     from prometheus.server import create_app
 
-    with tempfile.TemporaryDirectory() as t:
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as t:
         services, chat, task = build(Path(t))
         port = free_port()
         server = uvicorn.Server(uvicorn.Config(create_app(services), host="127.0.0.1", port=port, log_level="warning"))

@@ -197,7 +197,7 @@ def main(argv=None) -> int:
     args = ap.parse_args(argv)
     n_jobs, n_msgs, n_files = (8, 100, 120) if args.quick else (50, 2000, 5000)
     doc = {"when": time.strftime("%Y-%m-%d %H:%M"), "quick": args.quick, "python": sys.version.split()[0], "platform": sys.platform}
-    with tempfile.TemporaryDirectory() as t:
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as t:
         tmp = Path(t)
         services, client, csrf = make(tmp)
         if args.what in ("all", "jobs"):

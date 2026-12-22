@@ -64,7 +64,7 @@ def tree_rss_mb(pid: int) -> float:
 def one_run(idle_seconds: int, with_ollama: bool, quick: bool) -> dict:
     import httpx
 
-    with tempfile.TemporaryDirectory() as tmp:
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         env = {**os.environ, "PROMETHEUS_HOME": str(Path(tmp) / "data"), "HOME": tmp, "USERPROFILE": tmp, "PYTHONUTF8": "1"}
         subprocess.run([sys.executable, "-m", "prometheus.cli", "init", "--password-stdin"], input=PASSWORD + "\n", text=True,
                        env=env, cwd=ROOT, check=True, capture_output=True)
@@ -159,7 +159,7 @@ def ollama_first_answer(c, csrf) -> float | None:
 
 def search_times(notes: int, repeats: int) -> dict:
     """Memory search on `notes` made-up notes, in a temporary data folder."""
-    with tempfile.TemporaryDirectory() as tmp:
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         os.environ["PROMETHEUS_HOME"] = str(Path(tmp) / "data")
         from prometheus.memory import search
         from prometheus.memory.store import Store
