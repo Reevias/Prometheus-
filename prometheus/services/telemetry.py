@@ -40,8 +40,8 @@ class RAMInfo:
 class GPUInfo:
     model: str
     percent: float
-    memory_used_mb: float
-    memory_total_mb: float
+    memory_used_mb: Optional[float] = None       # None when the source (Windows counters) gives no total
+    memory_total_mb: Optional[float] = None
 
     def to_dict(self) -> Dict[str, Any]:
         return asdict(self)
@@ -53,6 +53,7 @@ class SystemTelemetryService:
         self._net_last: tuple[float, int, int] | None = None
         self._gpu_cache: tuple[float, Optional[GPUInfo]] = (0.0, None)
         self._nvidia = shutil.which("nvidia-smi")
+        self._win_gpu = None
         if psutil is not None:
             try:
                 psutil.cpu_percent(interval=None)        # first call primes the counter
@@ -79,9 +80,10 @@ class SystemTelemetryService:
                        used_gb=round((vm.total - vm.available) / gb, 2), free_gb=round(vm.available / gb, 2))
 
     def get_gpu_info(self) -> Optional[GPUInfo]:
-        """NVIDIA GPU use via nvidia-smi; None when there is no readable GPU (integrated GPUs aren't readable yet)."""
+        """GPU use. NVIDIA: nvidia-smi. Any other GPU on Windows (built-in Intel/AMD graphics too): Windows' own
+        performance counters (M9 9.4, services/gpu_windows.py). None when neither can be read: never a made-up number."""
         if not self._nvidia:
-            return None
+            return self._windows_gpu()
         with self._lock:
             when, cached = self._gpu_cache
             if time.monotonic() - when < GPU_EVERY:
@@ -101,6 +103,24 @@ class SystemTelemetryService:
                 info = None
             self._gpu_cache = (time.monotonic(), info)
             return info
+
+    def _windows_gpu(self) -> Optional[GPUInfo]:
+        if not _IS_WINDOWS:
+            return None
+        with self._lock:
+            when, cached = self._gpu_cache
+            if time.monotonic() - when < GPU_EVERY / 2.5:       # the counters are cheap; every 2 seconds
+                return cached
+        if self._win_gpu is None:
+            from prometheus.services.gpu_windows import WindowsGPU
+
+            self._win_gpu = WindowsGPU()
+        got = self._win_gpu.read()
+        info = (GPUInfo(model=got["model"], percent=got["percent"], memory_used_mb=got["memory_used_mb"])
+                if got else None)
+        with self._lock:
+            self._gpu_cache = (time.monotonic(), info)
+        return info
 
     def get_cpu_temperature(self) -> Optional[float]:
         """CPU temperature in °C where the system exposes it (Linux, some PCs). Windows doesn't without admin

@@ -302,6 +302,17 @@ def _doctor(args) -> int:
     return 0
 
 
+def _health(args) -> int:
+    """M9 9.1: ask every part whether it works. Exit code 0 = nothing broken, 1 = something is broken."""
+    from prometheus import selfcheck
+    from prometheus.app import build_services
+
+    services = build_services(load_settings())
+    checks = selfcheck.run_checks(services, online=args.online, live=False)
+    print(selfcheck.render_text(checks))
+    return 1 if selfcheck.overall(checks) == selfcheck.FAIL else 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="prometheus", description="Your personal AI brain.")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -315,6 +326,8 @@ def main(argv: list[str] | None = None) -> int:
     p_serve.add_argument("--port", type=int)
     sub.add_parser("app", help="open Prometheus in its own desktop window")
     sub.add_parser("doctor", help="check the setup")
+    p_health = sub.add_parser("health", help="check every part (database, keys, AIs, disk, tasks, cloud copy, phone)")
+    p_health.add_argument("--online", action="store_true", help="also ask the cloud copy now")
     sub.add_parser("update", help="download and install the newest version")
     p_bg = sub.add_parser("background", help="run without a window (listens for its name if voice is on)")
     p_bg.add_argument("--after-update", action="store_true", help=argparse.SUPPRESS)
@@ -330,7 +343,7 @@ def main(argv: list[str] | None = None) -> int:
     p_memory = sub.add_parser("memory", help="memory tools: reindex (after changing the meaning model)")
     p_memory.add_argument("action", choices=["reindex"])
     args = parser.parse_args(argv)
-    return {"init": _init, "serve": _serve, "app": _app, "doctor": _doctor, "update": _update, "background": _background,
+    return {"init": _init, "serve": _serve, "app": _app, "doctor": _doctor, "health": _health, "update": _update, "background": _background,
             "voice-setup": _voice_setup, "autostart": _autostart,
             "shortcut": _shortcut, "mcp": _mcp, "restore": _restore,
             "cloud-setup": _cloud_setup, "memory": _memory}[args.command](args)
