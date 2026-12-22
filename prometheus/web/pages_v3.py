@@ -496,6 +496,9 @@ def register_skill_pages(app: FastAPI, services, shell) -> None:
     def api_trending_refresh():
         from prometheus.repo_of_day import RepoOfTheDay
 
+        if services.killswitch.is_set:                   # reads GitHub: not while stopped (M7 audit)
+            return JSONResponse({"error": STOPPED_ACTION}, status_code=423)
+
         try:
             return {"ok": True, "message": RepoOfTheDay(services).suggest()[:300] or "Today's list is ready."}
         except Exception:
@@ -1930,6 +1933,9 @@ def register_connection_pages(app: FastAPI, services, shell) -> None:
     def api_connection_test(key: str):
         """Try the connection for real, once, and say what happened in plain words."""
         import httpx
+
+        if services.killswitch.is_set:                   # a test goes out to the internet: not while stopped (M7 audit)
+            return JSONResponse({"error": STOPPED_ACTION}, status_code=423)
 
         s = services.settings
         try:
