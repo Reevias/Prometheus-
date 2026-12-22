@@ -6,7 +6,7 @@ Not yet run end to end on the owner's real laptop.
 ## M9 evaluation and release, 22 December 2026 (Sonnet) — leftover
 - **Needs your laptop:** the speed numbers and goals, the one-hour soak, the GPU reading against Task Manager, the NVDA pass and the screenshots on your fonts (`docs/m9/ANTIGRAVITY_PROMPTS.md`), then your check day (`docs/m9/OWNER_CHECKLIST.md`).
 - **Needs a first GitHub run:** the Release workflow, the Android part of the component list. A practice build (no publishing) is the way to try it.
-- **Needs your decisions:** sign the three libraries in `THIRD_PARTY_LICENSES.md` (the SBOM lists them as unsigned), whether to allow axe-core as a test-only tool, R-1, R-26, R-31, Q34.
+- **Needs your decisions:** sign the libraries in `THIRD_PARTY_LICENSES.md` that the SBOM lists as unsigned (pywebpush, py-vapid, pystray, certifi, tqdm), and decide about the GPL voice packages (phonemizer-fork, espeakng-loader: `docs/m9/OWNER_CHECKLIST.md`), whether to allow axe-core as a test-only tool, R-1, R-26, R-31, Q34.
 - The installer still pulls `embeddinggemma-2:270m` though memory search uses the built-in model: see `docs/KNOWN_LIMITS.md` §5.
 
 ## M8 after the audit (8.8), 16 December 2026 — leftover

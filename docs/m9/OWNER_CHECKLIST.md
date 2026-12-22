@@ -100,6 +100,7 @@ Items marked **NOT VERIFIED** have never run on real hardware, only on GitHub's 
 | ☐ | **R-31 default model:** the default Anthropic model costs more than your $1 / $4 line. Choose a cheaper default? | `docs/risks/money-and-models.md` |
 | ☐ | **Q34 own tools:** approve once for good, or ask again for each new input? | `docs/m7/REVIEW_QUEUE.md` |
 | ☐ | **Licences:** sign `THIRD_PARTY_LICENSES.md` for pywebpush (with py-vapid), pystray and certifi (all used unmodified). Without your signature the SBOM check lists them as "owner signed: no". | `docs/m9/licence_review.json` |
+| ☐ | **Voice licences (new, found by the first Windows SBOM run on 22 Dec):** the optional voice extra (Kokoro) pulls in `phonemizer-fork` (GPL-3.0-or-later) and `espeakng-loader` (MIT code, but it carries the GPL-3.0 espeak-ng program). They are installed separately on your own computer, not bundled. Decide: keep the voice extra as it is, or move to a voice that is not GPL. Also tqdm (MPL-2.0 AND MIT) needs your signature. Nothing is changed until you decide. | Owner |
 | ☐ | **Accessibility checker:** the well-known axe-core is MPL-2.0. M9 did not use it. Say if you want it added as a test-only tool. | `docs/m9/M9_REPORT.md` (when written) |
 | ☐ | **Granite licence:** the private model's own licence page has not been re-read in M9. Antigravity opens it and quotes the licence line. | `docs/m9/licence_review.json` |
 | ☐ | **Version:** after the day, say "release it" and 3.0.0 is raised in one commit, then you run Release. | `docs/m9/M9_PLAN.md`, 9.8 |
