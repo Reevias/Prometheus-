@@ -231,7 +231,7 @@ The plan is one document, [`docs/PLAN.md`](docs/PLAN.md), with 11 milestones and
 | M5 Many agents | 6 | ✅ Done (laptop re-check written in `docs/m5/`) |
 | M6 Runtime and Cloudroom | 5 | ✅ Done (not yet run on a real Render service or fully on the laptop) |
 | M7 Security hardening | 5 | ✅ Done (the 7.8 audit report is still to write) |
-| M8 Memory engine | 7 | ✅ Done (the audit fixes are not yet checked on the laptop) |
+| M8 Memory engine | 7 | ✅ Done (live cloud and Google Drive sync not yet tried) |
 | M9 Evaluation and release | 6 | ⬜ Not started |
 | M10 Autonomy | 3 | ⬜ Reserved until M0–M9 are done |
 
