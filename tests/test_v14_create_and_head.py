@@ -85,7 +85,7 @@ def test_chosen_brain_is_used_and_never_falls_back_to_paid(tmp_path):
     r, paid, cheap = router_with(store, head="groq")
     assert r.complete("plan", [], "s").text == "cheap answer"
     assert r.entries_for("plan") == ["groq", "ollama"]                 # paid Claude dropped
-    assert r.entries_for("research") == ["anthropic", "ollama"]         # research untouched
+    assert r.entries_for("research") == ["groq", "ollama"]             # research follows the pick too (bug 334)
     r.head = "anthropic:claude-haiku-5-5"
     assert r.entries_for("plan") == ["anthropic:claude-haiku-5-5", "groq", "ollama"]
 

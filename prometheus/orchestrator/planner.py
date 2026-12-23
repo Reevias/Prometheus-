@@ -719,6 +719,9 @@ class Orchestrator:
         if noted:
             answer = (answer.rstrip() + "\n\n_Remembered: " + "; ".join(noted)
                       + ". (Wrong? Forget it on the Memory page.)_")
+        missed = self.router.pick_note() if hasattr(self.router, "pick_note") else ""
+        if missed:                                 # never switch away from the picked AI silently (bug 336)
+            answer = f"{answer.rstrip()}\n\n_{missed}_"
         self.store.set_task_status(task_id, status, answer)
         self.store.add_message(chat_id, "assistant", answer, model, private, topic=topic)
         return TaskOutcome(task_id, status, answer)
