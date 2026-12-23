@@ -22,7 +22,10 @@ EXTRA = (
     {"name": "Coarena", "baseUrl": "https://coarena.ai/api/v1", "signupUrl": "https://coarena.ai/account/api",
      "description": "Free key, no card. Many strong models with free use each day (resets 00:00 UTC), 30 requests a "
                     "minute. Used only when you pick it in the ask box. Prometheus never buys credits there.",
-     "models": ['gemini-3-8-flash', 'deepseek-v4-1-flash-1017', 'claude-fable-5', 'claude-fable-5-1', 'claude-fable-5-2', 'claude-haiku-5-5', 'claude-opus-5-5', 'claude-sonnet-5-5', 'gemini-4-argon', 'gemini-4-carbon', 'gpt-6-1-sol', 'gpt-6-1-terra', 'gpt-6-astra', 'gpt-6-luna', 'grok-4-7', 'hy4', 'kimi-k3-1-pro', 'mimo-v2-6-pro']},
+     # free on its price list (GET /api/v1/models, 23 Dec 2026): tried when the picked model is refused
+     "freeModels": ["gpt-6-2-sol", "gpt-6-1-sol", "gpt-6-1-terra", "gpt-6-luna"],
+     "maxAtOnce": 2,                        # its limit for one account; a third call at once is refused
+     "models": ['gemini-3-8-flash', 'deepseek-v4-1-flash-1017', 'claude-fable-5', 'claude-fable-5-1', 'claude-fable-5-2', 'claude-haiku-5-5', 'claude-opus-5-5', 'claude-sonnet-5-5', 'gemini-4-argon', 'gemini-4-carbon', 'gpt-6-1-sol', 'gpt-6-1-terra', 'gpt-6-2-sol', 'gpt-6-astra', 'gpt-6-luna', 'grok-4-7', 'hy4', 'kimi-k3-1-pro', 'mimo-v2-6-pro']},
 )
 # Used only when the owner picks one of its models in the ask box: never joins the automatic routes (owner, 16 Nov)
 PICK_ONLY = {"Coarena"}
@@ -44,6 +47,8 @@ class ProviderInfo:
     supported: bool = True
     why_unsupported: str = ""
     pick_only: bool = False
+    free_models: tuple[str, ...] = ()       # free on the provider's own price list (pick-only providers)
+    max_at_once: int = 0                    # calls it allows at the same time (0 = no known limit)
 
 
 def _slug(name: str) -> str:
@@ -65,7 +70,8 @@ def load_catalog() -> tuple[ProviderInfo, ...]:
             key_name=pid.upper().replace("-", "_") + "_API_KEY", keyless=name in KEYLESS,
             signup_url=p.get("signupUrl", ""), description=desc, models=tuple(p.get("models", [])),
             logs_prompts=True,   # free tiers: assume prompts may be kept or used for training unless proven otherwise
-            supported=name not in UNSUPPORTED, why_unsupported=UNSUPPORTED.get(name, ""), pick_only=name in PICK_ONLY))
+            supported=name not in UNSUPPORTED, why_unsupported=UNSUPPORTED.get(name, ""), pick_only=name in PICK_ONLY,
+            free_models=tuple(p.get("freeModels", [])), max_at_once=int(p.get("maxAtOnce", 0))))
     return tuple(out)
 
 

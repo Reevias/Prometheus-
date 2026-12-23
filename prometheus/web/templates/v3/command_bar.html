@@ -20,6 +20,7 @@
     <select class="model-chip" id="model-chip" title="The AI that answers (Settings → AI has more)" aria-label="The AI that answers">
       <option value="" {{ 'selected' if not head }}>Automatic</option>
       {% for entry, label in heads %}<option value="{{ entry }}" {{ 'selected' if entry == head }}>{{ label }}</option>{% endfor %}
+      {% if head and head not in heads|map("first")|list %}<option value="{{ head }}" selected>{{ head }} (not set up now)</option>{% endif %}
     </select>
     {% endif %}
     <button type="button" class="research-toggle" id="research-toggle" aria-pressed="false"

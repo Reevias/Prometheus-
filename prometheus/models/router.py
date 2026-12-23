@@ -28,6 +28,7 @@ REST_SECONDS = 300
 BAD_MODEL = re.compile(r"model name|model .*(doesn'?t exist|not found|unknown|invalid)|no such model|"
                        r"(unknown|invalid) model", re.I)
 HEAD_PURPOSES = ("plan", "combine")       # the lead AI: plans tasks, answers simple questions, writes final answers
+HEAD_ALSO = ("research", "code")          # ...and these, unless it is over the price line or they have their own pick
 
 
 def split_entry(entry: str) -> tuple[str, str | None]:
@@ -46,6 +47,8 @@ _TASK_LIMIT: contextvars.ContextVar[dict | None] = contextvars.ContextVar("prome
 # the cost each paid call might reach is reserved before it runs, so calls made at the same time (steps of one
 # task running side by side) can't all pass the same check and then all spend (M5 audit F8)
 _RESERVE_LOCK = threading.Lock()
+# why the AI picked by hand didn't answer in this task, and who did instead (None = not inside a task)
+_PICK_MISS: contextvars.ContextVar[dict | None] = contextvars.ContextVar("prometheus_pick_miss", default=None)
 # inside this, only free or local AI is used (the front door's quick check never costs money)
 _FREE_ONLY: contextvars.ContextVar[bool] = contextvars.ContextVar("prometheus_free_only", default=False)
 
@@ -202,9 +205,11 @@ class ModelRouter:
     def task_spending(self):
         """One task: paid AI it uses without asking is counted against the per-task limit."""
         token = _TASK_SPEND.set([0.0, 0.0])          # [spent, reserved by calls still running]
+        missed = _PICK_MISS.set({})
         try:
             yield
         finally:
+            _PICK_MISS.reset(missed)
             _TASK_SPEND.reset(token)
 
     @contextlib.contextmanager
@@ -253,9 +258,38 @@ class ModelRouter:
             fitted = [e for e in fitted if not getattr(self.card_for(e), "makes_images", False)]
         if purpose == "private":
             fitted = [e for e in fitted if self._usable(e, "private") or e in route]
-        if self.head and purpose in HEAD_PURPOSES:
+        if self._head_leads(purpose):
             return [self.head] + [e for e in fitted if e != self.head and self.is_free(e)]
         return fitted
+
+    def _head_leads(self, purpose: str) -> bool:
+        """Does the AI picked by hand go first for this kind of job? Research and code follow it too (bug 334), except:
+        the front door's quick free check, a research or coding brain (or an own agent's model) chosen separately, and
+        a pick over the price line, which would make every small research step expensive."""
+        if not self.head:
+            return False
+        if purpose in HEAD_PURPOSES:
+            return True
+        return (purpose in HEAD_ALSO and not _FREE_ONLY.get() and not _CARD.get() and not self.pinned.get(purpose)
+                and not self.over_the_line(self.head))
+
+    def _missed_pick(self, why: str, instead: str) -> None:
+        missed = _PICK_MISS.get()
+        if missed is not None:
+            missed.update(why=why, instead=instead)
+
+    def _title(self, name: str) -> str:
+        info = getattr(self.providers.get(name), "info", None)
+        return info.name if info else {"openrouter": "OpenRouter", "anthropic": "Claude",
+                                       "ollama": "the AI on your laptop"}.get(name, name)
+
+    def pick_note(self) -> str:
+        """What to tell the owner when the AI they picked couldn't do (all of) this task; "" when it did."""
+        missed = _PICK_MISS.get()
+        if not missed or not self.head:
+            return ""
+        return (f"You picked {self._title(split_entry(self.head)[0])}, but it couldn't do all of this: {missed['why']}. "
+                f"{missed['instead'][:1].upper() + missed['instead'][1:]} helped instead.")
 
     @contextlib.contextmanager
     def paid_allowed(self):
@@ -292,6 +326,11 @@ class ModelRouter:
         over_budget = False
         task_over = False
         cap_spend, est, limit_est = None, 0.0, 0.0
+        head_leads = self._head_leads(purpose)
+        head_why = "it isn't free, or it isn't set up right now"
+        head_name = split_entry(self.head)[0]
+        if head_name in skip:
+            head_why = "its answer couldn't be used"
         for entry in self._order(purpose):
             name, model = split_entry(entry)
             provider = self.providers.get(name)
@@ -304,6 +343,8 @@ class ModelRouter:
                              if self._resting.get(k, (0.0, ""))[0] > self.clock()), None)
             if rest_key:
                 errors.append(f"{rest_key}: resting ({self._resting[rest_key][1]})")
+                if entry == self.head:
+                    head_why = _reason(self._resting[rest_key][1], self._title(name))
                 continue
             free = (provider.is_local or getattr(provider, "is_free", False)
                     or (name == "openrouter" and used_model.endswith(":free")))
@@ -350,6 +391,8 @@ class ModelRouter:
                 key = f"{name}/{used_model}" if BAD_MODEL.search(str(e)) else name
                 self._resting[key] = (self.clock() + REST_SECONDS, str(e))
                 errors.append(f"{name}: {e}")
+                if entry == self.head:
+                    head_why = _reason(str(e), self._title(name))
                 continue
             self._resting.pop(name, None)
             if not provider.is_local:
@@ -374,7 +417,11 @@ class ModelRouter:
                 # failure: try the next AI rather than hand back nothing
                 empty.append(f"{reply.provider} · {reply.model}")
                 errors.append(f"{name}: sent back an empty answer")
+                if entry == self.head:
+                    head_why = "it sent back an empty answer"
                 continue
+            if head_leads and entry != self.head:
+                self._missed_pick(head_why, self._title(name))
             return reply
         if waiting_yes:
             names = ", ".join(dict.fromkeys(waiting_yes))
@@ -398,6 +445,11 @@ class ModelRouter:
         if errors:
             message += " (" + "; ".join(errors) + ")"
         raise ProviderUnavailable(message)
+
+
+def _reason(error: str, title: str) -> str:
+    """"Coarena: rate limited." -> "rate limited" (the note already names the AI)."""
+    return error.removeprefix(f"{title}: ").strip().rstrip(".")
 
 
 def _reserved(spent: list) -> float:
@@ -452,7 +504,8 @@ def head_choices(router: "ModelRouter") -> list[tuple[str, str]]:
             for m in (info.models if info else (model,)):
                 out.append((f"ollama-cloud:{m}", f"Ollama cloud: {m} (free plan with limits; not for private files)"))
         elif getattr(getattr(p, "info", None), "pick_only", False):
-            out += [(f"{name}:{m}", f"{p.info.name}: {m} (free daily use)") for m in p.info.models]
+            out += [(f"{name}:{m}", f"{p.info.name}: {m} (free each day)" if m in p.info.free_models
+                     else f"{p.info.name}: {m} (may need {p.info.name} credit)") for m in p.info.models]
         else:
             info = getattr(p, "info", None)
             label = info.name if info else name
