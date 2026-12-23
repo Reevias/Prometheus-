@@ -1,0 +1,115 @@
+{
+  "label": "before",
+  "when": "2026-12-23 06:58",
+  "machine": {
+    "os": "Windows 11",
+    "python": "3.14.10",
+    "cpu": "Intel64 Family 6 Model 154 Stepping 4, GenuineIntel",
+    "cpu_count": 8,
+    "ram_total_gb": 7.69,
+    "ram_free_gb_before": 0.26,
+    "processes_running": 366,
+    "biggest_other_programs_mb": [
+      [
+        "msedgewebview2.exe",
+        273
+      ],
+      [
+        "svchost.exe",
+        239
+      ],
+      [
+        "MsMpEng.exe",
+        212
+      ],
+      [
+        "msedge.exe",
+        164
+      ],
+      [
+        "Zoom.exe",
+        127
+      ],
+      [
+        "msedgewebview2.exe",
+        109
+      ]
+    ]
+  },
+  "runs": [
+    {
+      "startup_s": 8.96,
+      "idle_ram_mb": 105.8,
+      "page_ms_median": {
+        "/": 77,
+        "/v3/tasks": 68,
+        "/v3/agents": 86,
+        "/v3/skills": 217,
+        "/v3/memory": 104,
+        "/v3/approvals": 112,
+        "/v3/system": 161,
+        "/settings": 686,
+        "/v3/chats": 111
+      },
+      "typed_command_answer_ms": 363,
+      "ram_under_load_mb": 119.6
+    },
+    {
+      "startup_s": 9.35,
+      "idle_ram_mb": 105.5,
+      "page_ms_median": {
+        "/": 103,
+        "/v3/tasks": 95,
+        "/v3/agents": 104,
+        "/v3/skills": 246,
+        "/v3/memory": 110,
+        "/v3/approvals": 102,
+        "/v3/system": 169,
+        "/settings": 575,
+        "/v3/chats": 103
+      },
+      "typed_command_answer_ms": 215,
+      "ram_under_load_mb": 118.1
+    },
+    {
+      "startup_s": 8.65,
+      "idle_ram_mb": 105.3,
+      "page_ms_median": {
+        "/": 85,
+        "/v3/tasks": 102,
+        "/v3/agents": 110,
+        "/v3/skills": 259,
+        "/v3/memory": 121,
+        "/v3/approvals": 108,
+        "/v3/system": 181,
+        "/settings": 640,
+        "/v3/chats": 105
+      },
+      "typed_command_answer_ms": 231,
+      "ram_under_load_mb": 119.6
+    }
+  ],
+  "note": "Three runs each; compare medians. Other programs running change every number: see machine.biggest_other_programs_mb.",
+  "memory_search": {
+    "notes": 2000,
+    "median_ms": 15.1,
+    "worst_ms": 18.4
+  },
+  "median": {
+    "startup_s": 8.96,
+    "idle_ram_mb": 105.5,
+    "ram_under_load_mb": 119.6,
+    "typed_command_answer_ms": 231,
+    "page_ms": {
+      "/": 85,
+      "/v3/tasks": 95,
+      "/v3/agents": 104,
+      "/v3/skills": 246,
+      "/v3/memory": 110,
+      "/v3/approvals": 108,
+      "/v3/system": 169,
+      "/settings": 640,
+      "/v3/chats": 105
+    }
+  }
+}

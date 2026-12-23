@@ -1,0 +1,38 @@
+{
+  "when": "2026-12-23 07:01",
+  "quick": false,
+  "python": "3.14.10",
+  "platform": "win32",
+  "jobs": {
+    "started": 50,
+    "finished_done": 50,
+    "other_states": [],
+    "seconds": 0.48,
+    "ran": 50,
+    "threads_before": 1,
+    "threads_after": 1,
+    "ok": true
+  },
+  "chat": {
+    "messages": 2000,
+    "page_status": 200,
+    "page_open_s": 1.44,
+    "search_s": 0.036,
+    "found": true,
+    "export_status": 200,
+    "export_s": 0.1,
+    "ram_mb_before": 83.3,
+    "ram_mb_after": 90.5,
+    "ok": true
+  },
+  "folder": {
+    "files": 5000,
+    "read": 5000,
+    "seconds": 185.3,
+    "files_per_second": 27.0,
+    "found_needle": true,
+    "ram_mb_before": 85.6,
+    "ram_mb_after": 85.8,
+    "ok": true
+  }
+}

@@ -343,6 +343,7 @@
       if (c.group !== group) { group = c.group; var g = document.createElement("div"); g.className = "group"; g.textContent = group; listEl.appendChild(g); }
       var b = document.createElement("button"); b.type = "button"; b.className = "item" + (i === sel ? " sel" : "");
       b.setAttribute("role", "option"); b.setAttribute("aria-selected", String(i === sel));
+      b.id = (listEl.id || "list") + "-opt-" + i; b.tabIndex = -1;           // reached with the arrow keys, not Tab (M9 9.3)
       if (c.command) { var code = document.createElement("code"); code.textContent = c.command; b.appendChild(code); }
       var bb = document.createElement("b"); bb.textContent = c.label; b.appendChild(bb);
       var sp = document.createElement("span"); sp.textContent = c.description || ""; b.appendChild(sp);
@@ -350,6 +351,8 @@
       listEl.appendChild(b);
     });
     var cur = listEl.querySelector(".sel"); if (cur) cur.scrollIntoView({ block: "nearest" });
+    var owner = listEl === slashList ? input : listEl === palList ? palInput : null;
+    if (owner && cur) owner.setAttribute("aria-activedescendant", cur.id);       // a screen reader hears the highlighted choice
   }
   function slashUpdate(force) {
     if (!slash || !input) return;
@@ -362,6 +365,13 @@
     });
     slashSel = Math.min(slashSel, Math.max(0, slashItems.length - 1));
     slash.hidden = false; drawList(slashList, slashItems, slashSel, runCommand);
+  }
+  if (slash && input) {                       // M9 9.3: tell assistive technology when the "/" list is open
+    input.setAttribute("aria-controls", "slash"); input.setAttribute("aria-expanded", "false"); input.setAttribute("aria-autocomplete", "list");
+    new MutationObserver(function () {
+      input.setAttribute("aria-expanded", String(!slash.hidden));
+      if (slash.hidden) input.removeAttribute("aria-activedescendant");
+    }).observe(slash, { attributes: true, attributeFilter: ["hidden"] });
   }
   function slashKeys(e) {
     if (!slash || slash.hidden) return false;
@@ -615,7 +625,7 @@
   var GAUGE = 'M 8 46 A 35 35 0 0 1 78 46';
   function gauge(label, pct, text) {
     var len = 110, off = len - len * Math.max(0, Math.min(100, pct)) / 100;
-    return '<div class="gauge"><svg viewBox="0 0 86 52"><path class="track" d="' + GAUGE + '" fill="none" stroke-width="6" stroke-linecap="round"/>' +
+    return '<div class="gauge"><svg viewBox="0 0 86 52" aria-hidden="true" focusable="false"><path class="track" d="' + GAUGE + '" fill="none" stroke-width="6" stroke-linecap="round"/>' +
       '<path class="fill" d="' + GAUGE + '" fill="none" stroke-width="6" stroke-linecap="round" stroke-dasharray="' + len + '" stroke-dashoffset="' + off.toFixed(1) + '"/></svg>' +
       '<div class="label">' + label + '</div><div class="value">' + text + '</div></div>';
   }

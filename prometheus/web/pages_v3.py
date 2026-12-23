@@ -1234,12 +1234,38 @@ def register_system_pages(app: FastAPI, services, shell) -> None:
                 "remote_on": bool(getattr(s, "remote_control", False)),
                 "remote_devices": services.remote.devices() if getattr(services, "remote", None) else []}
 
+    def health(online: bool = False) -> dict:
+        """M9 9.1: the health check (prometheus/selfcheck.py), the same lines as `prometheus health`."""
+        from prometheus import selfcheck
+
+        checks = selfcheck.run_checks(services, online=online)
+        return {"checks": [c.to_dict() for c in checks], "overall": selfcheck.overall(checks),
+                "headline": selfcheck.HEADLINE[selfcheck.overall(checks)]}
+
     @app.get("/v3/system")
     def system_page(request: Request, tab: str = "overview", q: str = ""):
-        tab = tab if tab in ("overview", "activity", "devices") else "overview"
+        tab = tab if tab in ("overview", "activity", "devices", "health") else "overview"
         q = q.strip()[:100]
-        ctx = activity(q) if tab == "activity" else devices() if tab == "devices" else overview()
+        ctx = (activity(q) if tab == "activity" else devices() if tab == "devices"
+               else health() if tab == "health" else overview())
         return shell(request, "v3/system.html", "system", tab=tab, q=q, **ctx)
+
+    @app.get("/api/v3/health")
+    def api_health(online: bool = False):
+        return health(online)
+
+    @app.get("/api/v3/report")
+    def api_report():
+        """M9 9.4: the diagnostics text for "Copy a report" (no keys, no personal text; scanned before it is sent)."""
+        from fastapi.responses import PlainTextResponse
+
+        from prometheus import diagnostics
+        from prometheus.services.telemetry import telemetry_service
+
+        try:
+            return PlainTextResponse(diagnostics.build_report(services, telemetry_service))
+        except diagnostics.ReportBlocked as e:
+            return JSONResponse({"error": str(e)}, status_code=409)
 
     @app.post("/api/v3/devices/{which}/check")
     def api_device_check(which: str):

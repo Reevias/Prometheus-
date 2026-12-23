@@ -4,6 +4,22 @@ Status: **plan written 7 Dec 2026.** M9 starts after M8's audit is accepted by t
 Steps 9.1 to 9.6 are M9 in `docs/PLAN.md`. 9.0 (one checklist of the owner's checks) and 9.7 (the owner's check day)
 carry out PLAN.md's exit gate "the owner tries it on the laptop"; nothing new is built. Work on `prometheus-v3`.
 
+## Where each step stands (22 Dec 2026, branch `claude/m9-evaluation-release`, draft PR #4)
+Roles changed on 22 Dec: one builder (Sonnet) built every step the plan gave to Opus and Antigravity except what needs the
+real laptop; Opus audits and writes the report. "Built" never means "verified on the laptop".
+
+| Step | Built | Not done / NOT VERIFIED |
+|---|---|---|
+| 9.0 checklist | `OWNER_CHECKLIST.md` | Opus completeness check |
+| 9.1 e2e, health, stress | 15 stories, `prometheus health` + System → Health, `m9_stress.py` (Linux run passed) | stress and one-hour soak **on the laptop** (prompts 3, 3b) |
+| 9.2 speed | `m9_measure.py` | measuring on the laptop (prompt 2), goals shown to the owner and a yes, tuning, "after" numbers: **nothing tuned** |
+| 9.3 accessibility | own audit in the browser tests (laptop + phone sizes), fixes, keyboard and motion tests | NVDA pass (prompt 5); axe-core not used (MPL-2.0, needs the owner's yes) |
+| 9.4 diagnostics | GPU through Windows counters + DXGI name (ctypes), "n/a" when unreadable, Copy a report | Windows calls on a real laptop (prompt 4); GitHub's Windows run only proves they don't crash |
+| 9.5 look sign-off | `m9_gallery.py`, gallery of 38 pictures made on Linux | pictures on the laptop's fonts (prompt 6); the owner's "OK" |
+| 9.6 packaging | SBOM + licence check, install manifest, SHA-256 list, Release workflow wired, `install.md`, `KNOWN_LIMITS.md` | first real Release run (Setup.exe, APK, Android part of the SBOM) |
+| 9.7 check day | prompts and checklist | the day itself |
+| 9.8 audit and 3.0.0 | not started (Opus) | version stays 2.3.0 until then |
+
 ## Owner's answers (7 Dec 2026)
 - **Version:** the release is **3.0.0**, raised only once every release check passes (step 9.8).
 - **Owner's checks:** one combined checklist of every check still owed from M2 to M8 (laptop, phone, Render), done in
