@@ -1,6 +1,6 @@
 # Prometheus 3.0 — M7 report (security hardening and safe-stop)
 
-22 December 2026, branch `claude/project-thread-c0m0sp` (from main at `0f22bb7`). **M7 was built 4–8 December 2026 and merged into main on 8 December on the owner's instruction. This is its closing audit (step 7.8) and report, written after the merge.** The audit was done by a fresh session that built none of M7.
+22 December 2026, branch `claude/project-thread-c0m0sp` (from main at `0f22bb7`). **M7 is accepted and closed (owner's instruction, 23 December 2026; this audit branch merged into main), with the NOT VERIFIED items below still open.** M7 was built 4–8 December 2026 and merged into main on 8 December on the owner's instruction. This is its closing audit (step 7.8) and report, written after the merge.** The audit was done by a fresh session that built none of M7.
 
 ## What M7 gives the owner, in plain words
 
