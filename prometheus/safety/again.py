@@ -22,7 +22,7 @@ def check(request, services, password: str, what: str) -> tuple[int, str]:
         services.store.audit("user", "password_again_lockout", {"what": what[:60]})
         return 429, LOCKED
     stored = services.settings.password_hash
-    if not (stored and password and verify_password(str(password)[:200], stored)):
+    if not (stored and password and verify_password(str(password), stored)):
         services.store.audit("user", "password_again_wrong", {"what": what[:60]})
         return 403, WRONG
     state.limiter.reset(client)

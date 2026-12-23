@@ -2,7 +2,7 @@
 
 Every bug found and fixed, newest first, so the count is always exact. Add a line for each new one.
 
-**Total fixed: 322** (as of 23 December 2026; numbers 319–333 belong to the M7 and M9 branches and are counted when those merge). M5 accounts for 28 of them (171–198); see `docs/reports/M5_REPORT.md`. M6 accounts for 39 (199–237); see `docs/reports/M6_REPORT.md`. M7 accounts for 61 (238–298). M8 accounts for 20 (299–318).
+**Total fixed: 329** (as of 23 December 2026; M9's numbers 324–330 and 333 are counted when M9 merges). M5 accounts for 28 of them (171–198); see `docs/reports/M5_REPORT.md`. M6 accounts for 39 (199–237); see `docs/reports/M6_REPORT.md`. M7 accounts for 61 (238–298). M8 accounts for 20 (299–318). The M7 closing audit (7.8) accounts for 5 (319–323).
 
 ## 23 December 2026, the picked AI wasn't the one used
 
@@ -12,6 +12,18 @@ Every bug found and fixed, newest first, so the count is always exact. Add a lin
 | 336 | When the picked AI couldn't answer, another one took over without saying so | `models/router.py` (`pick_note`), `orchestrator/planner.py` |
 | 335 | One Coarena model being refused (not free on the account, or gone), or a third call at once, sent the work to other companies' AIs | `models/compat.py`, `catalog.py`: its free models are tried first, two calls at a time |
 | 334 | Research and coding ignored the AI picked in the ask box and used the automatic list | `models/router.py` (`_head_leads`) |
+
+## 22–23 December 2026, M7 closing audit (7.8) fixes
+
+| # | Bug | Fixed by |
+|---|---|---|
+| 332 | A backup restore dropped a key it could not save (here a long one) without saying so | `backup.py` (the restore message names the keys it skipped) |
+| 331 | Settings refused a key longer than 2,000 characters ("doesn't look like a valid key"), though Credential Manager holds long keys; the same check made a restore drop them | `config.py` (`MAX_KEY_CHARS` = 30,000) |
+| 323 | Skills → refresh trending still read GitHub after STOP ALL | `web/pages_v3.py` (refused with 423 while stopped) |
+| 322 | The connection test buttons (GitHub with the saved token, email, Google, calendar) still went out to the internet after STOP ALL | `web/pages_v3.py` (refused with 423 while stopped) |
+| 321 | The 90-day clean-up of the activity record ran only when Prometheus started | `daily.py` (nightly job) |
+| 320 | Password-again cut the password at 200 characters, so a longer password could log in but never Resume or approve laptop control | `safety/again.py` |
+| 319 | A project's waiting "let this agent use that tool" yes failed with "No handler" if approved after a restart | `app.py` (handler registered at start) |
 
 ## 16 December 2026, M8 audit (8.8) fixes
 

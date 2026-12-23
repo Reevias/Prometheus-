@@ -33,7 +33,8 @@ Most of these are what M7 step 7.1 (per-project permissions) is for.
 - **Would close it:** read calls recorded and covered by project rules (F5).
 - **Update 7 Dec (round 4, A11): partly closed, now Low.** A tool whose name says it changes something (delete, send, create, set, play…) is never taken as read-only; reads and change requests are recorded. Left: a tool with a harmless name that really changes things is still trusted.
 
-## R-7 An approved own tool can run again with new inputs — **Medium** · 7.1
+## R-7 An approved own tool can run again with new inputs — **Medium** · owner's choice (Q34)
+- **Update 22 Dec (audit):** the owner chose "approve once; it asks again only if its code changes". Outside text in the inputs is marked as outside text (A10). Whether to ask again when the inputs came from outside text is still the owner's decision.
 - **What could happen:** after one yes, the AI can call the same own tool later with different inputs, with no new
   yes and no record (F6).
 
