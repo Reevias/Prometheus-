@@ -36,5 +36,7 @@ than deleting it. A new risk gets the next free number (R-1, R-2, …).
 | [m7_laptop_check.md](m7_laptop_check.md) | M7 live laptop check | 4 |
 | [m8_8_1_layers.md](m8_8_1_layers.md) | M8 8.0 test set and 8.1 memory layers | 6 |
 
-**The three biggest today:** R-1 (updates run unsigned code with no yes, your choice), R-2 (asking isn't checked in
-one place, so a missed `ask` in one agent means no ask), R-25 (nothing in M7 has run on Windows yet).
+**The three biggest today (22 Dec, M7 closing audit):** R-1 (updates run unsigned code with no yes, your choice), R-41
+(the laptop check ran before most M7 fixes, so they are not verified on the laptop), R-26 (anyone who says the wake
+phrase gives orders, your choice). R-2 (asking checked in one place) is now Low; R-25 is Medium (GitHub's Windows runs
+pass, the laptop doesn't yet).

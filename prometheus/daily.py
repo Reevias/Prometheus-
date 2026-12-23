@@ -63,6 +63,10 @@ class DailyJobs:
         except _Stopped:                     # STOP ALL between two jobs: the rest wait until tomorrow (M7 F13)
             done.append("Stopped: the rest of tonight's jobs wait until tomorrow.")
         self.log = done
+        try:
+            store.prune_audit()              # the record is kept 90 days: also on a laptop that never restarts (M7 audit)
+        except Exception:                    # noqa: BLE001 - housekeeping never stops the night's report
+            pass
         store.audit("system", "daily", {"done": done})
         return done
 

@@ -1,5 +1,7 @@
 # Prometheus 3.0 threat model (M7 step 7.4, rewritten 4 Dec 2026)
 
+> **Status note (22 Dec 2026, M7 closing audit):** this file is the 4 Dec 2026 baseline. Most gaps it lists (F1–F31) were fixed in M7 steps 7.1–7.7, the round-4 attack fixes and the reviewer's Q1–Q57. What is still open is in `docs/reports/M7_REPORT.md` and `docs/risks/`; read those for today's state.
+
 This covers what M1–M6 built, as the code stands on `prometheus-v3` at `1afb982`. It is built from
 `docs/security/ACTION_MAP.md` (step 7.0). The gaps **F1–F31** are listed in `docs/m7/M7_PLAN.md` under
 "7.0 findings". The attack tests for step 7.5 are numbered **A1–A40** in the same plan.

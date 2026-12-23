@@ -2,7 +2,8 @@
 
 Every bug found and fixed, newest first, so the count is always exact. Add a line for each new one.
 
-**Total fixed: 333** (as of 23 December 2026; 333 is from the M9 laptop run; 319–323 are the M7 closing audit's). M5 accounts for 28 of them (171–198); see `docs/reports/M5_REPORT.md`. M6 accounts for 39 (199–237); see `docs/reports/M6_REPORT.md`. M7 accounts for 61 (238–298). M8 accounts for 20 (299–318).
+
+**Total fixed: 333** (as of 23 December 2026). M5 accounts for 28 of them (171–198); see `docs/reports/M5_REPORT.md`. M6 accounts for 39 (199–237); see `docs/reports/M6_REPORT.md`. M7 accounts for 61 (238–298) plus 7 from its closing audit and review (319–323, 331, 332). M8 accounts for 20 (299–318). M9 accounts for 8 (324–330, 333).
 
 ## 23 December 2026, M9 laptop run
 
@@ -21,6 +22,19 @@ Every bug found and fixed, newest first, so the count is always exact. Add a lin
 | 326 | No way to jump past the sidebar: every page began with about twenty Tab stops | `templates/v3/layout.html`, `theme.css` |
 | 325 | About 50 text boxes and drop-downs (Settings, Connections, approvals, new automation) had only a placeholder, so a screen reader said "edit, blank" | `templates/*.html` |
 | 324 | The right panel's gauges were read as unnamed pictures | `static/v3/app.js` |
+
+
+## 22–23 December 2026, M7 closing audit (7.8) fixes
+
+| # | Bug | Fixed by |
+|---|---|---|
+| 332 | A backup restore dropped a key it could not save (here a long one) without saying so | `backup.py` (the restore message names the keys it skipped) |
+| 331 | Settings refused a key longer than 2,000 characters ("doesn't look like a valid key"), though Credential Manager holds long keys; the same check made a restore drop them | `config.py` (`MAX_KEY_CHARS` = 30,000) |
+| 323 | Skills → refresh trending still read GitHub after STOP ALL | `web/pages_v3.py` (refused with 423 while stopped) |
+| 322 | The connection test buttons (GitHub with the saved token, email, Google, calendar) still went out to the internet after STOP ALL | `web/pages_v3.py` (refused with 423 while stopped) |
+| 321 | The 90-day clean-up of the activity record ran only when Prometheus started | `daily.py` (nightly job) |
+| 320 | Password-again cut the password at 200 characters, so a longer password could log in but never Resume or approve laptop control | `safety/again.py` |
+| 319 | A project's waiting "let this agent use that tool" yes failed with "No handler" if approved after a restart | `app.py` (handler registered at start) |
 
 ## 16 December 2026, M8 audit (8.8) fixes
 

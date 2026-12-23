@@ -1,5 +1,11 @@
 # Prometheus: what is still missing
 
+## M7 closing audit (7.8), 22 December 2026 — leftover
+- **The audit's five fixes (bugs 319–323) and the reviewer's Q1–Q57 fixes are NOT VERIFIED on the laptop**: the only laptop check ran on 8 Dec at `59865c7` (R-41). Tested on Linux and on GitHub's Windows machines only.
+- **Incoming calls still answer while STOP ALL is on:** `/api/sync`, `/api/notify`, `/api/laptop-jobs` and the SMS webhook (which writes a money row). They need their own key or token and start no agent; refusing the SMS hook would lose texts that arrive during a stop. Owner's call.
+- The 7.0 action map and 7.4 threat model are the 4 Dec baseline; today's state is in `docs/reports/M7_REPORT.md` and `docs/risks/`.
+- Owner choices still open: self-update (R-1), voice speaker check (R-26), default model (R-31), own tools approve-once (Q34), password again for the spending cap and auto-update (R-18).
+
 Updated 11 November 2026. Version 2.3. Built and tested here: 883 tests pass.
 Not yet run end to end on the owner's real laptop.
 
