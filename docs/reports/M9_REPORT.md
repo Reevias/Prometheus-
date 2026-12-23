@@ -83,3 +83,48 @@ owner's decisions: voice licences and exception signing (F1), speed goals, and t
 3. Make the repository public or give Actions minutes if the real Release must run, then run "Release" (practice first).
 4. Do the check day with `docs/m9/OWNER_CHECKLIST.md`. Failures become bugs.
 5. Only then: raise to 3.0.0 and merge.
+
+---
+# Addendum, 23 Dec 2026: the owner's laptop run (Codex)
+
+Source: `Prometheus-Windows-report-with-soak.pdf`, 59 embedded files; the M9 results are copied to `docs/m9/results/`
+(the Windows user name is replaced by `<user>`). Laptop: Windows 10.0.26100, Python 3.14.10, Intel UHD Graphics, 7.69 GB RAM, commit `0cb22be`.
+I read the result files and the soak JSON; I did not re-run anything on the laptop. The gallery pictures and the Git bundle
+were not in the PDF. The Codex branch `m9-laptop-results` was never pushed.
+
+| Item | Evidence | Verdict |
+|---|---|---|
+| Full suite on Windows | 2521 passed, 70 skipped, 1 xfailed, 1 failed, then passed alone on its one retry (5 h 49 min; Windows entered Modern Standby during the run) | **Verified on the laptop.** The failure is bug 331 below. |
+| One-hour soak (F2) | 62 samples; 88 MB at start, 110 MB at minute 28, flat at about 109 to 110 after that, 100 MB at the end. Slope from minute 15: -14.7 MB/hour (from minute 30: -18.8). Threads 1, handles flat (about 263). | **F2 closed.** The 59 MB/hour on Linux was warm-up. The 8 minutes on Linux were too short. |
+| Stress | 50 jobs in 0.48 s; 2,000-message chat page 1.44 s, search 0.036 s; 5,000-file folder read in 185 s (27 files/s); peak 102 MB | Passed the script's rules. **See F6.** |
+| Speed "before" | Start-up 8.96 s, idle 105.5 MB, under load 119.6 MB, typed answer 231 ms, pages 77 to 246 ms, `/settings` 640 ms, search of 2,000 notes 15 ms. Taken on battery, **0.26 GB of 7.69 GB free**, Edge, Brave, Spotify and Zoom open | A real baseline, not a clean one. Goals can now be proposed (below). Nothing tuned. |
+| GPU reader | On the laptop the telemetry gives `Intel(R) UHD Graphics`, 8 %, 836.9 MB used; the Windows-only test passed | Reader **runs on Windows and gives a plausible value.** Not compared with Task Manager: **accuracy NOT VERIFIED.** |
+| `prometheus health` | Ran; reported FAIL only because the isolated test home has no AI and no Ollama (expected) | Works. |
+| NVDA | NVDA 2026.3.3 installed and signature checked; no keyboard or speech step done | **NOT VERIFIED** |
+| Gallery on laptop fonts, check day | Gallery made but not in my hands; check day: 1 of 61 lines passed, 0 failed, 60 not done | **NOT DONE** |
+
+**F6 (Medium, open): reading 5,000 files took 185 s on the laptop against 2.3 s on Linux** (about 80 times slower), and the
+2,000-message chat page took 1.44 s against 0.2 s. Likely causes: Windows Defender scanning each file (MsMpEng was using 212 MB),
+the laptop being nearly out of free RAM and on battery. I can't tell which from this run. It needs a rerun on AC power with fewer
+things open, then a look at where the time goes, before anyone tunes it. Nothing is a leak: memory stayed under 102 MB.
+
+**F7 (Medium, FIXED, bug 331): a slow git crashed first start.** The one failure came from `PromptStore.__init__`, which runs
+`git init / add / commit` with a 30 s timeout on first start. A timeout raised `subprocess.TimeoutExpired`, which the "git trouble
+must never stop Prometheus from starting" guard did not catch (it only covered one of the two paths, and only `RuntimeError`).
+The standby is probably what made the call exceed 30 s here, but a slow disk or a virus scanner can do the same on the owner's laptop
+at first start, so it is worth fixing, and it is fixed: a git timeout is now a plain error and the prompt history is switched off
+for that start. Test: `tests/test_m9_git_timeout.py` (failed before the fix, passes after). It has run on Linux only so far.
+
+## Speed goals to propose to the owner (the owner decides, nothing is tuned yet)
+Baseline is noisy, so these are starting goals, to be re-measured on AC power with fewer things open:
+1. Start-up: 9 s now; goal under 6 s. (Biggest user-visible number.)
+2. Idle memory: 105 MB now; goal stay under 150 MB (already met, keep it so).
+3. `/settings` page: 640 ms now, about 4 times the other pages; goal under 300 ms.
+4. Typed answer with a stand-in AI: 231 ms (this is Prometheus's own overhead only); goal under 300 ms (met).
+5. Opening a 2,000-message chat: 1.44 s; goal under 1 s (after F6 is understood).
+
+## Verdict after the laptop run
+**Still "built, not accepted".** What changed: the memory-growth worry (F2) is closed, the Windows full suite and stress pass,
+the GPU reader runs, and the baseline exists. What did not change: speed is unmeasured cleanly and untuned, the GPU accuracy,
+NVDA, the gallery on the laptop's fonts and 60 of 61 check-day lines are still NOT VERIFIED, and F1 (signing the licence exceptions)
+and the owner's decisions are open. F6 needs a cleaner rerun.

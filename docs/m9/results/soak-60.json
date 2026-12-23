@@ -1,0 +1,453 @@
+{
+  "when": "2026-12-23 08:41",
+  "quick": false,
+  "python": "3.14.10",
+  "platform": "win32",
+  "soak": {
+    "minutes": 60.0,
+    "operations": 19480,
+    "samples": [
+      {
+        "minute": 0.01,
+        "rss_mb": 88.3,
+        "threads": 1,
+        "handles": 225,
+        "operations": 1
+      },
+      {
+        "minute": 1.0,
+        "rss_mb": 100.3,
+        "threads": 1,
+        "handles": 267,
+        "operations": 700
+      },
+      {
+        "minute": 2.0,
+        "rss_mb": 101.2,
+        "threads": 1,
+        "handles": 264,
+        "operations": 1427
+      },
+      {
+        "minute": 3.0,
+        "rss_mb": 103.5,
+        "threads": 1,
+        "handles": 263,
+        "operations": 2156
+      },
+      {
+        "minute": 4.0,
+        "rss_mb": 104.4,
+        "threads": 1,
+        "handles": 263,
+        "operations": 2795
+      },
+      {
+        "minute": 5.0,
+        "rss_mb": 105.1,
+        "threads": 1,
+        "handles": 263,
+        "operations": 3454
+      },
+      {
+        "minute": 6.0,
+        "rss_mb": 105.4,
+        "threads": 1,
+        "handles": 263,
+        "operations": 4061
+      },
+      {
+        "minute": 7.0,
+        "rss_mb": 103.4,
+        "threads": 1,
+        "handles": 261,
+        "operations": 4638
+      },
+      {
+        "minute": 8.0,
+        "rss_mb": 106.3,
+        "threads": 1,
+        "handles": 263,
+        "operations": 5187
+      },
+      {
+        "minute": 9.0,
+        "rss_mb": 105.8,
+        "threads": 1,
+        "handles": 261,
+        "operations": 5715
+      },
+      {
+        "minute": 10.0,
+        "rss_mb": 106.9,
+        "threads": 2,
+        "handles": 268,
+        "operations": 6180
+      },
+      {
+        "minute": 11.0,
+        "rss_mb": 108.0,
+        "threads": 1,
+        "handles": 265,
+        "operations": 6666
+      },
+      {
+        "minute": 12.0,
+        "rss_mb": 106.4,
+        "threads": 1,
+        "handles": 263,
+        "operations": 7138
+      },
+      {
+        "minute": 13.0,
+        "rss_mb": 108.1,
+        "threads": 1,
+        "handles": 263,
+        "operations": 7556
+      },
+      {
+        "minute": 14.0,
+        "rss_mb": 108.8,
+        "threads": 1,
+        "handles": 264,
+        "operations": 7985
+      },
+      {
+        "minute": 15.0,
+        "rss_mb": 106.9,
+        "threads": 1,
+        "handles": 264,
+        "operations": 8405
+      },
+      {
+        "minute": 16.0,
+        "rss_mb": 106.6,
+        "threads": 1,
+        "handles": 262,
+        "operations": 8791
+      },
+      {
+        "minute": 17.0,
+        "rss_mb": 109.0,
+        "threads": 1,
+        "handles": 263,
+        "operations": 9186
+      },
+      {
+        "minute": 18.0,
+        "rss_mb": 107.8,
+        "threads": 1,
+        "handles": 261,
+        "operations": 9550
+      },
+      {
+        "minute": 19.0,
+        "rss_mb": 110.0,
+        "threads": 1,
+        "handles": 263,
+        "operations": 9914
+      },
+      {
+        "minute": 20.0,
+        "rss_mb": 109.6,
+        "threads": 1,
+        "handles": 261,
+        "operations": 10270
+      },
+      {
+        "minute": 21.0,
+        "rss_mb": 108.1,
+        "threads": 1,
+        "handles": 263,
+        "operations": 10615
+      },
+      {
+        "minute": 22.0,
+        "rss_mb": 107.6,
+        "threads": 1,
+        "handles": 264,
+        "operations": 10945
+      },
+      {
+        "minute": 23.0,
+        "rss_mb": 109.6,
+        "threads": 1,
+        "handles": 264,
+        "operations": 11275
+      },
+      {
+        "minute": 24.0,
+        "rss_mb": 110.1,
+        "threads": 1,
+        "handles": 264,
+        "operations": 11575
+      },
+      {
+        "minute": 25.01,
+        "rss_mb": 109.3,
+        "threads": 1,
+        "handles": 261,
+        "operations": 11875
+      },
+      {
+        "minute": 26.01,
+        "rss_mb": 107.9,
+        "threads": 1,
+        "handles": 264,
+        "operations": 12150
+      },
+      {
+        "minute": 27.01,
+        "rss_mb": 108.6,
+        "threads": 1,
+        "handles": 261,
+        "operations": 12440
+      },
+      {
+        "minute": 28.0,
+        "rss_mb": 110.5,
+        "threads": 1,
+        "handles": 263,
+        "operations": 12685
+      },
+      {
+        "minute": 29.01,
+        "rss_mb": 110.2,
+        "threads": 1,
+        "handles": 262,
+        "operations": 12940
+      },
+      {
+        "minute": 30.01,
+        "rss_mb": 110.3,
+        "threads": 1,
+        "handles": 263,
+        "operations": 13195
+      },
+      {
+        "minute": 31.01,
+        "rss_mb": 109.3,
+        "threads": 1,
+        "handles": 264,
+        "operations": 13460
+      },
+      {
+        "minute": 32.0,
+        "rss_mb": 109.2,
+        "threads": 1,
+        "handles": 264,
+        "operations": 13710
+      },
+      {
+        "minute": 33.0,
+        "rss_mb": 109.1,
+        "threads": 1,
+        "handles": 263,
+        "operations": 13965
+      },
+      {
+        "minute": 34.01,
+        "rss_mb": 108.5,
+        "threads": 1,
+        "handles": 264,
+        "operations": 14215
+      },
+      {
+        "minute": 35.0,
+        "rss_mb": 109.5,
+        "threads": 1,
+        "handles": 263,
+        "operations": 14450
+      },
+      {
+        "minute": 36.01,
+        "rss_mb": 110.9,
+        "threads": 1,
+        "handles": 262,
+        "operations": 14690
+      },
+      {
+        "minute": 37.0,
+        "rss_mb": 110.9,
+        "threads": 1,
+        "handles": 263,
+        "operations": 14925
+      },
+      {
+        "minute": 38.0,
+        "rss_mb": 110.5,
+        "threads": 1,
+        "handles": 262,
+        "operations": 15160
+      },
+      {
+        "minute": 39.0,
+        "rss_mb": 102.9,
+        "threads": 1,
+        "handles": 263,
+        "operations": 15381
+      },
+      {
+        "minute": 40.01,
+        "rss_mb": 98.2,
+        "threads": 2,
+        "handles": 265,
+        "operations": 15605
+      },
+      {
+        "minute": 41.0,
+        "rss_mb": 101.7,
+        "threads": 1,
+        "handles": 263,
+        "operations": 15829
+      },
+      {
+        "minute": 42.0,
+        "rss_mb": 100.0,
+        "threads": 1,
+        "handles": 263,
+        "operations": 16042
+      },
+      {
+        "minute": 43.0,
+        "rss_mb": 99.7,
+        "threads": 1,
+        "handles": 263,
+        "operations": 16259
+      },
+      {
+        "minute": 44.0,
+        "rss_mb": 99.8,
+        "threads": 1,
+        "handles": 263,
+        "operations": 16467
+      },
+      {
+        "minute": 45.01,
+        "rss_mb": 101.0,
+        "threads": 1,
+        "handles": 261,
+        "operations": 16675
+      },
+      {
+        "minute": 46.0,
+        "rss_mb": 97.2,
+        "threads": 1,
+        "handles": 263,
+        "operations": 16880
+      },
+      {
+        "minute": 47.01,
+        "rss_mb": 100.6,
+        "threads": 1,
+        "handles": 261,
+        "operations": 17080
+      },
+      {
+        "minute": 48.0,
+        "rss_mb": 100.5,
+        "threads": 1,
+        "handles": 264,
+        "operations": 17281
+      },
+      {
+        "minute": 49.0,
+        "rss_mb": 100.7,
+        "threads": 1,
+        "handles": 261,
+        "operations": 17475
+      },
+      {
+        "minute": 50.02,
+        "rss_mb": 99.0,
+        "threads": 2,
+        "handles": 265,
+        "operations": 17670
+      },
+      {
+        "minute": 51.0,
+        "rss_mb": 100.1,
+        "threads": 1,
+        "handles": 263,
+        "operations": 17864
+      },
+      {
+        "minute": 52.0,
+        "rss_mb": 99.7,
+        "threads": 1,
+        "handles": 263,
+        "operations": 18054
+      },
+      {
+        "minute": 53.0,
+        "rss_mb": 101.7,
+        "threads": 1,
+        "handles": 263,
+        "operations": 18237
+      },
+      {
+        "minute": 54.0,
+        "rss_mb": 103.1,
+        "threads": 1,
+        "handles": 261,
+        "operations": 18420
+      },
+      {
+        "minute": 55.0,
+        "rss_mb": 103.0,
+        "threads": 1,
+        "handles": 263,
+        "operations": 18604
+      },
+      {
+        "minute": 56.01,
+        "rss_mb": 102.1,
+        "threads": 2,
+        "handles": 264,
+        "operations": 18785
+      },
+      {
+        "minute": 57.0,
+        "rss_mb": 102.4,
+        "threads": 1,
+        "handles": 264,
+        "operations": 18960
+      },
+      {
+        "minute": 58.0,
+        "rss_mb": 103.2,
+        "threads": 1,
+        "handles": 262,
+        "operations": 19135
+      },
+      {
+        "minute": 59.0,
+        "rss_mb": 100.8,
+        "threads": 1,
+        "handles": 264,
+        "operations": 19310
+      },
+      {
+        "minute": 60.01,
+        "rss_mb": 100.3,
+        "threads": 1,
+        "handles": 264,
+        "operations": 19480
+      },
+      {
+        "minute": 60.01,
+        "rss_mb": 100.3,
+        "threads": 1,
+        "handles": 264,
+        "operations": 19480
+      }
+    ],
+    "verdict": {
+      "leak": false,
+      "why": "no steady growth found",
+      "slope_mb_per_hour": -14.7,
+      "thread_growth": 0,
+      "handle_growth": 0
+    }
+  }
+}

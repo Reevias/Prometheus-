@@ -61,9 +61,12 @@ class PromptStore:
                 shutil.copy2(f, self.folder / f.name)
         self._git_ok = shutil.which("git") is not None
         if self._git_ok and not (self.folder / ".git").exists():
-            self._git("init", "-q")
-            self._git("add", "-A")
-            self._git("commit", "-q", "-m", "Initial prompts", "--allow-empty")
+            try:
+                self._git("init", "-q")
+                self._git("add", "-A")
+                self._git("commit", "-q", "-m", "Initial prompts", "--allow-empty")
+            except RuntimeError:          # git trouble (slow disk, a scanner holding files) must never stop Prometheus from starting
+                self._git_ok = False      # prompts still work; only the edit history is off until the next start
         for shipped in PACKAGE_PROMPTS.glob("*.md"):
             current = self.folder / shipped.name
             digest = hashlib.sha256(current.read_bytes()).hexdigest()
@@ -75,9 +78,12 @@ class PromptStore:
                     current.write_text(new_text, encoding="utf-8")
 
     def _git(self, *args: str) -> str:
-        proc = subprocess.run(["git", "-c", "user.name=Prometheus", "-c", "user.email=prometheus@localhost",
-                               "-c", "commit.gpgsign=false", *args], cwd=self.folder, capture_output=True,
-                              text=True, encoding="utf-8", errors="replace", timeout=30)   # Windows: never cp1252
+        try:
+            proc = subprocess.run(["git", "-c", "user.name=Prometheus", "-c", "user.email=prometheus@localhost",
+                                   "-c", "commit.gpgsign=false", *args], cwd=self.folder, capture_output=True,
+                                  text=True, encoding="utf-8", errors="replace", timeout=30)   # Windows: never cp1252
+        except (subprocess.TimeoutExpired, OSError) as e:    # found on the laptop 23 Dec: a 30 s git timeout crashed start-up
+            raise RuntimeError(f"git did not finish: {e}"[:300]) from e
         if proc.returncode:
             raise RuntimeError(proc.stderr.strip()[:300])
         return proc.stdout
