@@ -61,6 +61,13 @@ None of these was High. 319–321 are Low (a failed click, a long-password edge,
 - **Record:** the link check catches a changed entry, a removed middle entry and a blanked hash.
 - **Webhook and MCP while stopped:** the webhook honours `paused`; MCP `request_action` only queues an approval, which can't be answered while stopped.
 
+## Laptop re-check, 23 Dec 2026 (Codex, on `bf4acb9`)
+Run on the owner's laptop with the prompt in `docs/m7/M7_LAPTOP_RECHECK_PROMPT.md`. Full suite there: **2454 passed, 67 skipped, 0 failed**. Result: 6 PASS, 1 FAIL, 1 NOT VERIFIED.
+- **Stop all (B): NOT VERIFIED in part.** Every worker tested was gone in under 0.3 s with no leftovers, but Windows Sandbox was not installed and no real Render service was set up (stand-ins: Python and `npx` MCP servers, local Cloudroom).
+- **Keys (E): FAIL, two symptoms, one real cause (bugs 331, 332).** Settings answered HTTP 400 "That doesn't look like a valid key" to a 3,000-character key, and a backup restore did not bring a long key back. Cause: the key check in `config.checked_secret` allowed at most 2,000 characters, while the key store (since Q22) holds keys of up to about 40 KB. A key saved straight into the store skipped the check, so the backup held it, but the restore goes through the same check and dropped it **without saying so**. Not a wrong expectation: the 2,000 limit contradicted Q22, and silently skipping is a bug on its own. Fixed: the limit is now 30,000 characters (`MAX_KEY_CHARS`), and a restore names every key it could not put back. Normal-length keys passed everything. Real keys are far below 2,000 characters, so nothing the owner uses today was affected.
+- Everything else passed, including the audit fixes 319 to 323 (project yes after a restart, the nightly clean-up, the 423 answers while stopped).
+- **Still owed on the laptop (small):** saving a 3,000-character fake key in Settings, then restart, backup and restore, with the fix. Linux tests cover the check and the restore message only; the Windows store path with a long key was already shown to survive a restart.
+
 ## Tests
 
 | Where | Commit | Result |

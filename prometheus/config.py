@@ -214,7 +214,8 @@ LINK_LIST = {"CALENDAR_LINKS"}                  # several https links joined by 
 for _p in load_catalog():
     KEY_NAMES.setdefault(_p.key_name, _p.name)
 _SECRETS_LOCK = threading.RLock()
-_KEY_VALUE = re.compile(r"^[\x21-\x7e]{4,2000}$")   # plain printable characters only, no spaces or line breaks
+MAX_KEY_CHARS = 30000                  # what Credential Manager can hold: 16 entries of 2560 bytes (keystore.MAX_PARTS)
+_KEY_VALUE = re.compile(r"^[\x21-\x7e]{4,%d}$" % MAX_KEY_CHARS)   # plain printable characters only, no spaces or line breaks
 _ENV_MOVED_HEADER = "# Keys were moved to Windows Credential Manager.\n"
 # Set by the app (build_services): record(action, key_name). Every save or delete of a key goes into the activity
 # record, by NAME only, never the value (review Q3). config.py itself has no store.

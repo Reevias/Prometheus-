@@ -110,6 +110,9 @@ def _sealed_keys(salt: bytes, key: bytes) -> bytes | None:
     return encrypt_bytes(json.dumps(values).encode("utf-8"), salt, key)
 
 
+SKIPPED_KEYS: list[str] = []      # names the last restore could not put back (said in the restore message)
+
+
 def _restore_keys(sealed: bytes, code: str, data: Path) -> int:
     """Put the keys from a backup back: into Credential Manager on a Windows laptop, else into <data>/.env."""
     from prometheus import config
@@ -118,13 +121,14 @@ def _restore_keys(sealed: bytes, code: str, data: Path) -> int:
     _decrypt_stream(io.BytesIO(sealed), out, lambda salt: derive_key(code, salt))
     values = json.loads(out.getvalue().decode("utf-8"))
     n = 0
+    SKIPPED_KEYS.clear()
     if config._use_keystore():
         for name, value in values.items():
             try:
                 config.set_secret(name, value)
                 n += 1
             except (ValueError, OSError):
-                pass
+                SKIPPED_KEYS.append(str(name))
         return n
     # no Credential Manager (the cloud copy, Linux): into <data>/.env, with the same name and value checks as a key
     # typed in Settings, and the file's own comment lines kept (review Q37)
@@ -133,6 +137,7 @@ def _restore_keys(sealed: bytes, code: str, data: Path) -> int:
         try:
             good[str(name)] = config.checked_secret(str(name), value)
         except ValueError:
+            SKIPPED_KEYS.append(str(name))
             continue
     env = Path(data) / ".env"
     comments, have = [], {}
@@ -396,6 +401,7 @@ def restore(file: Path, code: str, data: Path, home: Path, overwrite: bool = Fal
         if (data / "memory.db").exists():
             (data / "memory.db").replace(data / "memory.db.before-restore")
         n, keys, kept = 0, 0, 0
+        SKIPPED_KEYS.clear()
         aside = data / "before-restore" / time.strftime("%Y-%m-%d %H-%M-%S")
         with zipfile.ZipFile(plain) as z:
             for item in z.infolist():
@@ -432,5 +438,7 @@ def restore(file: Path, code: str, data: Path, home: Path, overwrite: bool = Fal
                     dst.write(src.read())
                 n += 1
     return (f"Restored {n} files" + (f" and {keys} keys" if keys else "")
+            + (f". These keys could not be put back, so enter them again in Settings: {', '.join(SKIPPED_KEYS)}"
+               if SKIPPED_KEYS else "")
             + (f". The {kept} files it wrote over are kept in {aside}" if kept else "")
             + ". Start Prometheus and sign in with your usual password.")

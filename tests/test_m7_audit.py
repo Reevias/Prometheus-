@@ -62,3 +62,31 @@ def test_connection_tests_and_trending_refresh_send_nothing_while_stopped(app_cl
         r = client.post(path, headers=h)
         assert r.status_code == 423, (path, r.status_code)
     assert not sent
+
+
+def test_a_long_key_is_accepted_and_a_backup_restore_says_what_it_could_not_put_back(tmp_home):
+    """Laptop re-check, 23 Dec: Settings refused a 3,000-character key ("doesn't look like a valid key") though the
+    key store holds long keys, and a restore dropped it without a word."""
+    import pytest
+
+    from prometheus import config
+
+    assert config.checked_secret("ANTHROPIC_API_KEY", "k" * 3000) == "k" * 3000
+    with pytest.raises(ValueError):
+        config.checked_secret("ANTHROPIC_API_KEY", "k" * (config.MAX_KEY_CHARS + 1))
+
+
+def test_restore_names_a_key_it_could_not_put_back(tmp_home, tmp_path, monkeypatch):
+    import json
+
+    from prometheus import backup, config
+
+    monkeypatch.setattr(config, "_use_keystore", lambda: False)
+    code = backup.set_up()
+    salt, key = backup._stored_key()
+    sealed = backup.encrypt_bytes(json.dumps({"OPENROUTER_API_KEY": "sk-or-test-key-123",
+                                              "GITHUB_TOKEN": "bad token with spaces"}).encode(), salt, key)
+    data = tmp_path / "restored"
+    data.mkdir()
+    assert backup._restore_keys(sealed, code, data) == 1
+    assert backup.SKIPPED_KEYS == ["GITHUB_TOKEN"]
