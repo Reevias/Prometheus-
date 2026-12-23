@@ -1,5 +1,7 @@
 # Prometheus action map (M7 step 7.0, 4 Dec 2026)
 
+> **Status note (22 Dec 2026, M7 closing audit):** this file is the 4 Dec 2026 baseline. Most gaps it lists (F1–F31) were fixed in M7 steps 7.1–7.7, the round-4 attack fixes and the reviewer's Q1–Q57. What is still open is in `docs/reports/M7_REPORT.md` and `docs/risks/`; read those for today's state.
+
 Every way Prometheus can act today: who can start it, whether it asks, how STOP ALL reaches it, whether it can be
 undone, and whether it is recorded. **Checked against the code** on branch `prometheus-v3` at `1afb982`. The docs
 were not taken on trust. Nothing was run: this is a code reading on Linux. Windows behaviour is **NOT VERIFIED**.
@@ -197,3 +199,17 @@ Approve and Resume.
 - PC-control input and phone actions ask every time, and STOP ALL reaches PC control mid-action.
 - File paths are checked against links, junctions, UNC, device names and `..` (`tests/test_v3_paths_security.py`).
 </content>
+
+## Addendum (22 Dec 2026, M7 closing audit): agents the map did not name
+Found by comparing the map with the agent list. Read from each agent's `tools` set (not run).
+
+| Agent | Tools | Who starts it | Asks? | STOP ALL | Recorded / undo |
+|---|---|---|---|---|---|
+| `assignments` | system_read | owner or planner | putting a deadline on Google Calendar asks first (`assignment_calendar`); the list itself is Prometheus's own | approvals refused while stopped | step record |
+| `documents` | call_model, read_files | owner or planner | no (reads files the owner points at) | model calls refuse while stopped | step record; outside text fenced |
+| `guide` | call_model | planner (a skill's how-to) | no | model calls refuse while stopped | outside skills fenced (Q51) |
+| `homework` | call_model, read_files | owner or planner | no | model calls refuse while stopped | step record |
+| `photos` | move_files, read_files | owner or planner | sorting asks first (`photo_sort` approval, `photos_agent.py:48`) | approvals refused while stopped | journal; undo through the file journal |
+| `reader` | call_model, read_files | owner or planner | no | model calls refuse while stopped | step record |
+| `research` | call_model, web_fetch, web_search | owner or planner | no (read-only web); private inputs refused | model calls refuse while stopped | page text fenced as outside text (A1) |
+| `wikipedia` | call_model, web_fetch, web_search | owner or planner | no (read-only web) | model calls refuse while stopped | outside text fenced |

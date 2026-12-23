@@ -17,7 +17,8 @@
 - **Built-in meaning model (M8 8.4, 7 Dec):** memory search can use a small model that runs inside Prometheus (no Ollama needed), loaded only when used and unloaded after a few idle minutes. Not switched on yet: it waits for the laptop speed and RAM numbers.
 - Earlier M8 steps (8.1 project memory layers, 8.4 one search over facts, notes and files, 8.6 guessed memories) are described in `docs/m8/M8_PLAN.md`.
 
-## Prometheus 3.0, M7 (on the prometheus-v3 branch, not released yet)
+## Prometheus 3.0, M7 (merged into main 8 Dec, not released yet)
+- **M7 closing audit (7.8, 22 Dec):** a fresh session checked all of M7 and fixed five small things: a waiting "allow this tool in this project" yes can be given even after a restart; a very long password works for Resume and the other password-again steps; the 90-day activity clean-up also runs nightly; and the connection-test buttons and "refresh trending" no longer go to the internet while STOP ALL is on. Report: `docs/reports/M7_REPORT.md`. The laptop check of the latest code is still owed.
 - A chat you left out of memory keeps nothing on the undo list when you delete it
 - The webhook address's secret is kept with your other keys (Windows Credential Manager), not in settings.json; an old one moves there by itself
 - Deleted chats keep no private messages on the undo list; Forget everything clears the undo list's copies, and each can be forgotten for good on System → Activity; the delete prompts say it can be undone for 90 days

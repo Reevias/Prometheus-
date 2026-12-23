@@ -383,6 +383,8 @@ def build_services(settings: Settings, providers: dict[str, Provider] | None = N
     prompts = PromptStore(data / "prompts")
     patcher = Patcher(PACKAGE_DIR, approvals, data / "backups")
     approvals.register("apply_patch", patcher.apply)
+    from prometheus.agents.base import GRANT_KIND as _GRANT_KIND
+    approvals.register(_GRANT_KIND, lambda payload: "Allowed once. Ask again and it will run.")   # a yes from before a restart (M7 audit)
     from prometheus.agents.files import recycle_handler
 
     approvals.register("recycle_files", lambda payload: recycle_handler(payload, policy, files))
