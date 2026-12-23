@@ -94,7 +94,7 @@ were not in the PDF. The Codex branch `m9-laptop-results` was never pushed.
 
 | Item | Evidence | Verdict |
 |---|---|---|
-| Full suite on Windows | 2521 passed, 70 skipped, 1 xfailed, 1 failed, then passed alone on its one retry (5 h 49 min; Windows entered Modern Standby during the run) | **Verified on the laptop.** The failure is bug 331 below. |
+| Full suite on Windows | 2521 passed, 70 skipped, 1 xfailed, 1 failed, then passed alone on its one retry (5 h 49 min; Windows entered Modern Standby during the run) | **Verified on the laptop.** The failure is bug 333 below. |
 | One-hour soak (F2) | 62 samples; 88 MB at start, 110 MB at minute 28, flat at about 109 to 110 after that, 100 MB at the end. Slope from minute 15: -14.7 MB/hour (from minute 30: -18.8). Threads 1, handles flat (about 263). | **F2 closed.** The 59 MB/hour on Linux was warm-up. The 8 minutes on Linux were too short. |
 | Stress | 50 jobs in 0.48 s; 2,000-message chat page 1.44 s, search 0.036 s; 5,000-file folder read in 185 s (27 files/s); peak 102 MB | Passed the script's rules. **See F6.** |
 | Speed "before" | Start-up 8.96 s, idle 105.5 MB, under load 119.6 MB, typed answer 231 ms, pages 77 to 246 ms, `/settings` 640 ms, search of 2,000 notes 15 ms. Taken on battery, **0.26 GB of 7.69 GB free**, Edge, Brave, Spotify and Zoom open | A real baseline, not a clean one. Goals can now be proposed (below). Nothing tuned. |
@@ -108,7 +108,7 @@ were not in the PDF. The Codex branch `m9-laptop-results` was never pushed.
 the laptop being nearly out of free RAM and on battery. I can't tell which from this run. It needs a rerun on AC power with fewer
 things open, then a look at where the time goes, before anyone tunes it. Nothing is a leak: memory stayed under 102 MB.
 
-**F7 (Medium, FIXED, bug 331): a slow git crashed first start.** The one failure came from `PromptStore.__init__`, which runs
+**F7 (Medium, FIXED, bug 333): a slow git crashed first start.** The one failure came from `PromptStore.__init__`, which runs
 `git init / add / commit` with a 30 s timeout on first start. A timeout raised `subprocess.TimeoutExpired`, which the "git trouble
 must never stop Prometheus from starting" guard did not catch (it only covered one of the two paths, and only `RuntimeError`).
 The standby is probably what made the call exceed 30 s here, but a slow disk or a virus scanner can do the same on the owner's laptop

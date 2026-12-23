@@ -2,13 +2,13 @@
 
 Every bug found and fixed, newest first, so the count is always exact. Add a line for each new one.
 
-**Total fixed: 331** (as of 23 December 2026; 331 is from the M9 laptop run; 319–323 are the M7 closing audit's). M5 accounts for 28 of them (171–198); see `docs/reports/M5_REPORT.md`. M6 accounts for 39 (199–237); see `docs/reports/M6_REPORT.md`. M7 accounts for 61 (238–298). M8 accounts for 20 (299–318).
+**Total fixed: 333** (as of 23 December 2026; 333 is from the M9 laptop run; 319–323 are the M7 closing audit's). M5 accounts for 28 of them (171–198); see `docs/reports/M5_REPORT.md`. M6 accounts for 39 (199–237); see `docs/reports/M6_REPORT.md`. M7 accounts for 61 (238–298). M8 accounts for 20 (299–318).
 
 ## 23 December 2026, M9 laptop run
 
 | # | Bug | Fixed by |
 |---|---|---|
-| 331 | A slow `git` (over 30 seconds, seen on the laptop after standby) crashed Prometheus's first start while it set up the prompt history | `selfedit/prompts.py` (timeout is now a plain error; the history is switched off instead) |
+| 333 | A slow `git` (over 30 seconds, seen on the laptop after standby) crashed Prometheus's first start while it set up the prompt history | `selfedit/prompts.py` (timeout is now a plain error; the history is switched off instead) |
 
 ## 22 December 2026, M9 accessibility fixes (9.3)
 

@@ -1,7 +1,7 @@
 # Changelog
 
 ## Prometheus 3.0, M9 (on branch claude/m9-evaluation-release, draft PR #4; not merged, not released)
-- **Laptop run (23 Dec):** results are in `docs/m9/results/`. Fix: a slow `git` no longer stops first start (bug 331).
+- **Laptop run (23 Dec):** results are in `docs/m9/results/`. Fix: a slow `git` no longer stops first start (bug 333).
 - **Health check (M9 9.1):** `prometheus health` and System → Health check the database, the activity record, password, keys (names only), AIs, Ollama, meaning search, disk space, stuck tasks, Stop all, background workers, the cloud copy and the phone. Each line is OK / needs a look / broken / couldn't check, with what to do. A part it can't read never says OK. `prometheus health --online` also asks the cloud copy.
 - **End-to-end stories (9.1):** 15 tests that use the real pages like you do (ask, remember, change, forget, timer, sort Downloads and undo, approve and reject, Stop all in the middle of a task and Resume, a background job, own agent, long chat lists, every page opens, the health page, the report), with made-up AI answers.
 - **Stress and speed scripts (9.1, 9.2):** `scripts/m9_stress.py` (50 jobs, 2,000-message chat, 5,000-file folder, one-hour soak with a fixed leak rule) and `scripts/m9_measure.py` (start-up, idle and loaded memory, page times, memory search). Both use a temporary data folder. Linux sandbox run: all passed; the laptop numbers are still owed (`docs/m9/ANTIGRAVITY_PROMPTS.md`). Nothing was tuned: speed goals need your yes first.
