@@ -60,3 +60,7 @@ a grant, or run after STOP ALL. That is reading plus the attack tests, **not** a
 **Built and sound as far as Linux, GitHub and reading can show; not accepted.** Do not merge or release. Needed first: Codex
 prompts M10-S, 1, 2, 3, 4 on the laptop (M10-1 is the important one), the M9 leftovers, then the owner's try-out days. The version
 stays 2.3.0 until a real release.
+
+## GitHub result
+On commit `9913001` all 6 checks passed: Windows 3.14 and 3.15, Ubuntu 3.14 and 3.15, Windows add-ons, click-through on Windows.
+This is GitHub's Windows, **not the owner's laptop**, and it does not exercise the real Credential Manager key store (F3).
