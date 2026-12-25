@@ -4,13 +4,13 @@ Checked in code before a spoken line becomes a task, in this order:
   1. "stop everything" / "stop all" = STOP ALL, the same as the red button. Always first, always works.
   2. "mute" / "be quiet" = the microphone stops listening until you unmute it on the screen.
   3. "yes" / "no" answer only the one question Prometheus just asked out loud: same Voice chat, within a minute,
-     read back to you first, and only for the quiet kinds (opening a link or a file you named). Never while STOP ALL
+     read back to you first, and only for opening a page on a known site (YouTube, GitHub, Wikipedia). Never while STOP ALL
      is on. Everything else (changing anything, running code, files, GitHub, other people) needs the screen.
 There is no spoken way to make, widen, renew or change an automation or its grant (safety/grants.py refuses it
 in any task that started from a voice line).
 
 R-26 is still open: nothing here checks WHO is speaking. That is why a spoken yes is so narrow, and why audio from a
-video or a speaker can at worst open a link or a file you were already asked about.
+video or a speaker can at worst open a YouTube, GitHub or Wikipedia page.
 """
 from __future__ import annotations
 
@@ -18,7 +18,8 @@ import re
 import threading
 import time
 
-SPOKEN_OK = frozenset({"open_link", "open_local"})        # the only kinds a spoken yes can approve
+SPOKEN_OK = frozenset({"open_link"})                      # the only kind a spoken yes can approve (not files: audio can name any file)
+SPOKEN_HOSTS = ("youtube.com", "youtu.be", "github.com", "wikipedia.org")   # and only these sites: a video can't send you elsewhere
 ANSWER_WINDOW = 60.0                                      # seconds a question stays open for a spoken yes
 STOP = re.compile(r"^\W*(?:please\s+)?(?:stop\s+(?:everything|all)|emergency\s+stop|stop\s+all\s+now)\W*$", re.I)
 MUTE = re.compile(r"^\W*(?:please\s+)?(?:mute(?:\s+(?:yourself|the\s+mic(?:rophone)?))?|be\s+quiet|stop\s+listening)\W*$", re.I)
@@ -40,12 +41,24 @@ class SpokenGate:
     def offer(self, approval_id: int, kind: str, chat_id: int, said: str) -> bool:
         """Remember that this approval was read out. Returns False (and remembers nothing) if it may not be
         answered by voice."""
-        if kind not in SPOKEN_OK or self.stopped():
+        if kind not in SPOKEN_OK or self.stopped() or not self._host_ok(approval_id):
             return False
         with self._lock:
             self._open = {"id": int(approval_id), "kind": kind, "chat": int(chat_id), "at": self.clock(), "said": said}
         self.last_said = said
         return True
+
+    def _host_ok(self, approval_id: int) -> bool:
+        """A spoken yes may open only a page on a known site. Anything else (or anything unreadable) waits for the screen."""
+        from urllib.parse import urlparse
+
+        try:
+            url = str((self.services.store.approval(int(approval_id)).payload or {}).get("url") or "")
+            u = urlparse(url)
+            host = (u.hostname or "").lower()
+            return u.scheme == "https" and any(host == h or host.endswith("." + h) for h in SPOKEN_HOSTS)
+        except Exception:
+            return False
 
     def stopped(self) -> bool:
         ks = getattr(self.services, "killswitch", None)

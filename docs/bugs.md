@@ -5,6 +5,12 @@ Every bug found and fixed, newest first, so the count is always exact. Add a lin
 
 **Total fixed: 338** on the M10 branch (as of 26 December 2026: 333 + the 5 below; the speed thread's 334–339 are on its own branch, so the total after both merge is 344, and the skills thread takes 390–394). M5 accounts for 28 of them (171–198); see `docs/reports/M5_REPORT.md`. M6 accounts for 39 (199–237); see `docs/reports/M6_REPORT.md`. M7 accounts for 61 (238–298) plus 7 from its closing audit and review (319–323, 331, 332). M8 accounts for 20 (299–318). M9 accounts for 8 (324–330, 333).
 
+## 26 December 2026, M10 audit (Opus-side reviewer), numbers 350 and up
+
+| # | Bug | Fixed by |
+|---|---|---|
+| 350 | A spoken "yes" could open any website or any file the AI had picked, so audio from a video could say "open this page ... yes" | `voice/act.py` (a spoken yes now opens only a YouTube, GitHub or Wikipedia page over https; files wait for the screen) |
+
 ## 26 December 2026, M10 (autonomy), numbers 340 and up
 | # | Bug | Fixed by |
 |---|---|---|

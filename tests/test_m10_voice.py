@@ -37,7 +37,7 @@ def w(tmp_home):
 
 
 def ask(w, kind="open_link", chat=None):
-    res = w.ap.ask(kind, f"Open {kind}", {"x": 1}, keys=("a", "b"), chat_id=chat or w.chat)
+    res = w.ap.ask(kind, f"Open {kind}", {"x": 1, "url": "https://www.youtube.com/watch?v=abc"}, keys=("a", "b"), chat_id=chat or w.chat)
     assert res[0] == "waiting"
     return res[1]
 
