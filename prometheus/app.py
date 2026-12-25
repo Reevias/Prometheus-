@@ -184,6 +184,12 @@ class Services:
                                                                     "answer": str(getattr(outcome, "answer", ""))[:300]})
                     except Exception:
                         pass
+                    helper = getattr(self, "helper", None)
+                    if helper is not None and helper.active():        # a finished or failed granted run is worth a notice
+                        ok = getattr(outcome, "status", "") == "done"
+                        line = f"Your automation “{grant.name or 'automation'}” " + ("finished." if ok else "couldn't finish.")
+                        if helper.offer("automation", line, 4 if ok else 7) == "send":
+                            self.notify("task", line)
 
         from prometheus.runtime import start_job, thread_of
 
