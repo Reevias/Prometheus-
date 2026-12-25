@@ -12,7 +12,9 @@ from pathlib import Path
 
 PAGE_CHARS = 8000
 SNAPSHOT_CHARS = 20000          # the most of the page's accessibility tree that goes to the model (about 5k tokens)
-REF = re.compile(r"e\d{1,6}")    # the short element ids Playwright's snapshot hands out; nothing else is ever used
+# the short element ids Playwright's snapshot hands out (e12, or f1e12 once the browser has moved to another page);
+# nothing else is ever used
+REF = re.compile(r"(?:f\d{1,6})?e\d{1,6}")
 # what an element really is, for the click rules (same for a label or an id)
 ELEMENT_INFO = ("e => ({name: (e.innerText || e.value || e.getAttribute('aria-label') || '').trim(), "
                 "tag: e.tagName.toLowerCase(), type: (e.getAttribute('type') || '').toLowerCase(), "
@@ -223,7 +225,7 @@ class BrowserSession:
             except Exception:
                 is_password = True
             return f"{m.group(1)}: [hidden]" if is_password else m.group(0)
-        return re.sub(r"^(\s*- \w+ [^\n]*\[ref=(e\d+)\][^\n:]*): [^\n]+$", hide, tree, flags=re.M)
+        return re.sub(r"^(\s*- \w+ [^\n]*\[ref=([\w-]+)\][^\n:]*): [^\n]+$", hide, tree, flags=re.M)
 
     @staticmethod
     def _by_ref(page, ref: str):
