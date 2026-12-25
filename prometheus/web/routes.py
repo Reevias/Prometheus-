@@ -108,7 +108,20 @@ def register_routes(app: FastAPI, services: Services) -> None:
     def home(request: Request):
         # one look everywhere (M2.4): phones get the same screens, laid out for a small screen
         from prometheus.services.ui_state import QUICK_ICONS, quick_actions
-        return shell(request, "v3/home.html", "home", quick=quick_actions(services.settings), quick_icons=QUICK_ICONS)
+        from prometheus import away
+
+        try:
+            gone = away.items(services.store, 6)
+        except Exception:
+            gone = []
+        return shell(request, "v3/home.html", "home", quick=quick_actions(services.settings), quick_icons=QUICK_ICONS, away=gone)
+
+    @app.post("/api/v3/away/seen")
+    def away_seen():
+        from prometheus import away
+
+        away.mark_seen(services.store)
+        return {"ok": True}
 
     @app.get("/v3")
     def v3_home():

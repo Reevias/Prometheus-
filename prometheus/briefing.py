@@ -178,6 +178,14 @@ def build(services, kind: str = "morning", http: httpx.Client | None = None) -> 
         did = _done_today(services)
         parts.append("**What I did today**\n" + "\n".join(f"- {d}" for d in did) if did
                      else "**What I did today**: nothing you asked for.")
+        try:
+            from prometheus import away
+
+            lines = away.evening_lines(services.store)
+            if lines:
+                parts.append("**While you were away** (what your automations did by themselves)\n" + "\n".join(f"- {l}" for l in lines))
+        except Exception:
+            pass
     return "\n\n".join(parts)
 
 
