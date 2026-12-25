@@ -111,7 +111,7 @@ def register_routes(app: FastAPI, services: Services) -> None:
         from prometheus import away
 
         try:
-            gone = away.items(services.store, 6)
+            gone = away.items(services.store, 6) + away.held_items(services)
         except Exception:
             gone = []
         return shell(request, "v3/home.html", "home", quick=quick_actions(services.settings), quick_icons=QUICK_ICONS, away=gone)
@@ -121,6 +121,9 @@ def register_routes(app: FastAPI, services: Services) -> None:
         from prometheus import away
 
         away.mark_seen(services.store)
+        h = getattr(services, "helper", None)
+        if h is not None and h.active():
+            h.take_held()
         return {"ok": True}
 
     @app.get("/v3")

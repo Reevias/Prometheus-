@@ -55,6 +55,14 @@ def items(store, limit: int = 30) -> list[dict]:
     return out
 
 
+def held_items(services) -> list[dict]:
+    """Notices the proactive helper kept quiet (quiet hours, daily limit), most important first."""
+    helper = getattr(services, "helper", None)
+    if helper is None or not helper.active():
+        return []
+    return [{"id": 0, "at": h.get("at", 0), "kind": "held", "text": h["text"], "task": 0, "rule": 0} for h in helper.held()[:6]]
+
+
 def mark_seen(store) -> None:
     row = store._rows("SELECT MAX(id) AS m FROM audit_log")
     store.kv_set(KEY, int(row[0]["m"] or 0) if row else 0)

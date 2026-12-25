@@ -182,6 +182,9 @@ def build(services, kind: str = "morning", http: httpx.Client | None = None) -> 
             from prometheus import away
 
             lines = away.evening_lines(services.store)
+            helper = getattr(services, "helper", None)
+            if helper is not None and helper.active():
+                lines += [h["text"] for h in helper.take_held()[:8]]
             if lines:
                 parts.append("**While you were away** (what your automations did by themselves)\n" + "\n".join(f"- {l}" for l in lines))
         except Exception:

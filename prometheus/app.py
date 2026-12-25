@@ -62,6 +62,7 @@ class Services:
     daily: object = None
     reminders: object = None
     watchers: object = None
+    helper: object = None
     briefing: object = None
     file_index: object = None
     clips: object = None
@@ -635,6 +636,10 @@ def build_services(settings: Settings, providers: dict[str, Provider] | None = N
         _lp = _Laptop()
     else:
         _lp = None
+    from prometheus.helper import Helper
+
+    services.helper = Helper(services)
+    killswitch.on_stop(services.helper.on_stop)         # STOP ALL drops queued notices and cuts speech (M10 10.3)
     services.watchers = Watchers(services, laptop=_lp, notify=lambda text: services.notify("alert", text))
     services.laptop = _lp
     services.browser = browser_agent.SESSION
