@@ -83,7 +83,23 @@ def setup_local(job_store) -> Runtimes:
 def start_job(kind: str, title: str, func: Callable, args: tuple = (), kwargs: dict | None = None,
               parent_id: int | None = None, payload: dict | None = None, name: str | None = None,
               service: bool = False, runtime: str = "local", approval: str | None = None):
-    """Start a job through the app's runtimes (the laptop unless moved with the owner's yes)."""
+    """Start a job through the app's runtimes (the laptop unless moved with the owner's yes).
+
+    M10: a job started inside an automation's grant (or any task) keeps the grant and the "who started this" with it.
+    A new thread starts with an empty context, so without this a nested job would run outside the grant."""
+    from prometheus.safety import grants as _grants
+
+    g, o = _grants.GRANT.get(), _grants.ORIGIN.get()
+    if (g is not None or o) and callable(func):
+        inner = func
+
+        def func(*a, **k):                                                    # noqa: E306
+            gt, ot = _grants.GRANT.set(g), _grants.ORIGIN.set(o)
+            try:
+                return inner(*a, **k)
+            finally:
+                _grants.GRANT.reset(gt)
+                _grants.ORIGIN.reset(ot)
     return get_runtimes().start(JobSpec(kind, title, func=func, args=args, kwargs=kwargs or {}, payload=payload,
                                         parent_id=parent_id, name=name, service=service, runtime=runtime,
                                         approval=approval))

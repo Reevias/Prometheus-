@@ -52,11 +52,12 @@
       <dl class="facts auto-facts">
         <dt>Waits for</dt><dd>{{ r.event_label }}{% if r.folder %}<br><span class="muted">{{ r.folder }}</span>{% endif %}</dd>
         <dt>Then</dt><dd>{{ r.action_label }}: {{ r.text }}</dd>
-        {% if r.action == "do" %}<dt>Asks first</dt><dd>{{ "Yes, on Approvals" if r.ask_first else "No (risky steps still ask)" }}</dd>{% endif %}
+        {% if r.action == "do" %}<dt>Asks first</dt><dd>{% if r.ask_first %}Yes, on Approvals{% elif r.grant and r.grant.has %}Not inside its grant: {{ r.grant.tools|join(", ") }} · {{ r.grant.days_left }} days left{% else %}Yes: it has no grant{% if r.grant and r.grant.reason %} ({{ r.grant.reason }}){% endif %}{% endif %}</dd>{% endif %}
         <dt>Last ran</dt><dd>{% if r.last_run %}{{ r.last_run|day }} {{ r.last_run|clock }} · {{ r.last_result }}{% else %}Not yet{% endif %}</dd>
       </dl>
       <div class="row-actions">
         <button type="button" data-api="/api/v3/automations/rules/{{ r.id }}/switch" {% if not r.enabled %}data-send='{"on": "1"}'{% endif %}>{{ "Pause" if r.enabled else "Switch on" }}</button>
+        {% if r.action == "do" %}<a class="btn" href="/v3/automations/rules/{{ r.id }}/grant">{{ "Change grant" if r.grant and r.grant.has else "Run by itself…" }}</a>{% endif %}
         {% if r.action == "do" %}<button type="button" data-api="/api/v3/automations/rules/{{ r.id }}/ask" {% if not r.ask_first %}data-send='{"on": "1"}'{% endif %}>{{ "Don't ask first" if r.ask_first else "Ask first" }}</button>{% endif %}
         <button type="button" data-api="/api/v3/automations/rules/{{ r.id }}/run" data-confirm="Run it now?">Run now</button>
         <button type="button" data-api="/api/v3/automations/rules/{{ r.id }}/edit" data-prompt="Change what it does" data-value="{{ r.text }}">Edit</button>
