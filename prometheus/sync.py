@@ -17,6 +17,8 @@ import secrets
 import threading
 import time
 
+from prometheus import netclient
+
 TOKEN_KEY = "SYNC_TOKEN"
 PRIVATE_NOTE = "(made from your private files on the laptop: open it there to read it)"
 EVERY = 600
@@ -481,7 +483,9 @@ class SyncClock:
             return ""
         since = float(store.kv_get("sync_since", 0) or 0)
         started = self.clock()
-        http = self.http or httpx.Client(timeout=60)
+        if self.http is None:
+            self.http = netclient.client(timeout=60)     # kept: a new one each round reconnected every time
+        http = self.http
         try:
             resp = http.post(f"{url}/api/sync", json={"since": since, "data": export(store, since)},
                              headers={"Authorization": f"Bearer {token(create=False)}"})

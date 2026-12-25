@@ -42,7 +42,10 @@ class Sessions:
     def create(self) -> tuple[str, str]:
         sid, csrf = secrets.token_urlsafe(32), secrets.token_urlsafe(32)
         with self._lock:
-            self._items[sid] = (csrf, time.time() + SESSION_SECONDS)
+            now = time.time()      # logins that ran out are dropped here; before, they stayed until the app closed
+            for old in [k for k, (_, ends) in self._items.items() if ends < now]:
+                del self._items[old]
+            self._items[sid] = (csrf, now + SESSION_SECONDS)
         return sid, csrf
 
     def get(self, sid: str | None) -> str | None:
@@ -75,6 +78,8 @@ class LoginLimiter:
         """Count a login attempt *before* the slow password check. False = too many tries."""
         now = time.time()
         with self._lock:
+            for old in [k for k, ts in self._failures.items() if not ts or now - ts[-1] >= FAILURE_WINDOW]:
+                del self._failures[old]     # addresses that stopped trying are forgotten
             recent = [t for t in self._failures.get(client, []) if now - t < FAILURE_WINDOW]
             if len(recent) >= MAX_FAILURES:
                 self._failures[client] = recent

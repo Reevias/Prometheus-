@@ -39,6 +39,8 @@ from urllib.parse import quote
 
 import httpx
 
+from prometheus import netclient
+
 API = "https://api.github.com"
 LIBRARY_NAME = "prometheus-skills"
 TOKEN_NAME = "SKILLS_LIBRARY_TOKEN"
@@ -137,7 +139,7 @@ class Library:
     # -- talking to GitHub ------------------------------------------------------------------------------------------
     def _client(self) -> httpx.Client:
         if self._http is None:
-            self._http = httpx.Client(timeout=20.0, follow_redirects=False)
+            self._http = netclient.client(timeout=20.0, follow_redirects=False)
         return self._http
 
     def _headers(self, raw: bool = False) -> dict:

@@ -12,7 +12,12 @@ from pathlib import Path
 
 PAGE_CHARS = 8000
 SNAPSHOT_CHARS = 20000          # the most of the page's accessibility tree that goes to the model (about 5k tokens)
-REF = re.compile(r"e\d{1,6}")    # the short element ids Playwright's snapshot hands out; nothing else is ever used
+# the short element ids Playwright's snapshot hands out (e12, or f1e12 once the browser has moved to another page);
+# nothing else is ever used
+REF = re.compile(r"(?:f\d{1,6})?e\d{1,6}")
+# a wrapper with no name, no text and nothing to click: only its id. It says nothing to the model (idea from
+# browser-use's "ultrafast" mode: send what can be read or used). Its children stay, indented as before.
+EMPTY_WRAPPER = re.compile(r"^[ \t]*- generic(?: \[active\])? \[ref=(?:f\d+)?e\d+\]:?\n", re.M)
 # what an element really is, for the click rules (same for a label or an id)
 ELEMENT_INFO = ("e => ({name: (e.innerText || e.value || e.getAttribute('aria-label') || '').trim(), "
                 "tag: e.tagName.toLowerCase(), type: (e.getAttribute('type') || '').toLowerCase(), "
@@ -205,7 +210,7 @@ class BrowserSession:
                 tree = page.locator("body").aria_snapshot(mode="ai", timeout=15000)
             except TypeError as e:
                 raise BrowserError("Page snapshots need a newer Playwright. Run:  pip install -U playwright") from e
-            tree = self._hide_passwords(page, tree)
+            tree = EMPTY_WRAPPER.sub("", self._hide_passwords(page, tree) + "\n").rstrip("\n")
             cut = len(tree) > SNAPSHOT_CHARS
             if cut:
                 tree = tree[:SNAPSHOT_CHARS].rsplit("\n", 1)[0]
@@ -223,7 +228,7 @@ class BrowserSession:
             except Exception:
                 is_password = True
             return f"{m.group(1)}: [hidden]" if is_password else m.group(0)
-        return re.sub(r"^(\s*- \w+ [^\n]*\[ref=(e\d+)\][^\n:]*): [^\n]+$", hide, tree, flags=re.M)
+        return re.sub(r"^(\s*- \w+ [^\n]*\[ref=([\w-]+)\][^\n:]*): [^\n]+$", hide, tree, flags=re.M)
 
     @staticmethod
     def _by_ref(page, ref: str):

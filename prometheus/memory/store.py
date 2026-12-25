@@ -59,6 +59,13 @@ CREATE TABLE IF NOT EXISTS lessons (id INTEGER PRIMARY KEY, text TEXT NOT NULL, 
     created REAL NOT NULL, learned INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS chunk_vectors (chunk_id INTEGER PRIMARY KEY, model TEXT NOT NULL, vec BLOB NOT NULL);
+-- speed: without these, opening a chat or the Tasks page read every message or step ever saved
+CREATE INDEX IF NOT EXISTS messages_chat ON messages (chat_id, created);
+CREATE INDEX IF NOT EXISTS steps_task ON steps (task_id);
+CREATE INDEX IF NOT EXISTS tasks_chat ON tasks (chat_id);
+CREATE INDEX IF NOT EXISTS agent_notes_task ON agent_notes (task_id);
+CREATE INDEX IF NOT EXISTS chat_notes_chat ON chat_notes (chat_id);
+CREATE INDEX IF NOT EXISTS costs_created ON costs (created);
 """
 
 # The search index matches word forms ("taxes" finds "tax") through the porter stemmer.

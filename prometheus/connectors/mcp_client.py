@@ -15,6 +15,8 @@ import threading
 
 import httpx
 
+from prometheus import netclient
+
 PROTOCOL = "2025-06-18"
 CLIENT = {"name": "prometheus", "version": "1.4"}
 CALL_TIMEOUT = 120
@@ -144,7 +146,7 @@ class HttpServer:
         if parts is None or not (local or (parts.scheme == "https" and parts.hostname)):
             raise MCPError("Use an https:// address (or a local http://127.0.0.1 one).")
         self.url, self.token = url, token
-        self.http = http or httpx.Client(timeout=CALL_TIMEOUT)
+        self.http = http or netclient.client(timeout=CALL_TIMEOUT)
         self.session = ""
         self._id = 0
 

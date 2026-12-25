@@ -39,6 +39,9 @@ class ProjectError(ValueError):
 
 
 def ready(store) -> None:
+    """Makes the project tables once per open database (every project call used to do it again)."""
+    if getattr(store, "_projects_ready", False):
+        return
     with store._lock:
         store._db.executescript(SCHEMA)
         if "project_id" not in {r["name"] for r in store._db.execute("PRAGMA table_info(chats)")}:
@@ -51,6 +54,7 @@ def ready(store) -> None:
         for r in store._db.execute("SELECT id FROM projects WHERE uid = ''").fetchall():
             store._db.execute("UPDATE projects SET uid = ? WHERE id = ?", (uuid.uuid4().hex, r["id"]))
         store._db.commit()
+        store._projects_ready = True
 
 
 def safe_name(name: str) -> str:
@@ -346,6 +350,13 @@ def last_activity(store, project_id: int) -> float:
     rows = store._rows("SELECT MAX(m.created) AS t FROM messages m JOIN chats c ON c.id = m.chat_id WHERE c.project_id = ?",
                        (project_id,))
     return float(rows[0]["t"] or 0.0) if rows else 0.0
+
+
+def last_activities(store) -> dict[int, float]:
+    """last_activity for every project in one question to the database (the sidebar asked once per project)."""
+    rows = store._rows("SELECT c.project_id AS p, MAX(m.created) AS t FROM chats c JOIN messages m ON m.chat_id = c.id "
+                       "GROUP BY c.project_id")
+    return {r["p"]: float(r["t"] or 0.0) for r in rows}
 
 
 def files(project: dict, limit: int = 300, policy=None) -> list[dict]:

@@ -1,5 +1,8 @@
 # Changelog
 
+## Speed and leak pass (26 Dec, on its own branch; not merged, not released)
+- Uses less memory (108 → 83 MB idle), opens long histories much faster, and no longer keeps old logins in memory. Two browser agent fixes: password boxes stay hidden and element ids work after moving to another page (bugs 334–337). Numbers: `docs/m9/SPEED_RESULTS.md`. Linux sandbox only; NOT VERIFIED on the laptop.
+
 ## Prometheus 3.0, M9 (on branch claude/m9-evaluation-release, draft PR #4; not merged, not released)
 - **Laptop run (23 Dec):** results are in `docs/m9/results/`. Fix: a slow `git` no longer stops first start (bug 333).
 - **Health check (M9 9.1):** `prometheus health` and System → Health check the database, the activity record, password, keys (names only), AIs, Ollama, meaning search, disk space, stuck tasks, Stop all, background workers, the cloud copy and the phone. Each line is OK / needs a look / broken / couldn't check, with what to do. A part it can't read never says OK. `prometheus health --online` also asks the cloud copy.

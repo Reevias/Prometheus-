@@ -20,6 +20,8 @@ from pathlib import Path
 
 import httpx
 
+from prometheus import netclient
+
 from prometheus.agents.base import has_untrusted
 
 TRENDING = "https://github.com/trending?since=daily"
@@ -250,7 +252,7 @@ Added from GitHub trending on {time.strftime('%Y-%m-%d')} after the owner approv
 class RepoOfTheDay:
     def __init__(self, services, http: httpx.Client | None = None):
         self.services = services
-        self.http = http or httpx.Client(timeout=30.0, follow_redirects=True, headers={"User-Agent": USER_AGENT})
+        self.http = http or netclient.client(timeout=30.0, follow_redirects=True, headers={"User-Agent": USER_AGENT})
 
     def seen(self) -> set[str]:
         return {s.lower() for s in self.services.store.kv_get("repo_of_day_seen", [])}

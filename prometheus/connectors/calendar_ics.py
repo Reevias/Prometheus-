@@ -10,6 +10,8 @@ from datetime import date, datetime, timedelta, timezone
 
 import httpx
 
+from prometheus import netclient
+
 DAYS = {"MO": 0, "TU": 1, "WE": 2, "TH": 3, "FR": 4, "SA": 5, "SU": 6}
 MAX_REPEATS = 800
 
@@ -144,7 +146,9 @@ def fetch(url: str, http: httpx.Client | None = None) -> list[dict]:
     if not re.match(r"^(https|webcal)://", url or ""):
         raise CalendarError("The calendar link should start with https:// (or webcal://).")
     url = "https://" + url.split("://", 1)[1]
-    http = http or httpx.Client(timeout=30.0, follow_redirects=True)
+    if http is None:                       # our own client is closed when done
+        with netclient.client(timeout=30.0, follow_redirects=True) as own:
+            return fetch(url, own)
     try:
         resp = http.get(url)
         resp.raise_for_status()

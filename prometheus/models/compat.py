@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import httpx
 
+from prometheus import netclient
+
 from prometheus.catalog import ProviderInfo, model_order
 from prometheus.config import get_secret
 from prometheus.models.base import ProviderUnavailable, Reply
@@ -31,7 +33,7 @@ class OpenAICompatProvider:
         self.choices = model_order(info.models, info.name)
         self.model = model or (self.choices[0] if self.choices else (info.models[0] if info.models else ""))
         self.enabled = enabled
-        self.http = http or httpx.Client(timeout=httpx.Timeout(180.0, connect=10.0))
+        self.http = http or netclient.client(timeout=httpx.Timeout(180.0, connect=10.0))
 
     def _key(self) -> str | None:
         return get_secret(self.info.key_name)

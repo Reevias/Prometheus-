@@ -3,7 +3,16 @@
 Every bug found and fixed, newest first, so the count is always exact. Add a line for each new one.
 
 
-**Total fixed: 333** (as of 23 December 2026). M5 accounts for 28 of them (171–198); see `docs/reports/M5_REPORT.md`. M6 accounts for 39 (199–237); see `docs/reports/M6_REPORT.md`. M7 accounts for 61 (238–298) plus 7 from its closing audit and review (319–323, 331, 332). M8 accounts for 20 (299–318). M9 accounts for 8 (324–330, 333).
+**Total fixed: 337** (as of 26 December 2026). The speed pass of 26 December accounts for 4 (334–337). M5 accounts for 28 of them (171–198); see `docs/reports/M5_REPORT.md`. M6 accounts for 39 (199–237); see `docs/reports/M6_REPORT.md`. M7 accounts for 61 (238–298) plus 7 from its closing audit and review (319–323, 331, 332). M8 accounts for 20 (299–318). M9 accounts for 8 (324–330, 333).
+
+## 26 December 2026, speed and leak pass
+
+| # | Bug | Fixed by |
+|---|---|---|
+| 337 | Logins that had run out, and old failed-login addresses, stayed in memory until Prometheus closed | `auth.py` |
+| 336 | Opening a chat or the Tasks page read every message or step ever saved, so both got slower as history grew | `memory/store.py` (indexes) |
+| 335 | After the browser moved to another page, clicking, typing or choosing by element id was refused (the ids there look like `f1e4`) | `connectors/browser.py` |
+| 334 | After the browser moved to another page, a page snapshot could include what was in a password box | `connectors/browser.py` |
 
 ## 23 December 2026, M9 laptop run
 

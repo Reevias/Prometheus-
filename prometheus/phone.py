@@ -14,6 +14,8 @@ import threading
 import time
 from pathlib import Path
 
+from prometheus import netclient
+
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS push_subs (endpoint TEXT PRIMARY KEY, data TEXT NOT NULL, created REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS laptop_queue (id INTEGER PRIMARY KEY, chat_title TEXT NOT NULL, text TEXT NOT NULL,
@@ -183,7 +185,9 @@ class LaptopJobs:
         key = sync.token(create=False)
         if not url or not key:
             return 0
-        http = self.http or httpx.Client(timeout=20)
+        if self.http is None:
+            self.http = netclient.client(timeout=20)     # kept: a new one every 30 s reconnected every time
+        http = self.http
         try:
             resp = http.post(f"{url}/api/laptop-jobs", headers={"Authorization": f"Bearer {key}"})
             jobs = resp.json().get("jobs", []) if resp.status_code == 200 else []

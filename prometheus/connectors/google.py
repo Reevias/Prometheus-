@@ -14,6 +14,8 @@ from urllib.parse import urlencode
 
 import httpx
 
+from prometheus import netclient
+
 from prometheus.config import get_secret, set_secret
 
 AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth"
@@ -55,7 +57,9 @@ def start_sign_in(redirect_uri: str) -> tuple[str, dict]:
 
 def finish_sign_in(code: str, pending: dict, http: httpx.Client | None = None) -> None:
     cid, csecret = client()
-    http = http or httpx.Client(timeout=30.0)
+    if http is None:
+        with netclient.client(timeout=30.0) as own:
+            return finish_sign_in(code, pending, own)
     resp = http.post(TOKEN_URL, data={"code": code, "client_id": cid, "client_secret": csecret,
                                       "redirect_uri": pending["redirect_uri"], "grant_type": "authorization_code",
                                       "code_verifier": pending["verifier"]})
@@ -70,7 +74,7 @@ def finish_sign_in(code: str, pending: dict, http: httpx.Client | None = None) -
 
 class Google:
     def __init__(self, http: httpx.Client | None = None):
-        self.http = http or httpx.Client(timeout=30.0)
+        self.http = http or netclient.client(timeout=30.0)
         self._access, self._until = "", 0.0
 
     def _token(self) -> str:

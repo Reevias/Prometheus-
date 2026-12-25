@@ -13,6 +13,8 @@ from datetime import datetime, timedelta
 
 import httpx
 
+from prometheus import netclient
+
 CHAT = "Daily briefing"
 CHECK_EVERY = 120
 NEWSLETTER = re.compile(r"no-?reply|newsletter|notifications?@|news@|marketing|promo|mailer|digest|updates?@|info@",
@@ -31,7 +33,9 @@ def _at(now: float, hhmm: str) -> float:
 
 def weather(services, http: httpx.Client | None = None, day_offset: int = 0) -> str:
     """'Delhi: 24–31°C, light rain (60% chance)' or '' if it can't tell where or the service is down."""
-    http = http or httpx.Client(timeout=15.0)
+    if http is None:                       # our own client is closed when done
+        with netclient.client(timeout=15.0) as own:
+            return weather(services, own, day_offset)
     s = services.settings
     lat = lon = None
     place = (s.weather_place or "").strip()
