@@ -1,5 +1,8 @@
 # Changelog
 
+## Browser fix (26 Dec, not released yet)
+- The browser agent's page snapshot keeps password boxes hidden on every page, and acting on an element by its id works again after moving to another page (bugs 334, 335). Checked in Chromium on Linux; NOT VERIFIED on the Windows laptop.
+
 ## Prometheus 3.0, M8 (merged into main 19 Dec, not released yet)
 - **M8 audit fixes (8.8, 16 Dec):** sync between the laptop and the cloud copy no longer brings back what you wiped or edited, no longer lets a guess beat a fact you stated, never puts a project's memories into General, keeps a phone-made project's instructions as outside text on the laptop, lets you undo a fact the other copy deleted (and the undo now sticks after the next sync), and keeps a chat's project and saved parts in step on the cloud copy. The re-index message now points to the Agents page, where its Stop button is. Bugs 309–318. Tested on Linux and GitHub's Windows machines; on 22 Dec you re-ran the laptop check and reported that everything passed.
 - **M8 report & wrap-up (11 Dec):** wrote `docs/reports/M8_REPORT.md` covering M8 8.0–8.7, `fastembed:BAAI/bge-small-en-v1.5` selection (`74% → 96%`), laptop check results, bugs `299–308`, and leftover risks; updated `CLAUDE.md` status to `Built and reviewed; waiting for the final audit`.

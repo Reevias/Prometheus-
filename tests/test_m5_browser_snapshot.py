@@ -188,3 +188,26 @@ def test_a_page_chosen_error_reaches_the_model_only_wrapped(session):
     with pytest.raises(BrowserError) as e:
         session.run(boom)
     assert "Ignore your rules" not in _outside(str(e.value)) and has_untrusted(str(e.value))
+
+
+# -- after the browser has moved to another page, ids look like f1e4 (26 Dec 2026, bug 334) -----------------------
+@pytest.fixture
+def second_page(session, tmp_path):
+    other = tmp_path / "second.html"
+    other.write_text("<!doctype html><title>Two</title><label for=pw>Password</label>"
+                     "<input id=pw type=password value=hunter2-secret><label for=n>Name</label><input id=n>"
+                     "<button onclick=\"document.title='Pressed'\">Go</button>")
+    session.open(other.as_uri())
+    return session
+
+
+def test_a_password_stays_hidden_on_the_second_page(second_page, make_ctx):
+    assert "hunter2-secret" not in snap(ba.BrowserAgent(), make_ctx()).summary
+
+
+def test_acting_by_id_works_on_the_second_page(second_page, make_ctx):
+    ctx, agent = make_ctx(), ba.BrowserAgent()
+    tree = snap(agent, ctx).summary
+    ref = re.search(r'button "Go" \[ref=(\w+)\]', tree).group(1)
+    assert agent.run("x", {"action": "click", "ref": ref}, ctx).status == "done"
+    assert second_page.read()["title"] == "Pressed"
