@@ -2,7 +2,14 @@
 
 Every bug found and fixed, newest first, so the count is always exact. Add a line for each new one.
 
-**Total fixed: 325 on this branch** (as of 23 December 2026); 332 once merged with M9's 324–330. M5 accounts for 28 of them (171–198); see `docs/reports/M5_REPORT.md`. M6 accounts for 39 (199–237); see `docs/reports/M6_REPORT.md`. M7 accounts for 61 (238–298). M8 accounts for 20 (299–318). The M7 closing audit (7.8) accounts for 5 (319–323).
+**Total fixed: 327 on this branch** (as of 25 December 2026); 334 once merged with M9's 324–330. M5 accounts for 28 of them (171–198); see `docs/reports/M5_REPORT.md`. M6 accounts for 39 (199–237); see `docs/reports/M6_REPORT.md`. M7 accounts for 61 (238–298). M8 accounts for 20 (299–318). The M7 closing audit (7.8) accounts for 5 (319–323).
+
+## 25 December 2026, skills library (390–391)
+
+| # | Bug | Fixed by |
+|---|---|---|
+| 391 | A skill from your skills library showed an empty guide on the Skills page, and Test said "the guide has no text" | `skillbook.py`, `repos/library.py` (the downloaded guide is shown; before that it says it isn't downloaded yet) |
+| 390 | With GitHub unreachable, a task step failed just because the planner had attached a library skill that wasn't downloaded yet, even for jobs that don't use guides (finding a file) | `orchestrator/planner.py` (the step runs without the guide) |
 
 ## 22–23 December 2026, M7 closing audit (7.8) fixes
 

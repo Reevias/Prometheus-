@@ -105,9 +105,12 @@ def _valid_entry(e) -> dict | None:
         return None
     if len({p.lower() for p in files}) != len(files):          # Windows ignores case: no clashing names
         return None
-    commit = e.get("commit")
-    return {"name": name, "description": " ".join(desc.split())[:300], "version": version,
-            "commit": commit if isinstance(commit, str) and len(commit) <= 64 else "", "files": dict(files)}
+    commit, category = e.get("commit"), e.get("category")
+    out = {"name": name, "description": " ".join(desc.split())[:300], "version": version,
+           "commit": commit if isinstance(commit, str) and len(commit) <= 64 else "", "files": dict(files)}
+    if isinstance(category, str) and category.strip():
+        out["category"] = " ".join(category.split())[:40]     # the group it shows under on the Skills page
+    return out
 
 
 def _atomic_json(path: Path, data) -> None:
@@ -269,6 +272,15 @@ class Library:
             return all(_file_sha(found[rel]) == sha for rel, sha in entry["files"].items())
         except OSError:
             return False
+
+    def cached(self, name: str) -> Path | None:
+        """The skill's folder if a checked copy is already here. Never downloads."""
+        entry = self.entry(name)
+        if entry is None:
+            return None
+        folder = self.cache / f"{name}@{entry['version']}"
+        with self._lock:
+            return folder if self._cached_ok(folder, entry) else None
 
     def load(self, name: str) -> Path:
         """The skill's folder in the cache, downloading and checking it the first time."""
