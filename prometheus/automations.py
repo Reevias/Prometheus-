@@ -161,6 +161,13 @@ def run(services, r: dict, detail: dict | None = None, by_hand: bool = False) ->
 def _ask_first(services, r: dict, detail: dict, cid: int, why: str, because: str = "") -> str:
     """The ordinary "ask me first": the rule is read again when you say yes (an edit, pause or delete in the meantime
     counts); "task" is shown."""
+    try:                                   # one waiting question per automation: a flood of events can't pile up (M10 10.4)
+        for a in services.store.approvals():
+            if a.kind == APPROVAL_KIND and a.status == "pending" and int((a.payload or {}).get("rule") or 0) == r["id"]:
+                services.store.audit("automation", "ask_already_waiting", {"rule": r["id"]})
+                return "Already asked you first (see Approvals)."
+    except Exception:
+        pass
     summary = f"Run your automation “{r['name']}”? ({why})" + (f" It asks because {because}." if because else "")
     services.approvals.request(APPROVAL_KIND, summary,
                                {"rule": r["id"], "chat": cid, "task": task_text(r, detail),

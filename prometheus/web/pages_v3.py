@@ -2124,11 +2124,24 @@ def register_builder_pages(app: FastAPI, services, shell) -> None:
     def bad(text: str, code: int = 400):
         return JSONResponse({"error": text}, status_code=code)
 
+    def screen_only(request: Request):
+        """Making or changing an automation is something only you do, at this laptop's own screen (M10, never-alone):
+        not from the phone, the cloud copy, a task, or anything a page or file suggested."""
+        from prometheus.safety import grants as _g
+
+        if _g.ORIGIN.get() or _g.GRANT.get() is not None or not _g.local_request(request):
+            store.audit("user", "automation_change_refused", {"why": "not this laptop's own screen"})
+            return bad("Making or changing an automation has to be done at this laptop's own screen.", 403)
+        return None
+
     @app.post("/api/v3/automations/build")
-    def api_build(when: str = Form(""), at: str = Form(""), time_of_day: str = Form(""), repeat: str = Form(""),
+    def api_build(request: Request, when: str = Form(""), at: str = Form(""), time_of_day: str = Form(""), repeat: str = Form(""),
                   weekday: int = Form(0), event: str = Form(""), folder: str = Form(""), action: str = Form("do"),
                   text: str = Form(""), name: str = Form(""), ask_first: str = Form("1")):
         """Make an automation from the builder's four steps (When, What, Ask first, Name)."""
+        refused = screen_only(request)
+        if refused is not None:
+            return refused
         auto.ready(store)
         text = auto.clean(text)
         if not text:
@@ -2238,7 +2251,11 @@ def register_builder_pages(app: FastAPI, services, shell) -> None:
         return {"ok": True, "message": "On." if on else "Paused: it won't run until you switch it on."}
 
     @app.post("/api/v3/automations/rules/{rule_id}/ask")
-    def api_rule_ask(rule_id: int, on: str = Form("")):
+    def api_rule_ask(request: Request, rule_id: int, on: str = Form("")):
+        if not on:                                   # turning "ask first" OFF widens it: this laptop's screen only
+            refused = screen_only(request)
+            if refused is not None:
+                return refused
         if not auto.set_rule(store, rule_id, ask_first=1 if on else 0):
             return bad("It's gone.", 404)
         store.audit("user", "automation_ask_first", {"rule": rule_id, "on": bool(on)})      # M7 F4
@@ -2246,7 +2263,10 @@ def register_builder_pages(app: FastAPI, services, shell) -> None:
                 "It will run by itself only inside a grant you sign (Run by itself…); without one it still asks."}
 
     @app.post("/api/v3/automations/rules/{rule_id}/edit")
-    def api_rule_edit(rule_id: int, text: str = Form("")):
+    def api_rule_edit(request: Request, rule_id: int, text: str = Form("")):
+        refused = screen_only(request)
+        if refused is not None:
+            return refused
         text = auto.clean(text)
         if not text:
             return bad("It needs some words: delete it instead.")

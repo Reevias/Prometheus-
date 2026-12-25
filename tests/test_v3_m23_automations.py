@@ -94,7 +94,7 @@ def test_new_file_automation_fires_from_the_watcher(app_client, tmp_path):
     (inbox / "notes.pdf").write_bytes(b"%PDF")
     w.check_folders()
     # M10: without a signed grant it still asks (it no longer runs on a bare "don't ask first")
-    assert started == [] and len([a for a in st.big_approvals() if a.kind == auto.APPROVAL_KIND]) == 2
+    assert started == [] and len([a for a in st.big_approvals() if a.kind == auto.APPROVAL_KIND]) == 1      # one waiting question per automation (M10 10.4)
     from prometheus.safety import grants as G
 
     services.grants = G.Grants(st, G.MemorySigner())
