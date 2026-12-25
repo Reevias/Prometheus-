@@ -7,6 +7,12 @@ M8 reports. Nothing here is hidden to make the release look better. If a limit i
 **Tested where:** GitHub's Windows and Linux machines, a Linux box, and parts on the owner's laptop. A line saying
 **NOT VERIFIED** has never run on real hardware.
 
+## 0. M10 (autonomy), 26 Dec 2026, NOT VERIFIED on the laptop
+- **Grants only exist on Windows** (they are signed with a key in Credential Manager). On Linux or macOS every automation asks first.
+- **Nobody checks who is speaking (R-26).** A spoken yes can only open a link or a file you were just asked about. Audio from a video near the mic could answer such a question.
+- **The proactive helper and memory upkeep are off** until you switch them on in Settings → Features.
+- A grant covers one automation, 90 days at most. A rule edit ends it. Renewing is done at the screen with your password.
+
 ## 1. Things you should know before you trust it
 - **Updates install by themselves, with no signature and no yes (R-1).** Anyone who can push to your GitHub repository
   could get their code run on your laptop the next night. Protected only by: a stolen-token is the main way in, git hooks
