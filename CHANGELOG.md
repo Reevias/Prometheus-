@@ -1,5 +1,14 @@
 # Changelog
 
+## Prometheus 3.1 work, M10 (on branch claude/m10-autonomy, from the M9 branch; not merged, not released, version stays 2.3.0)
+- **Grants (10.1):** an automation can run by itself only inside a *grant* you sign at this laptop's screen with your password: which tools, which folders, how many runs a day (default 6, at most 24), for how long (default and most: 90 days). The grant is signed with a key in Windows Credential Manager; an edited, expired, copied or unsigned grant is refused and the automation asks first. On Linux and macOS there is no key, so grants don't exist and everything asks (NOT VERIFIED on your Windows laptop; the real-keystore test runs on GitHub's Windows). Never-alone tools (sending, deleting, running code, GitHub writes, settings, opening other files or sites…) can never be put in a grant. Making or changing an automation or a grant is this laptop's screen only (not the phone, voice, a task or anything a page suggested). Grants never sync or back up.
+- **While you were away (10.1):** a card on Home (only when something ran or is waiting) and lines in the evening wrap-up, read from the activity record.
+- **Voice that acts (10.2):** "stop everything" = Stop all, "mute" mutes, and one narrow spoken yes (opening a link or file you were just asked about, within a minute, read back, never while Stop all is on). Nobody checks who is speaking yet (R-26 is still your choice), so nothing risky can be answered by voice.
+- **Proactive helper (10.3, off until you switch it on):** at most 4 notices a day (phone included), none from 11 pm to 7 am, the rest wait for your summary. **Memory upkeep (off until you switch it on):** fades guesses, LINKS duplicate facts (deletes nothing, never changes what you said), fills in missing search vectors; only when the laptop is idle, a task isn't running and the battery is at least 30% or charging.
+- Quiet hours: Settings → Quiet hours (advanced). Deadlines, revision, money warnings and granted-automation results use the same 4-a-day path.
+- Two new switches in Settings → Features (both start off). Bugs 340–344. Attack tests in `tests/attacks/test_autonomy.py`.
+- Not done on purpose: 10.5 (your days of try-out) and 10.6 (audit, report, 3.1.0). See `docs/m10/OWNER_CHECKLIST.md`.
+
 ## Prometheus 3.0, M9 (on branch claude/m9-evaluation-release, draft PR #4; not merged, not released)
 - **Laptop run (23 Dec):** results are in `docs/m9/results/`. Fix: a slow `git` no longer stops first start (bug 333).
 - **Health check (M9 9.1):** `prometheus health` and System → Health check the database, the activity record, password, keys (names only), AIs, Ollama, meaning search, disk space, stuck tasks, Stop all, background workers, the cloud copy and the phone. Each line is OK / needs a look / broken / couldn't check, with what to do. A part it can't read never says OK. `prometheus health --online` also asks the cloud copy.

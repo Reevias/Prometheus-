@@ -1323,3 +1323,9 @@ dialog.pw-again .row { display: flex; gap: 8px; justify-content: flex-end; }
 .command .bar:focus-within { outline: 2px solid var(--amber); outline-offset: 3px; }
 .health-list { list-style: none; padding: 0; margin: 0 0 14px; display: grid; gap: 10px; }
 .health-list .svc { align-items: flex-start; }
+
+/* M10 10.1: "While you were away" on Home: only there when something ran by itself */
+.away { width: min(760px, 100%); margin-top: 22px; padding: 14px 18px; border: 1px solid rgb(var(--orange-rgb) / 0.35);
+        border-radius: 14px; background: var(--surface); color: var(--text); font-size: 14px; }
+.away ul { margin: 8px 0 10px; padding-left: 18px; }
+.away a { color: var(--orange); }

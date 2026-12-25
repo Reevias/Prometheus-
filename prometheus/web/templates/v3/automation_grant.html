@@ -1,0 +1,65 @@
+{% extends "v3/layout.html" %}
+{% block title %}Run by itself · Prometheus{% endblock %}
+{% block topbar %}<a class="crumb" href="/v3/automations">Automations</a><span class="muted">/</span><b>Run by itself</b>{% endblock %}
+{% block content %}
+<section class="page builder-page">
+  <h1>Let “{{ rule.name }}” run by itself</h1>
+  <p class="muted lead">Right now it asks you each time. Here you say exactly what it may do alone, where, how often and for how long. Anything else still asks you.</p>
+  {% if note %}<p class="muted"><b>{{ note }}</b></p>{% endif %}
+  {% if info.has %}
+  <div class="b-step"><b>Its grant now</b>
+    <p>May: {{ info.tools|join(", ") }}.{% if info.folders %} Folders: {{ info.folders|join("; ") }}.{% endif %}
+       Up to {{ info.runs_per_day }} runs a day ({{ info.runs_today }} so far). {{ info.days_left }} days left.</p>
+    <button type="button" class="danger" data-api="/api/v3/automations/rules/{{ rule.id }}/grant/end" data-confirm="Make it ask first again?">Make it ask first again</button>
+  </div>
+  {% elif info.reason %}<p class="muted">Today: it asks first ({{ info.reason }}).</p>{% endif %}
+  <form id="grant" class="builder">
+    <fieldset class="b-step">
+      <legend><span class="b-num">1</span> What may it do on its own?</legend>
+      {% for key, words in tools %}
+      <label class="b-choice"><input type="checkbox" name="tool" value="{{ key }}"{% if key in ("read_files", "web_search") %} checked{% endif %}><b>{{ words }}</b></label>
+      {% endfor %}
+      <p class="muted">It never uses a paid AI on its own.</p>
+    </fieldset>
+    <fieldset class="b-step">
+      <legend><span class="b-num">2</span> Where may it make, move or rename files?</legend>
+      <label>Folders (one per line) <textarea name="folders" rows="3" aria-label="Folders it may change, one per line" placeholder="e.g. C:\Users\you\Downloads">{{ rule.folder }}</textarea></label>
+      <p class="muted">Only these folders (and what is inside them). Leave it empty if it only reads and searches.</p>
+    </fieldset>
+    <fieldset class="b-step">
+      <legend><span class="b-num">3</span> How often and for how long?</legend>
+      <label>Runs a day, at most <input type="number" name="runs_per_day" min="1" max="{{ max_runs }}" value="{{ default_runs }}"></label>
+      <label>Days it stays allowed (then you renew it) <input type="number" name="days" min="1" max="{{ max_days }}" value="{{ max_days }}"></label>
+    </fieldset>
+    <fieldset class="b-step">
+      <legend><span class="b-num">4</span> Always asks you, whatever you tick</legend>
+      <ul>{% for w in never %}<li>{{ w }}</li>{% endfor %}</ul>
+      <p class="muted">Stop all and your project rules always win. You can end this at any time.</p>
+    </fieldset>
+    <fieldset class="b-step">
+      <legend><span class="b-num">5</span> Your password</legend>
+      <label>Type your password to allow it <input type="password" name="password" autocomplete="current-password" aria-label="Your password" required></label>
+      <p class="muted">This only works on this laptop's own screen, not from your phone or the cloud copy.</p>
+      <button type="submit" class="primary">Allow it</button> <span id="grant-msg" class="muted" role="status"></span>
+    </fieldset>
+  </form>
+</section>
+<script>
+(function () {
+  var f = document.getElementById("grant"), msg = document.getElementById("grant-msg");
+  f.addEventListener("submit", function (e) {
+    e.preventDefault();
+    var tools = Array.prototype.map.call(f.querySelectorAll("input[name=tool]:checked"), function (i) { return i.value; }).join(",");
+    var body = new FormData();
+    body.append("password", f.password.value); body.append("tools", tools); body.append("folders", f.folders.value);
+    body.append("runs_per_day", f.runs_per_day.value); body.append("days", f.days.value);
+    f.password.value = "";
+    fetch("/api/v3/automations/rules/{{ rule.id }}/grant", { method: "POST", body: body, credentials: "same-origin",
+      headers: { "X-CSRF-Token": document.body.dataset.csrf } })
+      .then(function (r) { return r.json(); })
+      .then(function (j) { msg.textContent = j.message || j.error || "Something went wrong."; if (j.ok) setTimeout(function () { location.href = "/v3/automations"; }, 1500); })
+      .catch(function () { msg.textContent = "Couldn't reach Prometheus."; });
+  });
+})();
+</script>
+{% endblock %}

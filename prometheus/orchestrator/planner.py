@@ -773,6 +773,12 @@ class Orchestrator:
                                     getattr(agent_cls, "accepts_private", True))
             agent = agent_cls()
             ctx = self.make_context(task_id, sid)
+            from prometheus.safety import grants as _grants
+
+            try:
+                _grants.gate_agent(agent_cls)          # M10: inside an automation's grant, every tool of the agent is covered
+            except _grants.OutsideGrant as e:
+                ctx.outside_grant(str(e))
             skill = self.skills.get(st.get("skill", "")) if self.skills and st.get("skill") else None
             ctx.skill = skill.body if skill else ""
             ctx.skill_source = skill.source if skill else "builtin"     # a guide from outside is fenced (M7 F23)

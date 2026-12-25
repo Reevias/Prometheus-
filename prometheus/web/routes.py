@@ -108,7 +108,23 @@ def register_routes(app: FastAPI, services: Services) -> None:
     def home(request: Request):
         # one look everywhere (M2.4): phones get the same screens, laid out for a small screen
         from prometheus.services.ui_state import QUICK_ICONS, quick_actions
-        return shell(request, "v3/home.html", "home", quick=quick_actions(services.settings), quick_icons=QUICK_ICONS)
+        from prometheus import away
+
+        try:
+            gone = away.items(services.store, 6) + away.held_items(services)
+        except Exception:
+            gone = []
+        return shell(request, "v3/home.html", "home", quick=quick_actions(services.settings), quick_icons=QUICK_ICONS, away=gone)
+
+    @app.post("/api/v3/away/seen")
+    def away_seen():
+        from prometheus import away
+
+        away.mark_seen(services.store)
+        h = getattr(services, "helper", None)
+        if h is not None and h.active():
+            h.take_held()
+        return {"ok": True}
 
     @app.get("/v3")
     def v3_home():
@@ -1980,6 +1996,19 @@ def register_routes(app: FastAPI, services: Services) -> None:
             setattr(s, name, name in on)
         save_settings(s)
         store.audit("user", "notifications", {"on": sorted(on)})
+        return settings_page(request, saved=True)
+
+    @app.post("/settings/quiet-hours", response_class=HTMLResponse)
+    def save_quiet_hours(request: Request, start: str = Form("23"), end: str = Form("7")):
+        try:
+            a, b = int(start), int(end)
+        except ValueError:
+            return settings_page(request, saved=False)
+        if not (0 <= a <= 23 and 0 <= b <= 23):
+            return settings_page(request, saved=False)
+        services.settings.helper_quiet_from, services.settings.helper_quiet_to = a, b
+        save_settings(services.settings)
+        store.audit("user", "quiet_hours", {"from": a, "to": b})
         return settings_page(request, saved=True)
 
     @app.post("/settings/safety-check", response_class=HTMLResponse)

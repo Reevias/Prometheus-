@@ -93,6 +93,13 @@ class DailyJobs:
             except Exception as e:
                 done.append(f"Memory tidy-up skipped: {type(e).__name__}")
         check()
+        try:
+            from prometheus.memory import upkeep
+
+            if upkeep.start(self.services) is not None:         # off by default; only when idle (M10 10.3)
+                done.append("Memory upkeep started.")
+        except Exception as e:
+            done.append(f"Memory upkeep skipped: {type(e).__name__}")
         if getattr(s, "repo_of_day", True):
             try:
                 from prometheus.repo_of_day import RepoOfTheDay

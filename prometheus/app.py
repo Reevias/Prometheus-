@@ -62,6 +62,7 @@ class Services:
     daily: object = None
     reminders: object = None
     watchers: object = None
+    helper: object = None
     briefing: object = None
     file_index: object = None
     clips: object = None
@@ -81,6 +82,7 @@ class Services:
     graphs: object = None            # task graphs (M5 5.2)
     remote: object = None            # control from the phone (M6 6.4b)
     runtime: object = None           # the runtimes every job starts through (M6 6.1)
+    grants: object = None            # signed grants for pre-approved automations (M10 10.1)
 
     def notify(self, kind: str, text: str) -> bool:
         """A Windows notification, if the owner wants this kind (Settings → Notifications). Every notification is
@@ -140,14 +142,23 @@ class Services:
             report_progress("")
         return ok
 
-    def start_task(self, chat_id: int, text: str, read_only: bool = False, typed: bool = False) -> threading.Thread:
+    def start_task(self, chat_id: int, text: str, read_only: bool = False, typed: bool = False, origin: str = "",
+                   grant=None) -> threading.Thread:
         """Run a task in the background so the browser can keep polling. read_only: only reading steps run.
-        typed: the owner typed this request themselves (only then are remembered "always" rules used: M7 A14)."""
+        typed: the owner typed this request themselves (only then are remembered "always" rules used: M7 A14).
+        origin: who started it ("chat", "voice", "automation", "goal", "phone", "cloud", "watcher", "job"; M10).
+        grant: the GrantContext of a pre-approved automation (M10 10.1): the task may only do what it covers, and uses
+        free or local AI only."""
         def work():
+            import contextlib
+
             from prometheus.jobs import limits
+            from prometheus.safety import grants as _grants
             from prometheus.safety.approvals import OWNER_TYPED
 
             OWNER_TYPED.set(bool(typed))
+            _grants.ORIGIN.set(origin or ("chat" if typed else "task"))
+            _grants.GRANT.set(grant)
 
             started, outcome = time.monotonic(), None
             self.running[chat_id] = True
@@ -155,13 +166,30 @@ class Services:
                 self.running.pop(chat_id, None)
                 return
             try:
-                outcome = (self.orchestrator.run(chat_id, text, read_only=True) if read_only
-                           else self.orchestrator.run(chat_id, text))
+                free = (self.orchestrator.router.free_only() if grant is not None and hasattr(self.orchestrator.router, "free_only")
+                        else contextlib.nullcontext())
+                with free:                      # a pre-approved automation never spends money
+                    outcome = (self.orchestrator.run(chat_id, text, read_only=True) if read_only
+                               else self.orchestrator.run(chat_id, text))
             finally:
                 limits.task_slots().release()
                 self.running.pop(chat_id, None)
             if outcome is not None:
                 self.after_task(outcome, text, time.monotonic() - started)
+                if grant is not None:
+                    try:
+                        self.store.audit("automation", "finished", {"rule": grant.rule_id, "grant": grant.grant_id,
+                                                                    "task": getattr(outcome, "task_id", 0),
+                                                                    "status": getattr(outcome, "status", ""),
+                                                                    "answer": str(getattr(outcome, "answer", ""))[:300]})
+                    except Exception:
+                        pass
+                    helper = getattr(self, "helper", None)
+                    if helper is not None and helper.active():        # a finished or failed granted run is worth a notice
+                        ok = getattr(outcome, "status", "") == "done"
+                        line = f"Your automation “{grant.name or 'automation'}” " + ("finished." if ok else "couldn't finish.")
+                        if helper.offer("automation", line, 4 if ok else 7) == "send":
+                            self.notify("task", line)
 
         from prometheus.runtime import start_job, thread_of
 
@@ -600,6 +628,9 @@ def build_services(settings: Settings, providers: dict[str, Provider] | None = N
     _projects.empty_old_trash(store)              # projects in the trash for over 30 days (records only; files stay)
     orchestrator.project_context = lambda chat_id: _projects.context(store, chat_id)
     approvals.register(_automations.APPROVAL_KIND, lambda payload: _automations.approved(services, payload))
+    from prometheus.safety.grants import Grants as _Grants
+
+    services.grants = _Grants(store)
     services.reminders = ReminderClock(services, notify=_notify)
     import sys as _sys
 
@@ -611,6 +642,10 @@ def build_services(settings: Settings, providers: dict[str, Provider] | None = N
         _lp = _Laptop()
     else:
         _lp = None
+    from prometheus.helper import Helper
+
+    services.helper = Helper(services)
+    killswitch.on_stop(services.helper.on_stop)         # STOP ALL drops queued notices and cuts speech (M10 10.3)
     services.watchers = Watchers(services, laptop=_lp, notify=lambda text: services.notify("alert", text))
     services.laptop = _lp
     services.browser = browser_agent.SESSION

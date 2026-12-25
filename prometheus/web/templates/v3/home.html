@@ -27,6 +27,13 @@
     </div>
   </dialog>
   <script type="application/json" id="quick-data">{{ {"actions": quick, "icons": quick_icons} | tojson }}</script>
+  {% if away %}
+  <aside class="away" aria-label="While you were away">
+    <b>While you were away</b>
+    <ul>{% for a in away[:4] %}<li>{{ a.text }}{% if a.task %} <a href="/v3/tasks/{{ a.task }}">Details</a>{% endif %}</li>{% endfor %}</ul>
+    <button type="button" data-api="/api/v3/away/seen">Got it</button>
+  </aside>
+  {% endif %}
   {% if chats %}
   <div class="recent" aria-label="Recent chats">
     {% for cid, title in chats[:4] %}<a href="/c/{{ cid }}" title="{{ title }}">{{ title }}</a>{% endfor %}

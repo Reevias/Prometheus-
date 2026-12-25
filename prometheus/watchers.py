@@ -32,6 +32,10 @@ def _sender_matches(address: str, wanted: str) -> bool:
     return address.endswith("@" + domain) or address.endswith("." + domain)
 
 
+# how much a notice matters (1 to 10) for the proactive helper's daily limit; unknown kinds count as 3
+IMPORTANCE = {"battery": 8, "disk": 8, "cpu": 4, "mail": 5, "folder": 2, "hook": 3}
+
+
 class Watchers:
     def __init__(self, services, laptop=None, notify=None, clock=time.time):
         self.services, self.laptop, self.notify, self.clock = services, laptop, notify, clock
@@ -57,6 +61,10 @@ class Watchers:
             return False
         self.said.add(key)
         self.services.store.add_message(self.alerts_chat(), "assistant", text, "watcher")
+        helper = getattr(self.services, "helper", None)
+        if helper is not None and helper.active() and helper.offer(
+                key.split(":")[0], text, IMPORTANCE.get(key.split(":")[0], 3)) != "send":
+            return True              # kept in the Alerts chat and the summary; no sound (M10 proactive helper)
         if self.notify is not None:
             try:
                 self.notify(text)
