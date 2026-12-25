@@ -22,8 +22,8 @@ of 25 Dec, not an acceptance. **10.5 (the owner's days of try-out) and 10.6 (3.1
 - **Ran, on Python 3.14 Linux:** the full suite on the first M10 commit: 2725 passed, 50 skipped, 1 xfailed, 8 failed. Six are
   the known sandbox failures (web, Spotify, phone); one is the Linux-only SBOM test (my environment installs an LGPL extra);
   one was a real break from the later notices commit (Settings test did not know the quiet-hours section). Fixed on the
-  branch. After my fix I re-ran the M10, attack and Settings tests only (167 passed); I did **not** re-run the whole suite on the
-  final commit. GitHub's run on that commit is the check (below).
+  branch. After my fixes I re-ran the whole suite on the final code (commit `1930609`): **2731 passed, 50 skipped, 1 xfailed, 7 failed**, the same
+  7 as above minus the Settings test. GitHub's run on that commit is the check (below).
 - **GitHub Windows run** (not the owner's laptop): see PR #8; result noted at the end.
 
 ## Findings
