@@ -193,3 +193,31 @@ def test_upkeep_is_audited_when_it_skips(up):
     features.set_on(up.s, "memory_upkeep", False)
     assert upkeep.run(up.svc, ok_battery, calm)["ran"] is False
     assert any(r["action"] == "upkeep_skipped" for r in up.store.audit_log(5))
+
+
+def test_deadline_money_and_exam_notices_go_through_the_helper(w):
+    from prometheus.briefing import BriefingClock
+
+    told = []
+    w.svc.helper = H.Helper(w.svc, clock=Clock(hour=2))             # night
+    bc = BriefingClock(w.svc, notify=told.append)
+    bc._tell("2 new deadline(s): essay", "deadline", 7)
+    assert told == [] and w.svc.helper.held()[0]["text"].startswith("2 new deadline")
+    w.svc.helper = H.Helper(w.svc, clock=Clock(hour=12))            # daytime: sent, and counted
+    bc._tell("Budget warning", "money", 7)
+    assert told == ["Budget warning"] and len(w.svc.helper.sent_today()) == 1
+    features.set_on(w.s, "proactive_helper", False)                 # helper off: as before
+    bc._tell("Today's revision: maths", "exam", 6)
+    assert told[-1] == "Today's revision: maths"
+
+
+def test_quiet_hours_box_saves_and_checks(app_client):
+    from conftest import login
+
+    client, services = app_client()
+    h = {"X-CSRF-Token": login(client)}
+    assert "Quiet hours for the proactive helper" in client.get("/settings").text
+    client.post("/settings/quiet-hours", data={"start": "22", "end": "6"}, headers=h)
+    assert (services.settings.helper_quiet_from, services.settings.helper_quiet_to) == (22, 6)
+    client.post("/settings/quiet-hours", data={"start": "99", "end": "x"}, headers=h)
+    assert (services.settings.helper_quiet_from, services.settings.helper_quiet_to) == (22, 6)

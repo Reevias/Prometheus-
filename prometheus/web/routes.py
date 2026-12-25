@@ -1998,6 +1998,19 @@ def register_routes(app: FastAPI, services: Services) -> None:
         store.audit("user", "notifications", {"on": sorted(on)})
         return settings_page(request, saved=True)
 
+    @app.post("/settings/quiet-hours", response_class=HTMLResponse)
+    def save_quiet_hours(request: Request, start: str = Form("23"), end: str = Form("7")):
+        try:
+            a, b = int(start), int(end)
+        except ValueError:
+            return settings_page(request, saved=False)
+        if not (0 <= a <= 23 and 0 <= b <= 23):
+            return settings_page(request, saved=False)
+        services.settings.helper_quiet_from, services.settings.helper_quiet_to = a, b
+        save_settings(services.settings)
+        store.audit("user", "quiet_hours", {"from": a, "to": b})
+        return settings_page(request, saved=True)
+
     @app.post("/settings/safety-check", response_class=HTMLResponse)
     def safety_check(request: Request):
         import threading as _th

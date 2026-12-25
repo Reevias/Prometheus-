@@ -3,8 +3,7 @@
 ## M10 autonomy, 26 December 2026 (Sonnet) — leftover
 - **Everything M10 built is NOT VERIFIED on your Windows laptop.** Tested on Linux and (after the push) on GitHub's Windows runner. Codex prompts: `docs/m10/CODEX_PROMPTS.md`.
 - **10.5 (your days of try-out) and 10.6 (audit, report, 3.1.0) are NOT DONE.**
-- Proactive helper: only the watchers go through it. Deadlines and exams, money alerts and automation results are shown in "While you were away" and the evening wrap-up but don't use the 4-a-day notice path yet.
-- Quiet hours have no Settings control yet (settings file fields `helper_quiet_from` and `helper_quiet_to`; the Advanced box is not built).
+- Proactive helper: watchers, new deadlines, today's revision (exams), money warnings and finished or failed granted automations all go through it. Not routed: the flashcard-due nudge, update notices, phone-wait notices (not "things that matter" in the plan).
 - Voice: "lock screen = voice off" is not built. The mic button and spoken "mute" are.
 - Grant folder scope applies to changes (move, change, write), not to reads; reads stay under the normal read rules. Standing goals (reminders of kind goal) are outside grants and behave as before.
 - Memory upkeep "re-index changed files" only fills missing meaning vectors; changed-file re-reading is still the nightly file search.

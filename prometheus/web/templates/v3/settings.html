@@ -9,7 +9,7 @@
    section order below is the order on screen; the sections themselves live in settings_sections.html and here. #}
 {% set cats = [
   ("general", "General", "settings", "Look, features, notifications and updates", [
-      ("appearance", "Appearance", False), ("features", "Features on and off", False), ("notifications", "Notifications", False),
+      ("appearance", "Appearance", False), ("features", "Features on and off", False), ("notifications", "Notifications", False), ("quiet-hours", "Quiet hours (proactive helper)", True),
       ("updates", "Updates and suggestions", False), ("about", "About and shortcuts", False), ("log-out", "Log out", False)]),
   ("ai", "AI and models", "bulb", "Which AIs Prometheus may use and what they may cost", [
       ("ai", "AI services and keys", False), ("spending", "Spending limits", False), ("costs", "What paid AI has cost", False),

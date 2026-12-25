@@ -5,6 +5,7 @@
 - **While you were away (10.1):** a card on Home (only when something ran or is waiting) and lines in the evening wrap-up, read from the activity record.
 - **Voice that acts (10.2):** "stop everything" = Stop all, "mute" mutes, and one narrow spoken yes (opening a link or file you were just asked about, within a minute, read back, never while Stop all is on). Nobody checks who is speaking yet (R-26 is still your choice), so nothing risky can be answered by voice.
 - **Proactive helper (10.3, off until you switch it on):** at most 4 notices a day (phone included), none from 11 pm to 7 am, the rest wait for your summary. **Memory upkeep (off until you switch it on):** fades guesses, LINKS duplicate facts (deletes nothing, never changes what you said), fills in missing search vectors; only when the laptop is idle, a task isn't running and the battery is at least 30% or charging.
+- Quiet hours: Settings → Quiet hours (advanced). Deadlines, revision, money warnings and granted-automation results use the same 4-a-day path.
 - Two new switches in Settings → Features (both start off). Bugs 340–344. Attack tests in `tests/attacks/test_autonomy.py`.
 - Not done on purpose: 10.5 (your days of try-out) and 10.6 (audit, report, 3.1.0). See `docs/m10/OWNER_CHECKLIST.md`.
 
