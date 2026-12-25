@@ -773,7 +773,7 @@ class Orchestrator:
                                     getattr(agent_cls, "accepts_private", True))
             agent = agent_cls()
             ctx = self.make_context(task_id, sid)
-            skill = self.skills.get(st.get("skill", "")) if self.skills and st.get("skill") else None
+            skill = self._guide_for(st)
             ctx.skill = skill.body if skill else ""
             ctx.skill_source = skill.source if skill else "builtin"     # a guide from outside is fenced (M7 F23)
             if ctx.skills is None:
@@ -792,6 +792,18 @@ class Orchestrator:
             res = StepResult("failed", f"{type(e).__name__}: {e}")
         self.store.finish_step(sid, res.status, res.summary, res.data)
         return res, agent_cls
+
+    def _guide_for(self, st: dict):
+        """The step's how-to guide, or None. A guide is only advice: one that can't be downloaded or fails its check
+        never stops the step (the guide agent, which needs it, reports why itself)."""
+        if not (self.skills and st.get("skill")):
+            return None
+        from prometheus.repos.library import LibraryError
+
+        try:
+            return self.skills.get(st["skill"])
+        except LibraryError:
+            return None
 
     def _verify(self, st: dict, res: StepResult, agent_cls, task_id: int) -> str:
         """For actions: check the goal is really there. Returns why not ('' = fine or can't tell)."""
