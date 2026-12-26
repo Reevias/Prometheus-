@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import ipaddress
 import socket
+import ssl
+from functools import lru_cache
 from urllib.parse import urljoin, urlsplit
 
 import httpx
@@ -13,6 +15,19 @@ MAX_REDIRECTS = 5
 
 class UnsafeURL(Exception):
     pass
+
+
+@lru_cache(maxsize=1)
+def ssl_context() -> ssl.SSLContext:
+    """The computer's certificates, loaded once. Every httpx.Client() used to load them again (about 20 at start-up);
+    how a certificate is checked is exactly the same."""
+    return httpx.create_ssl_context()
+
+
+def shared_client(**kwargs) -> httpx.Client:
+    """An httpx.Client that shares the certificates above. It adds no address checks: fetch_text does those."""
+    kwargs.setdefault("verify", ssl_context())
+    return httpx.Client(**kwargs)
 
 
 def check_url(url: str) -> str:

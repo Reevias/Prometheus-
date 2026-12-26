@@ -6,6 +6,8 @@ from urllib.parse import urlsplit
 
 import httpx
 
+from prometheus.safety.web import shared_client
+
 from prometheus.models.base import ProviderUnavailable, Reply
 
 
@@ -19,7 +21,7 @@ class OllamaProvider:
         self.name = name
         self.model = model
         self.url = url.rstrip("/")
-        self.http = http or httpx.Client(timeout=httpx.Timeout(300.0, connect=2.0))
+        self.http = http or shared_client(timeout=httpx.Timeout(300.0, connect=2.0))
         self._checked = (0.0, False)
 
     @property
@@ -88,7 +90,7 @@ class OllamaEmbedder:
             raise ValueError("Embeddings only run on a local Ollama with a local model")
         self.model = model
         self.url = url.rstrip("/")
-        self.http = http or httpx.Client(timeout=httpx.Timeout(60.0, connect=2.0))
+        self.http = http or shared_client(timeout=httpx.Timeout(60.0, connect=2.0))
         self._resting_until = 0.0
 
     def embed(self, texts: list[str]) -> list[list[float]]:

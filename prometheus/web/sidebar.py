@@ -32,7 +32,8 @@ def sidebar_data(store, open_chat: int = 0) -> dict:
             loose.append(chat)
     loose.sort(key=lambda c: not c["pinned"])                  # pinned first, otherwise newest first (stable)
     projects = []
-    for pid in sorted(live, key=lambda p: -max([pj.last_activity(store, p)] or [0])):
+    latest = pj.last_activities(store)
+    for pid in sorted(live, key=lambda p: -latest.get(p, 0.0)):
         chats = by_project[pid]
         projects.append({"id": pid, "name": live[pid]["name"], "chats": chats[:PER_PROJECT],
                          "more": len(chats) > PER_PROJECT})

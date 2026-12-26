@@ -5,6 +5,8 @@ from typing import Callable
 
 import httpx
 
+from prometheus.safety.web import shared_client
+
 from prometheus.agents.base import UNTRUSTED_RULE, Agent, AgentContext, StepResult, register, untrusted
 from prometheus.safety.web import UnsafeURL, check_url, fetch_text
 
@@ -26,7 +28,7 @@ class Research(Agent):
 
     def __init__(self, search: Callable[[str, int], list[dict]] | None = None, http: httpx.Client | None = None):
         self.search = search or ddg_search
-        self.http = http or httpx.Client(headers={"User-Agent": "Prometheus/0.1 (personal assistant)"})
+        self.http = http or shared_client(headers={"User-Agent": "Prometheus/0.1 (personal assistant)"})
 
     def _wikipedia_backup(self, query: str, n: int, ctx: AgentContext) -> list[tuple[str, str]]:
         from prometheus.agents.wikipedia import WikipediaError, best_part, wiki_articles

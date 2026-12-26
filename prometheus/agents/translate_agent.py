@@ -6,6 +6,7 @@ from pathlib import Path
 
 import httpx
 
+from prometheus.safety.web import shared_client
 from prometheus.agents.base import Agent, AgentContext, StepResult, register, untrusted
 from prometheus.agents.textutil import extract_text
 from prometheus.safety.paths import PathBlocked
@@ -58,7 +59,11 @@ class TranslateAgent(Agent):
                 url = "https://" + url
             try:
                 check_url(url)
-                text = fetch_text(url, self.http or httpx.Client(headers={"User-Agent": "Prometheus/0.1 (personal assistant)"}))
+                if self.http is not None:
+                    text = fetch_text(url, self.http)
+                else:
+                    with shared_client(headers={"User-Agent": "Prometheus/0.1 (personal assistant)"}) as own:
+                        text = fetch_text(url, own)
             except (UnsafeURL, httpx.HTTPError) as e:
                 return StepResult("failed", f"I couldn't open that page ({type(e).__name__}).")
             if not (text or "").strip():
