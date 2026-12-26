@@ -8,7 +8,7 @@ from pathlib import Path
 
 import httpx
 
-from prometheus import netclient
+from prometheus.safety.web import shared_client
 
 from prometheus.agents.base import Agent, AgentContext, StepResult, register
 from prometheus.config import get_secret
@@ -64,7 +64,7 @@ class RepoScout(Agent):
     accepts_private = False
 
     def __init__(self, http: httpx.Client | None = None):
-        self.http = http or netclient.client(timeout=15.0)
+        self.http = http or shared_client(timeout=15.0)
 
     def run(self, goal: str, inputs: dict, ctx: AgentContext) -> StepResult:
         ctx.use(self.name, "github_search")

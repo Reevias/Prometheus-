@@ -14,7 +14,7 @@ import threading
 import time
 from pathlib import Path
 
-from prometheus import netclient
+from prometheus.safety.web import shared_client
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS push_subs (endpoint TEXT PRIMARY KEY, data TEXT NOT NULL, created REAL NOT NULL);
@@ -186,7 +186,7 @@ class LaptopJobs:
         if not url or not key:
             return 0
         if self.http is None:
-            self.http = netclient.client(timeout=20)     # kept: a new one every 30 s reconnected every time
+            self.http = shared_client(timeout=20)     # kept: a new one every 30 s reconnected every time
         http = self.http
         try:
             resp = http.post(f"{url}/api/laptop-jobs", headers={"Authorization": f"Bearer {key}"})

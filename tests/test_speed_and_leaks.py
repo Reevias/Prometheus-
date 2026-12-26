@@ -1,8 +1,9 @@
 """Speed and leak fixes (26 Dec 2026). No timings here (computers differ): each test checks the cause is gone."""
 import time
 
-from prometheus import auth, netclient, projects
+from prometheus import auth, projects
 from prometheus.memory.store import Store
+from prometheus.safety import web
 
 
 def plan(store, sql, *args):
@@ -42,11 +43,11 @@ def test_latest_activity_of_every_project_matches_one_at_a_time(tmp_path):
 
 
 def test_web_clients_share_one_certificate_store():
-    with netclient.client() as a, netclient.client() as b:
-        assert a._transport._pool._ssl_context is b._transport._pool._ssl_context is netclient.ssl_context()
+    with web.shared_client() as a, web.shared_client() as b:
+        assert a._transport._pool._ssl_context is b._transport._pool._ssl_context is web.ssl_context()
     import ssl
 
-    assert netclient.ssl_context().verify_mode == ssl.CERT_REQUIRED and netclient.ssl_context().check_hostname
+    assert web.ssl_context().verify_mode == ssl.CERT_REQUIRED and web.ssl_context().check_hostname
 
 
 def test_logins_that_ran_out_are_dropped(monkeypatch):

@@ -11,7 +11,7 @@ from pathlib import Path
 
 import httpx
 
-from prometheus import netclient
+from prometheus.safety.web import shared_client
 
 import prometheus
 from prometheus.agents.base import Agent, AgentContext, StepResult, register, untrusted
@@ -72,7 +72,7 @@ class GitHubAgent(Agent):
     accepts_private = False
 
     def __init__(self, http: httpx.Client | None = None, repo: str | None = None, code_dir: Path | None = None):
-        self.http = http or netclient.client(timeout=20.0, follow_redirects=False)
+        self.http = http or shared_client(timeout=20.0, follow_redirects=False)
         self._repo = repo
         self.code_dir = Path(code_dir) if code_dir else Path(prometheus.__file__).resolve().parent.parent
 

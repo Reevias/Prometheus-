@@ -6,7 +6,7 @@ from urllib.parse import quote
 
 import httpx
 
-from prometheus import netclient
+from prometheus.safety.web import shared_client
 
 from prometheus.agents.base import UNTRUSTED_RULE, Agent, AgentContext, StepResult, register, untrusted
 
@@ -76,7 +76,7 @@ class Wikipedia(Agent):
     required_inputs = ("query",)
 
     def __init__(self, http: httpx.Client | None = None):
-        self.http = http or netclient.client(follow_redirects=False)
+        self.http = http or shared_client(follow_redirects=False)
 
     def run(self, goal: str, inputs: dict, ctx: AgentContext) -> StepResult:
         for tool in ("web_search", "web_fetch", "call_model"):

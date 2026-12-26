@@ -13,7 +13,7 @@ from datetime import datetime, timedelta
 
 import httpx
 
-from prometheus import netclient
+from prometheus.safety.web import shared_client
 
 CHAT = "Daily briefing"
 CHECK_EVERY = 120
@@ -34,7 +34,7 @@ def _at(now: float, hhmm: str) -> float:
 def weather(services, http: httpx.Client | None = None, day_offset: int = 0) -> str:
     """'Delhi: 24–31°C, light rain (60% chance)' or '' if it can't tell where or the service is down."""
     if http is None:                       # our own client is closed when done
-        with netclient.client(timeout=15.0) as own:
+        with shared_client(timeout=15.0) as own:
             return weather(services, own, day_offset)
     s = services.settings
     lat = lon = None

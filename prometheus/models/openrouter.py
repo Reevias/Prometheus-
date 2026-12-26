@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import httpx
 
-from prometheus import netclient
+from prometheus.safety.web import shared_client
 
 from prometheus.config import get_secret
 from prometheus.models.base import ProviderUnavailable, Reply
@@ -19,7 +19,7 @@ class OpenRouterProvider:
     def __init__(self, model: str = "openrouter/auto", http: httpx.Client | None = None, name: str = "openrouter"):
         self.name = name
         self.model = model
-        self.http = http or netclient.client(timeout=httpx.Timeout(180.0, connect=10.0))
+        self.http = http or shared_client(timeout=httpx.Timeout(180.0, connect=10.0))
 
     def available(self) -> bool:
         return bool(get_secret("OPENROUTER_API_KEY"))
