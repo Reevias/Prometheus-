@@ -32,10 +32,10 @@ Prometheus is the owner's personal AI assistant for their Windows laptop (8 GB R
 - A new secret: add it to `KEY_NAMES` in `prometheus/config.py`.
 - Keep `CHANGELOG.md`, `docs/missing.md` and `docs/bugs.md` (one line per bug fixed, update the total) up to date.
 
-## GLOBAL OPEN-SOURCE POLICY — MANDATORY FOR M0–M10
+## LICENSING POLICY — MANDATORY FOR M0–M10
 
 ### 1. Permanent Core Requirement
-Every original feature, component, module, tool, service, script, capability, test, and documentation asset developed specifically for Prometheus 3.0 across all milestones (M0 through M10) must remain open source under the project's MIT License and be publicly available in the project repository.
+Every original feature, component, module, tool, service, script, capability, test, and documentation asset developed specifically for Prometheus 3.0 across all milestones (M0 through M10) must be publicly available in the project repository under the licence in `LICENSE` (PolyForm Strict 1.0.0: others may use Prometheus but not copy, change or share its code). Third-party parts keep their own licences.
 - **No Hidden Code**: No essential Prometheus feature may depend on undisclosed, proprietary, or closed-source implementation code.
 - **No Mandatory Closed Dependencies**: No mandatory closed-source runtime or build dependency may be introduced without explicit written approval from the project owner.
 - **Local-First Independence**: Core Prometheus functionality must remain fully operable without reliance on proprietary hosted services wherever technically practical. Local runtimes, local SQLite storage, and local open-weight models (via Ollama) are the standard baseline.
@@ -45,7 +45,7 @@ Every original feature, component, module, tool, service, script, capability, te
 Before introducing any new third-party dependency in any milestone (M0–M10), developers and autonomous coding agents (including Antigravity, Claude Code, and peer agents) must complete the following 7-step review:
 1. **Identify the exact license**: Locate and verify the license text (SPDX identifier) governing the package and its transitive dependencies.
 2. **Verify usage rights**: Ensure the license explicitly permits modification, linking, distribution, and execution in personal, academic, and commercial environments.
-3. **Verify license compatibility**: Confirm strict compatibility with Prometheus's MIT License. Permissive licenses (MIT, Apache-2.0, BSD-2-Clause, BSD-3-Clause, ISC, Unlicense) are preferred. Copyleft dependencies (GPL/AGPL) require explicit owner sign-off to prevent unintended license contamination.
+3. **Verify license compatibility**: Confirm the licence allows use inside a program distributed under Prometheus's `LICENSE`. Permissive licenses (MIT, Apache-2.0, BSD-2-Clause, BSD-3-Clause, ISC, Unlicense) are preferred. Copyleft dependencies (GPL/AGPL) require explicit owner sign-off to prevent unintended license contamination.
 4. **Inspect restrictions**: Verify there are no patent traps, non-commercial riders, field-of-use restrictions, or restrictive redistribution clauses.
 5. **Evaluate health & security history**: Inspect maintenance activity, community adoption, CVE vulnerability history, and supply chain provenance.
 6. **Document purpose & version**: Record the dependency, its pinned or minimum compatible version, and its architectural justification in `pyproject.toml` and documentation.
@@ -67,6 +67,6 @@ Where appropriate across development milestones:
 - Document all external service endpoints and optional proprietary connectors in user and developer guides.
 
 ### 5. Mandatory Milestone Compliance & Enforcement
-- Open-source compliance is an explicit, mandatory exit criterion on the acceptance checklist for every milestone from M0 through M10.
+- Licence compliance is an explicit, mandatory exit criterion on the acceptance checklist for every milestone from M0 through M10.
 - No milestone deliverable shall be approved or merged if it introduces unvetted closed-source components, proprietary lock-in, or incompatible licenses.
 - Any proposed exception requires explicit, written approval from the project owner. This policy binds all future work by human contributors and automated coding agents alike.
