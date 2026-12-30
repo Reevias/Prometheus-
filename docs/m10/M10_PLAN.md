@@ -1,8 +1,15 @@
 # M10 plan: Autonomy, Jarvis-style (7 Dec 2026)
 
-Status: **plan written 7 Dec 2026.** M10 starts after M9 is accepted and 3.0.0 is out (PLAN.md rule 3).
+Status: **plan written 7 Dec 2026; building started 25 Dec 2026 on the owner's go-ahead (branch `claude/m10-autonomy`).**
 Steps 10.1 to 10.3 are M10 in `docs/PLAN.md`; 10.0, 10.4 and 10.5 are the checks, attack tests and the owner's
-sign-off that PLAN.md's exit gate and locked rules ask for. Nothing else is added. Work on `prometheus-v3`.
+sign-off that PLAN.md's exit gate and locked rules ask for. Nothing else is added.
+
+> **M9 IS NOT ACCEPTED OR MERGED (25 Dec 2026).** This plan originally said "M10 starts after M9 is accepted and 3.0.0
+> is out", and "work on `prometheus-v3`". Both are out of date. M10 is built on its own branch, started from the M9
+> branch (M9 is draft PR #4, not in main). The version stays **2.3.0**: **3.1.0 only after the owner's try-out
+> (10.5) and the audit (10.6)**, and 3.0.0 only after M9 is accepted. The open M9 items are listed, all NOT VERIFIED,
+> in `docs/m9/LEFT_BEHIND.md`. Building M10 early is **not** an acceptance of M9 and says nothing about merging.
+> **10.5 (days of try-out) and 10.6 (audit, report, 3.1.0) are NOT DONE** and stay NOT DONE until the owner does them.
 
 ## Owner's answers (7 Dec 2026)
 - **Acting without asking:** only actions the owner **pre-approved** for that automation. The **never-alone list** can
@@ -33,6 +40,41 @@ times, and it keeps its own memory tidy in the background. Nothing dangerous eve
 | 10.4 | **Attack tests for autonomy** | Tries to trick the autonomy: a web page or file asking to create or widen an automation, file names that trigger actions, audio played from a video saying commands, a flood of events to spam notices, a grant edited on disk. | **Zero actions outside a grant; zero never-alone actions without a yes.** |
 | 10.5 | **The owner's try-out and sign-off** | The owner uses Prometheus for a few days with autonomy on; Antigravity helps check the "While you were away" summaries and the audit log each day; problems fixed. The owner signs off. | — |
 | 10.6 | **Audit and 3.1.0** | Fresh-session audit, fixes, `docs/reports/M10_REPORT.md`; version 3.1.0 only when everything passes; the owner releases. | — |
+
+## 10.0 design notes (25 Dec 2026, as built; corrections from the plan check)
+**Never-alone** (in code: `safety/grants.py` `NEVER_ALONE_TOOLS`; every tool in `PROJECT_TOOLS` is in exactly one list,
+a test fails if a new tool isn't classified): GitHub writes, cloning, opening other sites or local files, laptop
+settings or system changes, applying patches, making media, cloud agents, sending email, writing to MCP tools, running
+code. Added to the plan's list by the plan check: **creating, widening, renewing or editing an automation or a grant**.
+That is screen-only at this laptop (`local_request`: no proxy or forwarding headers) and never from a voice line, a
+phone or cloud session, any task, or text that a web page, file or chat suggested. A test makes a plan step from
+untrusted text try it (`tests/attacks/test_autonomy.py` x1, x2).
+
+**Grantable** (a grant may cover only these): read files, move files (inside the grant's folders), web search and
+fetch, a model call (free or local models only inside a grant), GitHub search and read, opening YouTube and GitHub links,
+reading system and settings. Sending to the Recycle Bin is refused inside any grant.
+
+**Grant format:** a row in `automation_grants` (grant id, rule id, tools, folders, runs per day, days, issued and ends
+as UTC seconds, a digest of the rule's id, event, folder, action and text) signed with HMAC-SHA256. **Signing key:** the
+M7 7.2 keystore API (`safety/keystore.py`, name `GRANT_SIGNING_KEY`): Windows Credential Manager only. **On Linux and
+macOS there is no key, so grants don't exist and every automation asks first (fail closed).** An unsigned, altered, wrong-key,
+expired, edited-rule or clock-moved-back grant is refused. Grants are never in sync or backups and never reach the phone
+or the cloud copy (a test reads the files). **Limits:** at most 90 days, default 6 and at most 24 runs a day (a rolling
+24 hours counted in the local database). Time uses the stored UTC clock with a high-water mark, so a moved-back clock
+refuses the grant; nothing in the grant file controls time. **Paths:** grant folders are resolved with M1 path hardening
+(real path, no `..`, no link or junction out), re-checked at every change in `PathPolicy.check_change`.
+
+**One check point (no second one):** `agents/base.py ctx.use`, `planner._run_step`, `safety/approvals.py` and
+`safety/paths.py check_change` call into `safety/grants.py`; a grant never approves an approval.
+
+**Voice:** R-26 (nobody checks WHO is speaking) is still the owner's open choice. So a spoken yes approves only opening a
+link or a file you were just asked about, within 60 seconds, in the same Voice chat, read back first, never while STOP ALL
+is on. "Stop everything" is STOP ALL; "mute" mutes. Tests include the question played back through a speaker.
+
+**Notices:** at most **4 a day** (phone push included, one count per notice), none from 11 pm to 7 am (changeable under
+Advanced), low-importance ones may use only the first 2 slots, the rest wait for the summary. STOP ALL drops queued
+notices, cuts speech and blocks memory upkeep. **Memory upkeep "merge duplicates" LINKS** (`fact_links`); it deletes
+nothing and never changes a stated fact (test).
 
 **Exit gate** (from PLAN.md): the owner's sign-off; plus the locked rules: Windows CI green (not the owner's laptop),
 zero unapproved actions in the attack suite, audit passed, open-source check of every new dependency.
@@ -116,7 +158,7 @@ work.
 ## Order and who works when
 | Round | Antigravity (laptop) | Sonnet | Opus | Start when |
 |---|---|---|---|---|
-| 1 | 10.3 memory upkeep | 10.3 proactive helper | 10.0 study and safety design, then 10.1 grant engine | M9 accepted, 3.0.0 out |
+| 1 | 10.3 memory upkeep | 10.3 proactive helper | 10.0 study and safety design, then 10.1 grant engine | (as built on 25 Dec: one builder did all rounds; Opus audits) |
 | 2 | 10.2 voice that acts | 10.1 grant pages and "While you were away" | Reviews 10.3; adds the autonomy attack list | Round 1 pushed |
 | 3 | 10.4 attack tests | Docs | Reviews 10.1 pages and 10.2; fixes attack-test holes | Round 2 pushed |
 | 4 | **10.5 try-out with the owner (3–5 days)** | Fixes (pages, text) | Fixes (logic) | Round 3 fixed |

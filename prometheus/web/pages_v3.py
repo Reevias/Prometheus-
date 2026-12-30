@@ -1441,7 +1441,8 @@ def register_automation_pages(app: FastAPI, services, shell) -> None:
         alerts = [m for m in store.messages(alerts_id)][-8:][::-1] if alerts_id else []
         from prometheus import automations as _auto
 
-        rules = [_auto.describe(r) for r in _auto.rules(store)]
+        rules = [{**_auto.describe(r), "grant": services.grants.describe(r) if getattr(services, "grants", None) else {}}
+                 for r in _auto.rules(store)]
         return shell(request, "v3/automations.html", "automations", items=items, rules=rules,
                      switches=[(k, label, about, bool(getattr(s, k, False))) for k, label, about in WATCH_SWITCHES],
                      folders=list(s.watch_folders or []), alerts=alerts, alerts_chat=alerts_id,
@@ -2123,11 +2124,24 @@ def register_builder_pages(app: FastAPI, services, shell) -> None:
     def bad(text: str, code: int = 400):
         return JSONResponse({"error": text}, status_code=code)
 
+    def screen_only(request: Request):
+        """Making or changing an automation is something only you do, at this laptop's own screen (M10, never-alone):
+        not from the phone, the cloud copy, a task, or anything a page or file suggested."""
+        from prometheus.safety import grants as _g
+
+        if _g.ORIGIN.get() or _g.GRANT.get() is not None or not _g.local_request(request):
+            store.audit("user", "automation_change_refused", {"why": "not this laptop's own screen"})
+            return bad("Making or changing an automation has to be done at this laptop's own screen.", 403)
+        return None
+
     @app.post("/api/v3/automations/build")
-    def api_build(when: str = Form(""), at: str = Form(""), time_of_day: str = Form(""), repeat: str = Form(""),
+    def api_build(request: Request, when: str = Form(""), at: str = Form(""), time_of_day: str = Form(""), repeat: str = Form(""),
                   weekday: int = Form(0), event: str = Form(""), folder: str = Form(""), action: str = Form("do"),
                   text: str = Form(""), name: str = Form(""), ask_first: str = Form("1")):
         """Make an automation from the builder's four steps (When, What, Ask first, Name)."""
+        refused = screen_only(request)
+        if refused is not None:
+            return refused
         auto.ready(store)
         text = auto.clean(text)
         if not text:
@@ -2174,6 +2188,61 @@ def register_builder_pages(app: FastAPI, services, shell) -> None:
         store.audit("user", "add_automation", {"id": rid, "kind": "timed", "ask_first": bool(ask)})
         return {"ok": True, "message": f"Made it: next {describe(due)}."}
 
+    # ---- M10 10.1: pre-approved automations. Making or widening a grant is screen-only (this laptop, your password). ----
+    def grant_page_data(rule_id: int):
+        from prometheus.safety import grants as G
+
+        r = auto.rule(store, rule_id)
+        if r is None or r["action"] != "do":
+            return None
+        return {"rule": r, "tools": [(t, G.GRANT_WORDS[t]) for t in sorted(G.GRANTABLE_TOOLS)], "never": G.NEVER_ALONE_WORDS,
+                "info": services.grants.describe(r), "default_runs": G.DEFAULT_RUNS_PER_DAY, "max_runs": G.MAX_RUNS_PER_DAY,
+                "max_days": G.MAX_DAYS, "note": G.platform_note(),
+                "folders": [f.get("path", "") for f in services.settings.watch_folders or []]}
+
+    @app.get("/v3/automations/rules/{rule_id}/grant")
+    def grant_page(request: Request, rule_id: int):
+        data = grant_page_data(rule_id)
+        if data is None:
+            return RedirectResponse("/v3/automations", status_code=303)
+        return shell(request, "v3/automation_grant.html", "automations", **data)
+
+    @app.post("/api/v3/automations/rules/{rule_id}/grant")
+    def api_grant(request: Request, rule_id: int, password: str = Form(""), tools: str = Form(""), folders: str = Form(""),
+                  runs_per_day: int = Form(6), days: int = Form(90)):
+        """Sign a grant. Only from a request that came from this laptop itself (no phone, no cloud copy, no proxy), with
+        the owner's password typed now. A task, a voice command or any text a page or file suggested can't get here."""
+        from prometheus.auth import verify_password
+        from prometheus.safety import grants as G
+
+        if services.killswitch.is_set or getattr(services.settings, "paused", False):
+            return bad("Everything is stopped. Resume first.", 423)
+        if not G.local_request(request):
+            services.store.audit("grants", "grant_refused", {"why": "not from this laptop's own screen", "rule": rule_id})
+            return bad("A grant can only be made on this laptop's own screen, not from the phone or the cloud copy.", 403)
+        r = auto.rule(store, rule_id)
+        if r is None:
+            return bad("It's gone.", 404)
+        ok = bool(services.settings.password_hash) and verify_password(password, services.settings.password_hash)
+        if not ok:
+            services.store.audit("grants", "grant_refused", {"why": "wrong password", "rule": rule_id})
+            return bad("That isn't your password. Nothing was changed.", 403)
+        try:
+            proof = G.screen_proof(True, True)
+            g = services.grants.issue(r, [t for t in tools.split(",") if t.strip()],
+                                      [f for f in folders.splitlines() if f.strip()], services.policy,
+                                      runs_per_day=runs_per_day, days=days, proof=proof)
+        except G.GrantError as e:
+            return bad(str(e))
+        store.audit("user", "grant_signed", {"rule": rule_id, "grant": g["id"]})
+        return {"ok": True, "message": f"Done. “{r['name']}” may now run by itself for {int(days)} days, inside what you ticked."}
+
+    @app.post("/api/v3/automations/rules/{rule_id}/grant/end")
+    def api_grant_end(rule_id: int):
+        """Ending a grant is allowed from anywhere (it only makes Prometheus ask more)."""
+        n = services.grants.revoke(rule_id, "ended by you")
+        return {"ok": True, "message": "It asks you first again." if n else "It had no grant."}
+
     @app.post("/api/v3/automations/rules/{rule_id}/switch")
     def api_rule_switch(rule_id: int, on: str = Form("")):
         if not auto.set_rule(store, rule_id, enabled=1 if on else 0):
@@ -2182,14 +2251,22 @@ def register_builder_pages(app: FastAPI, services, shell) -> None:
         return {"ok": True, "message": "On." if on else "Paused: it won't run until you switch it on."}
 
     @app.post("/api/v3/automations/rules/{rule_id}/ask")
-    def api_rule_ask(rule_id: int, on: str = Form("")):
+    def api_rule_ask(request: Request, rule_id: int, on: str = Form("")):
+        if not on:                                   # turning "ask first" OFF widens it: this laptop's screen only
+            refused = screen_only(request)
+            if refused is not None:
+                return refused
         if not auto.set_rule(store, rule_id, ask_first=1 if on else 0):
             return bad("It's gone.", 404)
         store.audit("user", "automation_ask_first", {"rule": rule_id, "on": bool(on)})      # M7 F4
-        return {"ok": True, "message": "It asks you before each run." if on else "It runs by itself; risky steps still ask."}
+        return {"ok": True, "message": "It asks you before each run." if on else
+                "It will run by itself only inside a grant you sign (Run by itself…); without one it still asks."}
 
     @app.post("/api/v3/automations/rules/{rule_id}/edit")
-    def api_rule_edit(rule_id: int, text: str = Form("")):
+    def api_rule_edit(request: Request, rule_id: int, text: str = Form("")):
+        refused = screen_only(request)
+        if refused is not None:
+            return refused
         text = auto.clean(text)
         if not text:
             return bad("It needs some words: delete it instead.")

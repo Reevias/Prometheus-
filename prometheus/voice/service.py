@@ -19,6 +19,9 @@ class VoiceService:
         self.downloading = False
         self.error = ""
         self._lock = threading.Lock()
+        from prometheus.voice.act import SpokenGate
+
+        self.gate = SpokenGate(services)
         from prometheus.voice.training import ProfileStore, Trainer
 
         self.profiles = ProfileStore(folder)
@@ -244,16 +247,36 @@ class VoiceService:
         return chat_id
 
     def command(self, text: str) -> str:
-        """Run a spoken command like a typed one and return the answer to speak."""
+        """Run a spoken command like a typed one and return the answer to speak (voice/act.py decides first)."""
         store = self.services.store
         chat_id = self.voice_chat()
+        echo = self.loop.is_own_echo if self.loop is not None else (lambda t: False)
+        quick = self.gate.handle(text, chat_id, own_echo=echo)           # stop, mute, and the one small yes
+        if quick is not None:
+            return quick
         if chat_id in self.services.running:
             return "I'm still working on the last thing you asked."
         before = len(store.messages(chat_id))
         store.audit("voice", "command", {"chars": len(text)})
-        thread = self.services.start_task(chat_id, text)
+        thread = self.services.start_task(chat_id, text, origin="voice")
         thread.join(timeout=ANSWER_WAIT)
         if thread.is_alive():
             return "This is taking a while. I'll put the answer in the Voice chat."
         new = [m for m in store.messages(chat_id)[before:] if m.role == "assistant"]
-        return new[-1].text if new else ""
+        said = new[-1].text if new else ""
+        return self._spoken_question(chat_id, said)
+
+    def _spoken_question(self, chat_id: int, said: str) -> str:
+        """If the task is waiting for a small yes, read it back. Only the quiet kinds can be answered by voice;
+        anything else is told to wait on the screen (nothing is approved by a sound that nobody checked)."""
+        try:
+            asks = self.services.store.asks_for_chat(chat_id)
+        except Exception:
+            return said
+        if not asks:
+            return said
+        ask = asks[0]
+        line = f"{ask.summary}. Say yes or no."
+        if self.gate.offer(ask.id, ask.kind, chat_id, line):
+            return (said + " " if said else "") + line
+        return (said + " " if said else "") + "That needs your OK on the screen."

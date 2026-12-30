@@ -79,7 +79,7 @@ def test_study_and_money_have_no_research_tab(app_client):
 # -- Task 2: Settings in tabs ------------------------------------------------------------------------------------------------
 
 # Settings redesign (owner, 21 Nov 2026): categories instead of tabs; every section still in exactly one of them
-TABS = {"general": ["appearance", "features", "notifications", "updates", "about", "log-out"],
+TABS = {"general": ["appearance", "features", "notifications", "quiet-hours", "updates", "about", "log-out"],
         "ai": ["ai", "spending", "costs", "models", "practice-tests"],
         "voice": ["voice"],
         "connections": ["connection-status", "connections", "github", "other-keys", "phone", "cloud-copy", "cloudroom", "obsidian",

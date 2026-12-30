@@ -5,8 +5,13 @@ module adds the rules that wait for something to happen: a new file in a folder,
 filling up, or the CPU staying busy. The watchers notice these and call fire().
 
 Each automation either reminds you (a message and a Windows notification) or does something (a task, like a typed
-request). With "ask me first" on, it asks on the Approvals page and runs only after your yes. Without it, it runs, and
-risky steps (deleting, sending, paying) still ask, as every task does. Running fully without asking is M10.
+request). With "ask me first" on, it asks on the Approvals page and runs only after your yes.
+
+M10 10.1: a "do" automation runs WITHOUT asking only inside a grant you signed on this laptop's screen
+(prometheus/safety/grants.py). Without a valid grant, or when the grant is used up, expired, changed or can't be
+checked, it asks first, exactly like "ask me first". Inside a grant it can only use the kinds of action and the folders
+the grant names, only free or local AI, and never anything on the never-alone list (spending, deleting, sending,
+installing, phone and PC control, settings, updates, making automations). Every run is recorded.
 """
 from __future__ import annotations
 
@@ -90,6 +95,13 @@ def delete_rule(store, rule_id: int) -> bool:
     with store._lock:
         cur = store._db.execute("DELETE FROM automation_rules WHERE id = ?", (rule_id,))
         store._db.commit()
+    if cur.rowcount:
+        try:                                    # a deleted automation takes its grant with it (never leave one behind)
+            from prometheus.safety.grants import Grants
+
+            Grants(store).revoke(rule_id, "the automation was deleted")
+        except Exception:
+            pass
     return cur.rowcount > 0
 
 
@@ -133,21 +145,73 @@ def run(services, r: dict, detail: dict | None = None, by_hand: bool = False) ->
             except Exception:
                 pass
         said = "Reminded you."
-    elif r["ask_first"] and not by_hand:
-        # the rule is read again when you say yes (an edit, pause or delete in the meantime counts); "task" is shown
-        services.approvals.request(APPROVAL_KIND, f"Run your automation “{r['name']}”? ({why})",
-                                   {"rule": r["id"], "chat": cid, "task": task_text(r, detail),
-                                    "files": [str(p) for p in detail.get("files", [])][:20]})
-        said = "Asked you first (see Approvals)."
-    elif cid in services.running:
+    elif cid in services.running and not (r["ask_first"] and not by_hand):
         said = "Skipped: the Automations chat was busy."
-    else:
+    elif by_hand:
         store.add_message(cid, "assistant", f"Running your automation “{r['name']}” ({why}).", "automation")
         services.start_task(cid, task_text(r, detail))
         said = "Started it (see Tasks)."
+    else:
+        said = _fire_do(services, r, detail, cid, why)
     store._write("UPDATE automation_rules SET last_run = ?, last_result = ? WHERE id = ?", (time.time(), said, r["id"]))
     store.audit("automation", "fired", {"rule": r["id"], "event": r["event"], "by_hand": by_hand, "result": said})
     return said
+
+
+def _ask_first(services, r: dict, detail: dict, cid: int, why: str, because: str = "") -> str:
+    """The ordinary "ask me first": the rule is read again when you say yes (an edit, pause or delete in the meantime
+    counts); "task" is shown."""
+    try:                                   # one waiting question per automation: a flood of events can't pile up (M10 10.4)
+        for a in services.store.approvals():
+            if a.kind == APPROVAL_KIND and a.status == "pending" and int((a.payload or {}).get("rule") or 0) == r["id"]:
+                services.store.audit("automation", "ask_already_waiting", {"rule": r["id"]})
+                return "Already asked you first (see Approvals)."
+    except Exception:
+        pass
+    summary = f"Run your automation “{r['name']}”? ({why})" + (f" It asks because {because}." if because else "")
+    services.approvals.request(APPROVAL_KIND, summary,
+                               {"rule": r["id"], "chat": cid, "task": task_text(r, detail),
+                                "files": [str(p) for p in detail.get("files", [])][:20]})
+    return "Asked you first (see Approvals)."
+
+
+def _fire_do(services, r: dict, detail: dict, cid: int, why: str) -> str:
+    """A "do" automation fired by an event: ask first, or run inside its grant (M10 10.1). Any doubt means ask."""
+    if r["ask_first"]:
+        return _ask_first(services, r, detail, cid, why)
+    grants = getattr(services, "grants", None)
+    ks = getattr(services, "killswitch", None)
+    if grants is None or (ks is not None and ks.is_set) or getattr(services.settings, "paused", False):
+        return _ask_first(services, r, detail, cid, why, "nothing can run on its own right now")
+    check = grants.active(r)
+    if not check.ok:
+        services.store.audit("automation", "asked_no_grant", {"rule": r["id"], "why": check.reason})
+        return _ask_first(services, r, detail, cid, why, check.reason or "it has no grant")
+    if not grants.reserve_run(check.grant):
+        services.store.audit("automation", "asked_limit", {"rule": r["id"], "grant": check.grant["id"]})
+        return _ask_first(services, r, detail, cid, why, f"it already ran {check.grant['runs_per_day']} times today")
+    ctx = grants.context_for(r, check.grant)
+    services.store.add_message(cid, "assistant", f"Running your automation “{r['name']}” ({why}), inside what you allowed.",
+                               "automation")
+    services.store.audit("automation", "ran_in_grant", {"rule": r["id"], "grant": ctx.grant_id, "tools": sorted(ctx.tools),
+                                                        "folders": list(ctx.folders), "why": why})
+    services.start_task(cid, task_text(r, detail), origin="automation", grant=ctx)
+    return "Started it inside its grant (see Tasks)."
+
+
+def ask_outside_grant(store, approvals, g, reason: str) -> None:
+    """A step of a granted automation wanted something the grant doesn't cover. One yes is asked for (never repeated
+    while it waits); the yes runs the automation the ordinary way, with all the usual asks."""
+    try:
+        for a in store.approvals():
+            if a.kind == APPROVAL_KIND and int((a.payload or {}).get("rule") or 0) == g.rule_id and a.status == "pending":
+                return
+    except Exception:
+        pass
+    r = rule(store, g.rule_id) or {"id": g.rule_id, "name": g.name or "automation", "event": "", "text": ""}
+    approvals.request(APPROVAL_KIND, f"Your automation “{r.get('name', '')}” wanted to do something you didn't allow it "
+                                     f"to do alone: {reason[:160]} Run it anyway, with the usual asking?",
+                      {"rule": g.rule_id, "chat": chat_id(store), "task": r.get("text", ""), "files": []})
 
 
 def fire(services, event: str, detail: dict | None = None) -> int:

@@ -81,7 +81,7 @@ def test_new_file_automation_fires_from_the_watcher(app_client, tmp_path):
     assert client.post("/api/v3/automations/build", data={"when": "event", "event": "new_file", "folder": "/etc",
                                                           "text": "x"}, headers=h).status_code == 409   # not allowed
     started = []
-    services.start_task = lambda chat, text, read_only=False: started.append(text)
+    services.start_task = lambda chat, text, read_only=False, **kw: started.append(text)
     w = services.watchers
     w.check_folders()                                            # first look: what's there already
     (inbox / "lecture.pdf").write_bytes(b"%PDF")
@@ -90,10 +90,19 @@ def test_new_file_automation_fires_from_the_watcher(app_client, tmp_path):
     assert len(asked) == 1 and "Tidy PDFs" in asked[0].summary and started == []      # asks first by default
     assert "lecture.pdf" in asked[0].payload["task"] and "<untrusted" in asked[0].payload["task"]
     rule = auto.rules(st)[0]
-    client.post(f"/api/v3/automations/rules/{rule['id']}/ask", data={}, headers=h)    # now: just run
+    client.post(f"/api/v3/automations/rules/{rule['id']}/ask", data={}, headers=h)    # "don't ask first"
     (inbox / "notes.pdf").write_bytes(b"%PDF")
     w.check_folders()
-    assert len(started) == 1 and "notes.pdf" in started[0]
+    # M10: without a signed grant it still asks (it no longer runs on a bare "don't ask first")
+    assert started == [] and len([a for a in st.big_approvals() if a.kind == auto.APPROVAL_KIND]) == 1      # one waiting question per automation (M10 10.4)
+    from prometheus.safety import grants as G
+
+    services.grants = G.Grants(st, G.MemorySigner())
+    services.grants.issue(auto.rule(st, rule["id"]), ["read_files"], [], services.policy,
+                          proof=G.screen_proof(True, True))
+    (inbox / "later.pdf").write_bytes(b"%PDF")
+    w.check_folders()
+    assert len(started) == 1 and "later.pdf" in started[0]            # inside a signed grant it runs by itself
     page = client.get("/v3/automations").text
     assert "Tidy PDFs" in page and "A new file appears in a folder" in page and "Started it" in page
     client.post(f"/api/v3/automations/rules/{rule['id']}/switch", data={}, headers=h)   # paused: nothing happens

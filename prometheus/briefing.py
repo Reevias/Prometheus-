@@ -178,6 +178,17 @@ def build(services, kind: str = "morning", http: httpx.Client | None = None) -> 
         did = _done_today(services)
         parts.append("**What I did today**\n" + "\n".join(f"- {d}" for d in did) if did
                      else "**What I did today**: nothing you asked for.")
+        try:
+            from prometheus import away
+
+            lines = away.evening_lines(services.store)
+            helper = getattr(services, "helper", None)
+            if helper is not None and helper.active():
+                lines += [h["text"] for h in helper.take_held()[:8]]
+            if lines:
+                parts.append("**While you were away** (what your automations did by themselves)\n" + "\n".join(f"- {l}" for l in lines))
+        except Exception:
+            pass
     return "\n\n".join(parts)
 
 
@@ -192,6 +203,14 @@ def short_version(text: str) -> str:
 
 
 class BriefingClock:
+    def _tell(self, text: str, source: str, importance: int) -> None:
+        """A proactive notice (deadline, exam, money): through the proactive helper when it is on (4 a day, quiet hours;
+        what waits goes into the summary), else straight out as before. The message in the chat is already written."""
+        helper = getattr(self.services, "helper", None)
+        if helper is not None and helper.active() and helper.offer(source, text, importance) != "send":
+            return
+        self.notify(text)
+
     def __init__(self, services, notify=None, clock=time.time):
         self.services, self.notify, self.clock = services, notify, clock
         self._stop = threading.Event()
@@ -307,7 +326,7 @@ class BriefingClock:
                                             chat_id=tr.chat(), broad_label="Always put assignments on my calendar")
         if self.notify is not None:
             try:
-                self.notify(f"{len(rows)} new deadline(s): " + rows[0]["title"])
+                self._tell(f"{len(rows)} new deadline(s): " + rows[0]["title"], "deadline", 7)
             except Exception:
                 pass
         return ["assignments"]
@@ -338,7 +357,7 @@ class BriefingClock:
                     store.add_message(chat, "assistant", "📚 Today's revision:\n" + text, "exams")
                     if self.notify is not None:
                         try:
-                            self.notify("Today's revision: " + text.splitlines()[0][:150])
+                            self._tell("Today's revision: " + text.splitlines()[0][:150], "exam", 6)
                         except Exception:
                             pass
                     out.append("exam_post")
@@ -404,7 +423,7 @@ class BriefingClock:
             store.add_message(self.chat(), "assistant", f"💸 {warning}", "money", private=True)
             if self.notify is not None:
                 try:
-                    self.notify(warning)
+                    self._tell(warning, "money", 7)
                 except Exception:
                     pass
         return ["money"] if added else []

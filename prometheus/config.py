@@ -77,6 +77,9 @@ class Settings:
     paid_needs_yes: bool = True                 # paid AI only after the owner says yes (free ones are used first)
     code_brain: str = "auto"                    # who plans coding requests: auto (Ripple on OpenRouter), off, or a route entry
     features_off: list = field(default_factory=list)   # Settings → Features: the ones switched off
+    features_on: list = field(default_factory=list)    # features that start OFF (M10) and the owner switched on
+    helper_quiet_from: int = 23                        # proactive helper: no notices from this hour (24 h clock) ...
+    helper_quiet_to: int = 7                           # ... until this hour. Advanced.
     agents_off: list = field(default_factory=list)     # Agents page: agents the owner switched off
     skills_off: list = field(default_factory=list)     # Skills page: guides the owner switched off
     memory_paused: bool = False                        # Memory → Privacy: save nothing from chats by itself

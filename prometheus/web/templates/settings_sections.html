@@ -350,6 +350,16 @@
   </form>
 
   </section>
+  <section class="set adv" id="quiet-hours" data-tab="general" data-keys="quiet hours night proactive helper notices">
+  <h3>Quiet hours for the proactive helper</h3>
+  <form class="panel" hx-post="/settings/quiet-hours" hx-target="body" style="display:grid;gap:6px">
+    <p class="muted">Only used when "Proactive helper" is on (Features). It sends at most 4 notices a day, and none in these hours.
+      Whatever waits is in "While you were away" and your evening wrap-up. Hours use the 24-hour clock.</p>
+    <label>No notices from <input aria-label="Quiet from hour" name="start" value="{{ s.helper_quiet_from }}" style="width:50px" inputmode="numeric"> to
+      <input aria-label="Quiet until hour" name="end" value="{{ s.helper_quiet_to }}" style="width:50px" inputmode="numeric"> o'clock</label>
+    <button type="submit">Save</button>
+  </form>
+  </section>
   <section class="set" id="focus-mode" data-tab="daily" data-keys="pomodoro do not disturb timer">
   <h3>Focus mode {{ help("A work timer like Pomodoro: Prometheus stays quiet while you work and tells you when to take a break.") }}</h3>
   <form class="panel" hx-post="/settings/focus" hx-target="body" style="display:grid;gap:8px">

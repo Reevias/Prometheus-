@@ -213,3 +213,19 @@ Found by comparing the map with the agent list. Read from each agent's `tools` s
 | `reader` | call_model, read_files | owner or planner | no | model calls refuse while stopped | step record |
 | `research` | call_model, web_fetch, web_search | owner or planner | no (read-only web); private inputs refused | model calls refuse while stopped | page text fenced as outside text (A1) |
 | `wikipedia` | call_model, web_fetch, web_search | owner or planner | no (read-only web) | model calls refuse while stopped | outside text fenced |
+
+## Addendum (26 Dec 2026, M10): the autonomous paths added
+Every new way Prometheus acts or speaks without being asked in the moment. All go through the M7 check point
+(`agents/base.py ctx.use`, `planner._run_step`, `safety/approvals.py`, `safety/paths.py`), now with `safety/grants.py` inside it.
+NOT VERIFIED on the owner's laptop.
+
+| Action | Code | Started by | Asks | STOP ALL | Undo | Recorded |
+|---|---|---|---|---|---|---|
+| Automation runs by itself | `automations.py _fire_do` → `start_task(origin="automation", grant=…)` | a watcher event | only outside its signed grant (tools, folders, runs a day, expiry), never for never-alone tools | `_fire_do` asks instead; the run checks the switch at every step and tool | the file journal (moves) | audit `automation/ran_in_grant`, `finished`, `asked_*`, `outside_grant` |
+| Make, edit, loosen an automation | `web/pages_v3.py screen_only` | the owner, at this laptop's screen | the password for grants | refused (423) for grants | delete the rule | audit `add_automation`, `automation_change_refused` |
+| Sign or end a grant | `safety/grants.py Grants.issue`, `/api/v3/automations/rules/{id}/grant` | the owner, local screen, password, one-use proof | — | 423 while stopped | end it any time (also from the phone) | audit `user/grant_signed`, `grants/grant_issued`, `grants/grant_ended` |
+| Spoken "stop everything", "mute" | `voice/act.py SpokenGate.handle` | a voice line | no | it IS Stop all | resume with the password | audit `voice/kill`, `voice/mute` |
+| Spoken yes/no | `voice/act.py` | a voice line after a read-out question | opening a link or a file only; 60 s; same chat | refused while stopped | — | audit `voice/spoken_yes` |
+| Proactive notice (sound, toast, phone push) | `helper.py Helper.offer` ← `watchers.py alert` | a watcher | no (it only tells) | nothing sent, queue dropped, speech cut | — | audit `helper/sent|quiet|limit|stopped` |
+| Memory upkeep job | `memory/upkeep.py` ← `daily.py` | the nightly timer | no (links and vectors only) | `may_run` refuses; checked between steps | links can be dropped; nothing deleted | audit `memory/upkeep`, `upkeep_skipped` |
+| "While you were away" | `away.py` | opening Home / the evening wrap-up | no | read only | — | reads the audit log |

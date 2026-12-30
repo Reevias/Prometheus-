@@ -19,6 +19,7 @@ class Feature:
     group: str
     attr: str = ""                    # an older on/off setting this switch uses
     agents: tuple[str, ...] = ()      # agents that only work while the feature is on
+    default_off: bool = False         # starts switched OFF; listed in settings.features_on once the owner turns it on
 
 
 FEATURES: tuple[Feature, ...] = (
@@ -80,6 +81,11 @@ FEATURES: tuple[Feature, ...] = (
     Feature("backup", "Nightly backup to Google Drive", "Online", attr="backup_on"),
     Feature("cloudroom_storage", "Cloudroom storage", "Online", attr="cloudroom_storage"),
     Feature("auto_update", "Install updates by itself", "Online", attr="auto_update"),
+    # Does things by itself (M10): off until you switch it on
+    Feature("proactive_helper", "Proactive helper (at most 4 notices a day, none at night; the rest wait for your summary)",
+            "Daily life", default_off=True),
+    Feature("memory_upkeep", "Memory upkeep while the laptop is idle (fade guesses, link duplicates, re-read changed files)",
+            "Files and memory", default_off=True),
 )
 BY_KEY = {f.key: f for f in FEATURES}
 CURRENT = None          # the app's settings, for background loops that don't carry them
@@ -96,6 +102,8 @@ def on(settings, key: str) -> bool:
         return True
     if f.attr:
         return bool(getattr(settings, f.attr, True))
+    if f.default_off:
+        return key in (getattr(settings, "features_on", None) or [])
     return key not in (getattr(settings, "features_off", None) or [])
 
 
@@ -113,6 +121,12 @@ def set_on(settings, key: str, value: bool) -> None:
     f = BY_KEY[key]
     if f.attr:
         setattr(settings, f.attr, bool(value))
+        return
+    if f.default_off:
+        got = [k for k in (getattr(settings, "features_on", None) or []) if k != key]
+        if value:
+            got.append(key)
+        settings.features_on = got
         return
     off = [k for k in (getattr(settings, "features_off", None) or []) if k != key]
     if not value:

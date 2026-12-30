@@ -196,6 +196,9 @@ class FileActions:
         return ActionResult("done", "Folder made.", target)
 
     def recycle(self, run_id: str, src: Path, root: Path, expected: FileStamp | None = None) -> ActionResult:
+        from prometheus.safety import grants
+
+        grants.refuse_in_grant("Sending files to the Recycle Bin")       # M10: deleting is never done alone
         root = Path(root).resolve()
         path, problem = self._precheck(src, root, expected)
         if problem:

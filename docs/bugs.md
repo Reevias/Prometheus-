@@ -2,7 +2,7 @@
 
 Every bug found and fixed, newest first, so the count is always exact. Add a line for each new one.
 
-**Total fixed: 341** (as of 30 December 2026: 333 on main plus the 8 M9 bugs, 324–330 and 333, now merged in). M5 accounts for 28 of them (171–198); see `docs/reports/M5_REPORT.md`. M6 accounts for 39 (199–237); see `docs/reports/M6_REPORT.md`. M7 accounts for 61 (238–298). M8 accounts for 20 (299–318). The M7 closing audit (7.8) accounts for 5 (319–323).
+**Total fixed: 347** (as of 30 December 2026: 333 on main, plus the 8 M9 bugs, 324–330 and 333, plus the 6 M10 bugs, 340–344 and 350). M5 accounts for 28 of them (171–198); see `docs/reports/M5_REPORT.md`. M6 accounts for 39 (199–237); see `docs/reports/M6_REPORT.md`. M7 accounts for 61 (238–298). M8 accounts for 20 (299–318). The M7 closing audit (7.8) accounts for 5 (319–323).
 
 ## 26 December 2026, browser agent
 
@@ -26,6 +26,22 @@ Every bug found and fixed, newest first, so the count is always exact. Add a lin
 | 336 | When the picked AI couldn't answer, another one took over without saying so | `models/router.py` (`pick_note`), `orchestrator/planner.py` |
 | 335 | One Coarena model being refused (not free on the account, or gone), or a third call at once, sent the work to other companies' AIs | `models/compat.py`, `catalog.py`: its free models are tried first, two calls at a time |
 | 334 | Research and coding ignored the AI picked in the ask box and used the automatic list | `models/router.py` (`_head_leads`) |
+
+
+## 26 December 2026, M10 audit (Opus-side reviewer), numbers 350 and up
+
+| # | Bug | Fixed by |
+|---|---|---|
+| 350 | A spoken "yes" could open any website or any file the AI had picked, so audio from a video could say "open this page ... yes" | `voice/act.py` (a spoken yes now opens only a YouTube, GitHub or Wikipedia page over https; files wait for the screen) |
+
+## 26 December 2026, M10 (autonomy), numbers 340 and up
+| # | Bug | Fixed by |
+|---|---|---|
+| 344 | A watcher notice could make a sound at any hour, any number of times a day (a busy folder could spam the phone and the speaker all night) | `helper.py` (when the Proactive helper is on: 4 a day, quiet hours, the rest waits for the summary); `watchers.py` |
+| 343 | A task started in a new background job lost who started it (new threads start with an empty context), so a granted run could escape its grant | `runtime/__init__.py start_job` carries the origin and the grant into the job thread |
+| 342 | An automation with "ask first" off ran by itself on every event with no limit, no folder scope and every tool | `safety/grants.py`, `automations.py`: it needs a signed grant (tools, folders, runs a day, days), otherwise it asks |
+| 341 | An automation could be made, edited or have "ask first" turned off from the phone, the cloud copy or inside a task | `web/pages_v3.py screen_only`: this laptop's own screen only |
+| 340 | A flood of events (new files) queued one question per event for the same automation (37 waiting questions in the test) | `automations.py _ask_first`: one waiting question per automation |
 
 ## 23 December 2026, M9 laptop run
 

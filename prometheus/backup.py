@@ -102,7 +102,9 @@ def _sealed_keys(salt: bytes, key: bytes) -> bytes | None:
     from prometheus.safety import keystore
 
     try:
-        values = {k: v for k, v in keystore.read_all().items() if v}
+        # M10: the key that signs pre-approved automations (GRANT_SIGNING_KEY) stays on this laptop. After a restore the
+        # old grants no longer check out, so every automation asks again until the owner signs a new grant.
+        values = {k: v for k, v in keystore.read_all().items() if v and k != "GRANT_SIGNING_KEY"}
     except OSError:
         return None
     if not values:

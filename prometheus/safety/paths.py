@@ -331,6 +331,12 @@ class PathPolicy:
             curr = curr.parent
 
         path = self.check_read(p)
+        from prometheus.safety import grants
+
+        try:
+            grants.require_in_scope([path])               # M10: inside an automation's grant, only its folders change
+        except grants.OutsideGrant as e:
+            raise PathBlocked(str(e)) from None
         if _inside(path, self.data_dir) or any(_inside(path, pr) for pr in self.protected):
             raise PathBlocked("Prometheus's own data (memory, undo history) can't be changed by agents.")
         if any(_inside(pr, path) for pr in self.protected):

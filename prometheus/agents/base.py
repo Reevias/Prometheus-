@@ -103,6 +103,12 @@ class AgentContext:
         `asks=True`, which means the action itself only happens through an approval (ctx.ask / approvals.request,
         or an owner approval kept for that exact tool code). A new code path that forgets to ask can no longer run
         an ask-first tool quietly."""
+        from prometheus.safety import grants
+
+        try:
+            grants.check_tool(tool)                   # M10: inside an automation's grant, only what it covers
+        except grants.OutsideGrant as e:
+            self.outside_grant(str(e))
         pid = self.project_id()
         if pid == LOOKUP_FAILED:
             if tool in PROJECT_TOOLS:            # a project could have turned this tool off: don't guess (Q29)
@@ -133,6 +139,22 @@ class AgentContext:
             raise PermissionError(f"{agent} can't use {tool} without your yes, and this step didn't ask for it.")
         if mode == "ask" and base_mode(tool) == "allow":
             self._need_a_yes(agent, tool, pid)
+
+    def outside_grant(self, reason: str) -> None:
+        """An automation's step wanted something its grant doesn't cover: nothing is done, the owner is asked (once), and
+        the step stops. The owner's yes runs the automation again the ordinary way, with every normal ask."""
+        from prometheus import automations
+        from prometheus.safety import grants
+
+        g = grants.current()
+        try:
+            self.store.audit("grants", "outside_grant", {"rule": g.rule_id if g else 0, "grant": g.grant_id if g else "",
+                                                          "why": reason[:200], "task": self.task_id})
+        except Exception:
+            pass
+        if g is not None:
+            automations.ask_outside_grant(self.store, self.approvals, g, reason)
+        raise ApprovalNeeded(f"{reason} Nothing was done; it is waiting for your yes on the Approvals page.")
 
     def _call_fingerprint(self, pid: int, agent: str, tool: str) -> tuple[str, str]:
         """The call a yes is for. ("", "") when the step can't be found: then no yes can be tied to it (Q28)."""
