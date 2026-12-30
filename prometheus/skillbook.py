@@ -9,6 +9,8 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
+from prometheus.skillpick import shortlist
+
 NAME = re.compile(r"^[a-z][a-z0-9-]{0,40}$")
 REF = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,80}\.md$")
 NOT_DOWNLOADED = ("This skill is in your skills library but isn't downloaded yet. It downloads the first time a task "
@@ -96,6 +98,7 @@ class SkillBook:
         self.user = Path(user) if user else None
         self.is_off = lambda name: False     # set by the app: the owner's switches on the Skills page
         self.library = None                  # the owner's skills library on GitHub (M4.5), set by the app
+        self._vectors: dict = {}             # meaning vectors of library descriptions (skillpick)
 
     def _all(self) -> dict[str, Skill]:
         found: dict[str, Skill] = {}
@@ -123,10 +126,14 @@ class SkillBook:
         """The skills the planner may use: switched-off ones are left out."""
         return [s for s in self.everything() if not self.is_off(s.name)]
 
-    def catalog_text(self) -> str:
-        """Built-in skills are listed as they are; descriptions of skills that came from outside are marked as
+    def catalog_text(self, query: str | None = None, embedder=None) -> str:
+        """The list the planner sees. With a request (``query``), a big library is cut to the skills that fit it;
+        built-in and the owner's own skills are always listed. Built-in skills are listed as they are; descriptions of skills that came from outside are marked as
         data, so a description can't give the planner orders (M7 F23)."""
         skills = self.catalog()
+        if query is not None:
+            library = shortlist(query, [s for s in skills if s.source == "library"], embedder, self._vectors)
+            skills = [s for s in skills if s.source != "library" or s in library]
         own = "\n".join(f"- {s.name}: {s.description}" for s in skills if s.source == "builtin")
         outside = "\n".join(f"- {s.name}: {s.description}" for s in skills if s.source != "builtin")
         if not outside:

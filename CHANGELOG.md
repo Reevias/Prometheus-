@@ -1,5 +1,8 @@
 # Changelog
 
+## A big skills library no longer fills the AI's prompt (30 Dec, waiting for your OK to merge)
+- For each request the planner now sees only the 12 library skills that fit it (plus the built-in and your own), so the library can grow without slowing Prometheus down. A skill you name is always included. Matching uses words, and the laptop's meaning model when it is there; nothing leaves the laptop. Tested on Linux with words only; the meaning model and your laptop are NOT VERIFIED.
+
 ## Skills library (25 Dec, merged 30 Dec)
 - Skills in your GitHub skills library can name a group, and the Skills page shows them under it.
 - Fixed: a library skill showed an empty guide on the Skills page; a task no longer fails just because a library skill can't be downloaded. Bugs 390–391. Tested on Linux; NOT VERIFIED on your laptop.

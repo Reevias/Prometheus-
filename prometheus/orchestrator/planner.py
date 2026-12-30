@@ -549,7 +549,11 @@ class Orchestrator:
             agents += (f"\n\nThe owner chose the {only} agent for this message (they wrote @{only}). Use only that "
                        "agent, or answer directly when no step is needed.")
         system = f"{self._prompt('planner')}\n\nWriting rules:\n{self._style()}\n\nAgents:\n{agents}"
-        catalog = self.skills.catalog_text() if self.skills else ""
+        catalog = ""
+        if self.skills:
+            before = [m for m in history or [] if m.get("role") == "user"][-1:]     # "and sort them" needs it
+            asked = "\n".join([str(m.get("content", ""))[-500:] for m in before] + [text[:2000]])
+            catalog = self.skills.catalog_text(asked, getattr(self.store, "embedder", None))
         if catalog:
             system += ("\n\nSkills (how-to guides). For each step set \"skill\" to the name of the one guide that "
                        f"fits, or \"\" if none does:\n{catalog}")
