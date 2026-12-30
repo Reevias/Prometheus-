@@ -1,6 +1,6 @@
 # Changelog
 
-## Skills library (25 Dec, waiting for your OK to merge)
+## Skills library (25 Dec, merged 30 Dec)
 - Skills in your GitHub skills library can name a group, and the Skills page shows them under it.
 - Fixed: a library skill showed an empty guide on the Skills page; a task no longer fails just because a library skill can't be downloaded. Bugs 390–391. Tested on Linux; NOT VERIFIED on your laptop.
 
