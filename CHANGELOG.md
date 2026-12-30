@@ -1,5 +1,8 @@
 # Changelog
 
+## Licence change (30 Dec, not released yet)
+- Prometheus is now under PolyForm Strict 1.0.0 instead of MIT: people may run it for noncommercial use but not copy, change or share its code. Copies published earlier under MIT stay MIT. README brought up to date.
+
 ## Browser fix (26 Dec, not released yet)
 - The browser agent's page snapshot keeps password boxes hidden on every page, and acting on an element by its id works again after moving to another page (bugs 351, 352). Checked in Chromium on Linux; NOT VERIFIED on the Windows laptop.
 
