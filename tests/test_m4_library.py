@@ -4,6 +4,7 @@ branch, never a push to main. GitHub is faked in memory; real GitHub is never to
 from __future__ import annotations
 
 import base64
+import dataclasses
 import hashlib
 import json
 import time
@@ -12,8 +13,11 @@ from pathlib import Path
 import httpx
 import pytest
 
+from prometheus.agents.base import Agent, StepResult
+from prometheus.models.fake import FakeProvider
+from prometheus.orchestrator.planner import Orchestrator
 from prometheus.repos import library as lib
-from prometheus.skillbook import SkillBook
+from prometheus.skillbook import SkillBook, check
 
 REPO = "owner/prometheus-skills"
 SNAP = "c" * 40
@@ -117,7 +121,7 @@ def test_refresh_stores_only_the_index_and_the_skill_list_shows_it(tmp_path):
     book.library = library
     assert "- word-tools: Count words in a text" in book.catalog_text()
     stub = book.get_any("word-tools")
-    assert stub.source == "library" and stub.body == ""
+    assert stub.source == "library" and "isn't downloaded yet" in stub.body
     assert not (tmp_path / "skills-cache").exists()                    # listing never downloads
 
 
@@ -383,3 +387,57 @@ def test_no_publish_button_unless_on_with_manifest_and_a_passed_trial(app_client
     r = client.post(f"/api/v3/skills/{name}/publish", headers=hdr)
     assert r.status_code == 409 and r.json()["error"]
     assert services.store.approvals("pending") == []
+
+
+# -- showing and using a skill that isn't downloaded yet (bugs 390, 391) --------------------------------------
+
+def test_an_undownloaded_skill_says_so_and_shows_its_guide_after_first_use(tmp_path):
+    gh = FakeGitHub(library_files(entry()))
+    library = make(tmp_path, gh)
+    library.refresh_index()
+    book = SkillBook(tmp_path / "builtin", tmp_path / "skills")
+    book.library = library
+    before = len(gh.calls)
+    skill = book.get_any("word-tools")
+    assert "isn't downloaded yet" in skill.body
+    assert all(ok for ok, _ in check(skill))                          # not reported as a broken guide
+    assert len(gh.calls) == before                                     # looking never downloads
+    book.get("word-tools")
+    assert "Use scripts/count.py." in book.get_any("word-tools").body
+
+
+def test_a_category_in_the_index_groups_the_skill(tmp_path):
+    gh = FakeGitHub(library_files({**entry(), "category": "Files"}))
+    library = make(tmp_path, gh)
+    library.refresh_index()
+    book = SkillBook(tmp_path / "builtin", tmp_path / "skills")
+    book.library = library
+    assert book.get_any("word-tools").meta["category"] == "Files"
+
+
+def test_a_step_still_runs_when_its_library_guide_cant_be_downloaded(make_ctx, tmp_path):
+    gh = FakeGitHub(library_files(entry()))
+    library = make(tmp_path, gh)
+    library.refresh_index()
+    gh.online = False
+    book = SkillBook(tmp_path / "builtin", tmp_path / "skills")
+    book.library = library
+    ran = []
+
+    class Plain(Agent):
+        name = "plain"
+        description = "p"
+        tools = set()
+
+        def run(self, goal, inputs, ctx):
+            ran.append(ctx.skill)
+            return StepResult("done", "found it")
+
+    plan = json.dumps({"steps": [{"id": 1, "agent": "plain", "goal": "g", "skill": "word-tools", "inputs": [],
+                                  "depends_on": []}]})
+    p = FakeProvider([plan, "answer"], name="p")
+    ctx = make_ctx(providers=[p], routes={"plan": ["p"], "combine": ["p"], "private": ["p"]})
+    orch = Orchestrator(ctx.store, ctx.router, {"plain": Plain},
+                        lambda t, s: dataclasses.replace(ctx, task_id=t, step_id=s), ctx.killswitch, skills=book)
+    out = orch.run(ctx.store.create_chat("c"), "find my file")
+    assert out.status == "done" and ran == [""]

@@ -1,5 +1,27 @@
 # Changelog
 
+## A big skills library no longer fills the AI's prompt (30 Dec)
+- For each request the planner now sees only the 12 library skills that fit it (plus the built-in and your own), so the library can grow without slowing Prometheus down. A skill you name is always included. Matching uses words, and the laptop's meaning model when it is there; nothing leaves the laptop. Tested on Linux with words only; the meaning model and your laptop are NOT VERIFIED.
+
+## Licence change (30 Dec, not released yet)
+- Prometheus is now under PolyForm Strict 1.0.0 instead of MIT: people may run it for noncommercial use but not copy, change or share its code. Copies published earlier under MIT stay MIT. README brought up to date.
+
+## Browser fix (26 Dec, not released yet)
+- The browser agent's page snapshot keeps password boxes hidden on every page, and acting on an element by its id works again after moving to another page (bugs 351, 352). Checked in Chromium on Linux; NOT VERIFIED on the Windows laptop.
+
+## Skills library (25 Dec, merged 30 Dec)
+- Skills in your GitHub skills library can name a group, and the Skills page shows them under it.
+- Fixed: a library skill showed an empty guide on the Skills page; a task no longer fails just because a library skill can't be downloaded. Bugs 390–391. Tested on Linux; NOT VERIFIED on your laptop.
+
+## The AI you pick is the one that is used (23 Dec, not released yet)
+- **Your pick now covers research and coding too**, not only planning and answers. Still separate: your private files
+  (laptop AI only), pictures, the quick check that decides how to handle a message, and a Research or Coding brain you
+  chose yourself in Settings. A pick that costs more than $1 in / $4 out doesn't take over research or coding.
+- **Coarena:** if the model you picked isn't free on your account or is gone, its free models are tried before any other
+  AI (bugs 334-337). The list marks which ones are free each day. The answer names the model that really wrote it.
+- **No silent switching:** if your pick can't answer (for example today's free use is used up), another AI still helps,
+  and the answer says so and why.
+
 ## Prometheus 3.0, M9 (on branch claude/m9-evaluation-release, draft PR #4; not merged, not released)
 - **Laptop run (23 Dec):** results are in `docs/m9/results/`. Fix: a slow `git` no longer stops first start (bug 333).
 - **Health check (M9 9.1):** `prometheus health` and System → Health check the database, the activity record, password, keys (names only), AIs, Ollama, meaning search, disk space, stuck tasks, Stop all, background workers, the cloud copy and the phone. Each line is OK / needs a look / broken / couldn't check, with what to do. A part it can't read never says OK. `prometheus health --online` also asks the cloud copy.

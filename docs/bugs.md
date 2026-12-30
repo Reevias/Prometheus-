@@ -2,8 +2,30 @@
 
 Every bug found and fixed, newest first, so the count is always exact. Add a line for each new one.
 
+**Total fixed: 341** (as of 30 December 2026: 333 on main plus the 8 M9 bugs, 324–330 and 333, now merged in). M5 accounts for 28 of them (171–198); see `docs/reports/M5_REPORT.md`. M6 accounts for 39 (199–237); see `docs/reports/M6_REPORT.md`. M7 accounts for 61 (238–298). M8 accounts for 20 (299–318). The M7 closing audit (7.8) accounts for 5 (319–323).
 
-**Total fixed: 333** (as of 23 December 2026). M5 accounts for 28 of them (171–198); see `docs/reports/M5_REPORT.md`. M6 accounts for 39 (199–237); see `docs/reports/M6_REPORT.md`. M7 accounts for 61 (238–298) plus 7 from its closing audit and review (319–323, 331, 332). M8 accounts for 20 (299–318). M9 accounts for 8 (324–330, 333).
+## 26 December 2026, browser agent
+
+| # | Bug | Fixed by |
+|---|---|---|
+| 352 | After the browser moved to another page, clicking, typing or choosing by element id was refused (the ids there look like `f1e4`) | `connectors/browser.py` |
+| 351 | After the browser moved to another page, a page snapshot could include what was in a password box | `connectors/browser.py` |
+
+## 25 December 2026, skills library (390–391)
+
+| # | Bug | Fixed by |
+|---|---|---|
+| 391 | A skill from your skills library showed an empty guide on the Skills page, and Test said "the guide has no text" | `skillbook.py`, `repos/library.py` (the downloaded guide is shown; before that it says it isn't downloaded yet) |
+| 390 | With GitHub unreachable, a task step failed just because the planner had attached a library skill that wasn't downloaded yet, even for jobs that don't use guides (finding a file) | `orchestrator/planner.py` (the step runs without the guide) |
+
+## 23 December 2026, the picked AI wasn't the one used
+
+| # | Bug | Fixed by |
+|---|---|---|
+| 337 | After a failure the picked AI rested for 5 minutes, even when you picked it again; and a pick that is no longer set up showed as "Automatic" in the ask box | `web/routes.py`, `v3/command_bar.html` |
+| 336 | When the picked AI couldn't answer, another one took over without saying so | `models/router.py` (`pick_note`), `orchestrator/planner.py` |
+| 335 | One Coarena model being refused (not free on the account, or gone), or a third call at once, sent the work to other companies' AIs | `models/compat.py`, `catalog.py`: its free models are tried first, two calls at a time |
+| 334 | Research and coding ignored the AI picked in the ask box and used the automatic list | `models/router.py` (`_head_leads`) |
 
 ## 23 December 2026, M9 laptop run
 
@@ -22,7 +44,6 @@ Every bug found and fixed, newest first, so the count is always exact. Add a lin
 | 326 | No way to jump past the sidebar: every page began with about twenty Tab stops | `templates/v3/layout.html`, `theme.css` |
 | 325 | About 50 text boxes and drop-downs (Settings, Connections, approvals, new automation) had only a placeholder, so a screen reader said "edit, blank" | `templates/*.html` |
 | 324 | The right panel's gauges were read as unnamed pictures | `static/v3/app.js` |
-
 
 ## 22–23 December 2026, M7 closing audit (7.8) fixes
 
