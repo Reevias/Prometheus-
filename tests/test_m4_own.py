@@ -7,6 +7,7 @@ c. Own repos are linked (codemap.link_repos) on their Candidates card and get a 
 Nothing from a repository is run; network is faked."""
 from __future__ import annotations
 
+import tomllib
 import io
 import re
 import shutil
@@ -313,11 +314,14 @@ def test_exit_gate_this_repository_becomes_a_skill(app_client):
 
     client, services = app_client()
     h = {"X-CSRF-Token": login(client)}
-    msg, got = _prepare(services, "Reevias/Prometheus-", zipped=_this_repo_zip())
+    zipped = _this_repo_zip()
+    msg, got = _prepare(services, "Reevias/Prometheus-", zipped=zipped)
     assert got.get("folder"), msg
     prof = _profile(got)
     assert prof.own is True and prof.verdict == "caution", (prof.verdict, prof.findings[:5])
-    assert prof.licence == "MIT" and "Python" in prof.languages
+    with zipfile.ZipFile(io.BytesIO(zipped)) as z:  # origin/main or HEAD: expect the licence that copy states
+        stated = tomllib.loads(z.read(f"Reevias-Prometheus--{SHA[:7]}/pyproject.toml").decode())["project"]["license"]
+    assert prof.licence == stated and "Python" in prof.languages
     assert (Path(got["folder"]) / "NOTES.md").is_file()
     sug = got["suggestion"]
     assert sug["kind"] in ("draft", "existing"), sug
