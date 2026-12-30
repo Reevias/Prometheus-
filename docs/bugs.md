@@ -2,7 +2,16 @@
 
 Every bug found and fixed, newest first, so the count is always exact. Add a line for each new one.
 
-**Total fixed: 325 on this branch** (as of 23 December 2026); 332 once merged with M9's 324–330. M5 accounts for 28 of them (171–198); see `docs/reports/M5_REPORT.md`. M6 accounts for 39 (199–237); see `docs/reports/M6_REPORT.md`. M7 accounts for 61 (238–298). M8 accounts for 20 (299–318). The M7 closing audit (7.8) accounts for 5 (319–323).
+**Total fixed: 329** (as of 23 December 2026; M9's numbers 324–330 and 333 are counted when M9 merges). M5 accounts for 28 of them (171–198); see `docs/reports/M5_REPORT.md`. M6 accounts for 39 (199–237); see `docs/reports/M6_REPORT.md`. M7 accounts for 61 (238–298). M8 accounts for 20 (299–318). The M7 closing audit (7.8) accounts for 5 (319–323).
+
+## 23 December 2026, the picked AI wasn't the one used
+
+| # | Bug | Fixed by |
+|---|---|---|
+| 337 | After a failure the picked AI rested for 5 minutes, even when you picked it again; and a pick that is no longer set up showed as "Automatic" in the ask box | `web/routes.py`, `v3/command_bar.html` |
+| 336 | When the picked AI couldn't answer, another one took over without saying so | `models/router.py` (`pick_note`), `orchestrator/planner.py` |
+| 335 | One Coarena model being refused (not free on the account, or gone), or a third call at once, sent the work to other companies' AIs | `models/compat.py`, `catalog.py`: its free models are tried first, two calls at a time |
+| 334 | Research and coding ignored the AI picked in the ask box and used the automatic list | `models/router.py` (`_head_leads`) |
 
 ## 22–23 December 2026, M7 closing audit (7.8) fixes
 

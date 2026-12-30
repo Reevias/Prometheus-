@@ -1,5 +1,14 @@
 # Changelog
 
+## The AI you pick is the one that is used (23 Dec, not released yet)
+- **Your pick now covers research and coding too**, not only planning and answers. Still separate: your private files
+  (laptop AI only), pictures, the quick check that decides how to handle a message, and a Research or Coding brain you
+  chose yourself in Settings. A pick that costs more than $1 in / $4 out doesn't take over research or coding.
+- **Coarena:** if the model you picked isn't free on your account or is gone, its free models are tried before any other
+  AI (bugs 334-337). The list marks which ones are free each day. The answer names the model that really wrote it.
+- **No silent switching:** if your pick can't answer (for example today's free use is used up), another AI still helps,
+  and the answer says so and why.
+
 ## Prometheus 3.0, M8 (merged into main 19 Dec, not released yet)
 - **M8 audit fixes (8.8, 16 Dec):** sync between the laptop and the cloud copy no longer brings back what you wiped or edited, no longer lets a guess beat a fact you stated, never puts a project's memories into General, keeps a phone-made project's instructions as outside text on the laptop, lets you undo a fact the other copy deleted (and the undo now sticks after the next sync), and keeps a chat's project and saved parts in step on the cloud copy. The re-index message now points to the Agents page, where its Stop button is. Bugs 309–318. Tested on Linux and GitHub's Windows machines; on 22 Dec you re-ran the laptop check and reported that everything passed.
 - **M8 report & wrap-up (11 Dec):** wrote `docs/reports/M8_REPORT.md` covering M8 8.0–8.7, `fastembed:BAAI/bge-small-en-v1.5` selection (`74% → 96%`), laptop check results, bugs `299–308`, and leftover risks; updated `CLAUDE.md` status to `Built and reviewed; waiting for the final audit`.
