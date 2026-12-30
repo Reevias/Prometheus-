@@ -11,6 +11,7 @@
   <div class="tabs" role="tablist">
     <a role="tab" href="/v3/system" class="{{ 'on' if tab == 'overview' }}">Overview</a>
     <a role="tab" href="/v3/system?tab=devices" class="{{ 'on' if tab == 'devices' }}">Devices</a>
+    <a role="tab" href="/v3/system?tab=health" class="{{ 'on' if tab == 'health' }}">Health</a>
     <a role="tab" href="/v3/system?tab=activity" class="{{ 'on' if tab == 'activity' }}">Activity</a>
   </div>
 
@@ -23,7 +24,7 @@
         <div class="sys-gauge" data-key="cpu"><b>—</b><span>CPU</span></div>
         <div class="sys-gauge" data-key="ram"><b>—</b><span>Memory</span></div>
         <div class="sys-gauge" data-key="disk"><b>—</b><span>Disk</span></div>
-        <div class="sys-gauge" data-key="gpu" hidden><b>—</b><span>GPU</span></div>
+        <div class="sys-gauge" data-key="gpu"><b>—</b><span>GPU</span></div>
         <div class="sys-gauge" data-key="temp" hidden><b>—</b><span>CPU heat</span></div>
       </div>
       <dl class="facts" id="sys-facts">
@@ -80,7 +81,7 @@
     function speed(k) { return k == null ? "—" : (k >= 1024 ? (k / 1024).toFixed(1) + " MB/s" : Math.round(k) + " KB/s"); }
     function set(key, val) {
       var g = document.querySelector('.sys-gauge[data-key="' + key + '"]'); if (!g) return;
-      if (val == null) { if (key === "gpu" || key === "temp") g.hidden = true; else g.querySelector("b").textContent = "—"; return; }
+      if (val == null) { if (key === "temp") g.hidden = true; else if (key === "gpu") { g.hidden = false; g.querySelector("b").textContent = "n/a"; g.title = "Windows gave no reading for the graphics chip (it can take a few seconds to start)."; } else g.querySelector("b").textContent = "—"; return; }
       g.hidden = false; g.querySelector("b").textContent = val;
     }
     function fact(k, v) { var d = document.querySelector('[data-f="' + k + '"]'); if (d) d.textContent = v; }
@@ -96,6 +97,35 @@
       }).catch(function () {});
     }
     tick(); setInterval(tick, 2000);
+  })();
+  </script>
+
+{% elif tab == "health" %}
+  <p class="notice {{ 'bad-notice' if overall == 'fail' }}" id="health-headline" role="status">{{ headline }}</p>
+  <ul class="svc-list health-list" id="health-list">
+  {% for c in checks %}
+    <li class="svc health-{{ c.status }}"><span class="dot {{ 'ok' if c.status == 'ok' else 'warn' if c.status in ('warn', 'unknown') else '' }}" aria-hidden="true"></span>
+      <span><b>{{ c.title }}</b> <small class="muted">{{ {'ok': 'OK', 'warn': 'Needs a look', 'fail': 'Broken', 'unknown': "Couldn't check"}[c.status] }}</small><br>
+        {{ c.detail }}{% if c.fix and c.status != 'ok' %}<br><small class="muted">What to do: {{ c.fix }}</small>{% endif %}</span></li>
+  {% endfor %}
+  </ul>
+  <p class="muted small">Only real readings: a part that can't be read says “Couldn't check”, never “OK”. Key values are never shown.</p>
+  <a class="pill" href="/v3/system?tab=health">Check again</a>
+  <button type="button" class="pill" id="copy-report">Copy a report</button>
+  <span class="muted small" id="copy-report-msg" role="status"></span>
+  <script>
+  (function () {
+    var b = document.getElementById("copy-report"), m = document.getElementById("copy-report-msg");
+    b.addEventListener("click", function () {
+      fetch("/api/v3/report", { credentials: "same-origin" }).then(function (r) {
+        if (!r.ok) return r.json().then(function (j) { throw new Error(j.error || "Couldn't make the report."); });
+        return r.text();
+      }).then(function (t) {
+        return (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(function () {
+          m.textContent = "Copied. It holds no keys or personal text.";
+        }, function () { window.prompt("Copy this report (Ctrl+C):", t); m.textContent = ""; });
+      }).catch(function (e) { m.textContent = e.message; });
+    });
   })();
   </script>
 

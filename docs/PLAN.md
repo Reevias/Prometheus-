@@ -24,7 +24,7 @@ already written down elsewhere in the repo, missing from the old roadmap.
 | M6 Runtime / Cloudroom | 5 | Not started |
 | M7 Security hardening | 5 | Not started |
 | M8 Memory engine | 7 | Not started |
-| M9 Evaluation and release | 6 | Not started |
+| M9 Evaluation and release | 6 | Built on branch `claude/m9-evaluation-release` (draft PR #4); laptop checks and audit owed |
 | M10 Autonomy | 3 | Reserved until M0–M9 are done |
 | **Total** | **60** | |
 
@@ -198,7 +198,7 @@ Study: `memory/pipeline.py`, `context_assembler.py`, `background/knowledge_extra
 `reasoning/reflection.py`. Benchmark SQLite connection and transaction handling ourselves.
 Exit gate: search beats today's search on a fixed test set; stated facts never lost; Windows CI; audit.
 
-## M9 Evaluation and release — Not started · 6 steps
+## M9 Evaluation and release — Built on a branch, not merged (22 Dec) · 6 steps
 - **M9.1** End-to-end, integration and stress tests; health checks.
 - **M9.2** Performance tuning on the 8 GB laptop.
 - **M9.3** Accessibility audit.

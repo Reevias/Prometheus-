@@ -2,7 +2,7 @@
 
 Every bug found and fixed, newest first, so the count is always exact. Add a line for each new one.
 
-**Total fixed: 333** (as of 30 December 2026; M9's numbers 324–330 and 333 are counted when M9 merges). M5 accounts for 28 of them (171–198); see `docs/reports/M5_REPORT.md`. M6 accounts for 39 (199–237); see `docs/reports/M6_REPORT.md`. M7 accounts for 61 (238–298). M8 accounts for 20 (299–318). The M7 closing audit (7.8) accounts for 5 (319–323).
+**Total fixed: 341** (as of 30 December 2026: 333 on main plus the 8 M9 bugs, 324–330 and 333, now merged in). M5 accounts for 28 of them (171–198); see `docs/reports/M5_REPORT.md`. M6 accounts for 39 (199–237); see `docs/reports/M6_REPORT.md`. M7 accounts for 61 (238–298). M8 accounts for 20 (299–318). The M7 closing audit (7.8) accounts for 5 (319–323).
 
 ## 26 December 2026, browser agent
 
@@ -26,6 +26,24 @@ Every bug found and fixed, newest first, so the count is always exact. Add a lin
 | 336 | When the picked AI couldn't answer, another one took over without saying so | `models/router.py` (`pick_note`), `orchestrator/planner.py` |
 | 335 | One Coarena model being refused (not free on the account, or gone), or a third call at once, sent the work to other companies' AIs | `models/compat.py`, `catalog.py`: its free models are tried first, two calls at a time |
 | 334 | Research and coding ignored the AI picked in the ask box and used the automatic list | `models/router.py` (`_head_leads`) |
+
+## 23 December 2026, M9 laptop run
+
+| # | Bug | Fixed by |
+|---|---|---|
+| 333 | A slow `git` (over 30 seconds, seen on the laptop after standby) crashed Prometheus's first start while it set up the prompt history | `selfedit/prompts.py` (timeout is now a plain error; the history is switched off instead) |
+
+## 22 December 2026, M9 accessibility fixes (9.3)
+
+| # | Bug | Fixed by |
+|---|---|---|
+| 330 | The chat page had no main heading, so a screen reader had nothing to jump to | `templates/v3/chat.html` |
+| 329 | Several buttons were smaller than 24 × 24 px (the "?" help buttons, the × on the agent chip, Copy / Download on code, step headings), hard to hit and below WCAG 2.2 | `static/v3/theme.css` |
+| 328 | The "/" list didn't tell a screen reader it was open or which choice was highlighted, and its choices were extra Tab stops | `static/v3/app.js` |
+| 327 | The command bar and search boxes showed no focus frame when you tabbed to them | `static/v3/theme.css` |
+| 326 | No way to jump past the sidebar: every page began with about twenty Tab stops | `templates/v3/layout.html`, `theme.css` |
+| 325 | About 50 text boxes and drop-downs (Settings, Connections, approvals, new automation) had only a placeholder, so a screen reader said "edit, blank" | `templates/*.html` |
+| 324 | The right panel's gauges were read as unnamed pictures | `static/v3/app.js` |
 
 ## 22–23 December 2026, M7 closing audit (7.8) fixes
 
