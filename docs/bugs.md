@@ -2,7 +2,14 @@
 
 Every bug found and fixed, newest first, so the count is always exact. Add a line for each new one.
 
-**Total fixed: 331** (as of 30 December 2026; M9's numbers 324–330 and 333 are counted when M9 merges). M5 accounts for 28 of them (171–198); see `docs/reports/M5_REPORT.md`. M6 accounts for 39 (199–237); see `docs/reports/M6_REPORT.md`. M7 accounts for 61 (238–298). M8 accounts for 20 (299–318). The M7 closing audit (7.8) accounts for 5 (319–323).
+**Total fixed: 333** (as of 30 December 2026; M9's numbers 324–330 and 333 are counted when M9 merges). M5 accounts for 28 of them (171–198); see `docs/reports/M5_REPORT.md`. M6 accounts for 39 (199–237); see `docs/reports/M6_REPORT.md`. M7 accounts for 61 (238–298). M8 accounts for 20 (299–318). The M7 closing audit (7.8) accounts for 5 (319–323).
+
+## 26 December 2026, browser agent
+
+| # | Bug | Fixed by |
+|---|---|---|
+| 352 | After the browser moved to another page, clicking, typing or choosing by element id was refused (the ids there look like `f1e4`) | `connectors/browser.py` |
+| 351 | After the browser moved to another page, a page snapshot could include what was in a password box | `connectors/browser.py` |
 
 ## 25 December 2026, skills library (390–391)
 

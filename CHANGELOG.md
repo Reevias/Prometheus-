@@ -3,6 +3,9 @@
 ## Licence change (30 Dec, not released yet)
 - Prometheus is now under PolyForm Strict 1.0.0 instead of MIT: people may run it for noncommercial use but not copy, change or share its code. Copies published earlier under MIT stay MIT. README brought up to date.
 
+## Browser fix (26 Dec, not released yet)
+- The browser agent's page snapshot keeps password boxes hidden on every page, and acting on an element by its id works again after moving to another page (bugs 351, 352). Checked in Chromium on Linux; NOT VERIFIED on the Windows laptop.
+
 ## Skills library (25 Dec, merged 30 Dec)
 - Skills in your GitHub skills library can name a group, and the Skills page shows them under it.
 - Fixed: a library skill showed an empty guide on the Skills page; a task no longer fails just because a library skill can't be downloaded. Bugs 390–391. Tested on Linux; NOT VERIFIED on your laptop.
