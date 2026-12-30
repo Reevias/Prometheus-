@@ -11,6 +11,13 @@ them, or bundles it inside one file with Prometheus's code, this needs a fresh l
 | pywebpush | MPL-2.0 | `prometheus/phone.py` (phone notifications) | File-level copyleft: changes to pywebpush's own files must be shared; using it unmodified asks nothing more | Keep, unmodified |
 | pystray | LGPL-3.0 | `prometheus/tray.py` (the tray icon) | Same as fpdf2 | Keep, unmodified |
 
+## Voice add-on: GPL parts
+
+The optional voice add-on installs two GPL-3.0 parts: `phonemizer-fork`, and the espeak-ng program inside
+`espeakng-loader`. Prometheus does not copy them into this repository or its installer; pip downloads them onto the
+user's own computer. The GPL is stricter than the other licences here, and whether a program that is not open source may
+rely on them is a legal question that has not been checked. If it matters, replace the laptop voice or ask a lawyer.
+
 ## Sign-off (owner)
 I have read this and accept using the libraries above unmodified, as separate pip packages.
 

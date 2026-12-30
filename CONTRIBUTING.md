@@ -3,13 +3,19 @@
 ## Set up
 
 ```bash
-git clone https://github.com/Reevias/Prometheus-.git
+git clone https://github.com/Reevias/Prometheus-.git   # for people the owner has asked to help
 cd Prometheus-
 python -m venv .venv
 # Windows: .venv\Scripts\activate    macOS/Linux: source .venv/bin/activate
 pip install -e ".[dev]"
 python -m pytest -q
 ```
+
+## Before you send anything
+
+Prometheus is source-available, not open source (see [`LICENSE`](LICENSE)). Please open an issue instead of sending
+code. A pull request is only accepted if the owner asked for it, and by sending one you allow the owner to use and
+license your change in any way.
 
 ## How changes are made
 
