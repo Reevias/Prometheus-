@@ -11,6 +11,8 @@ from pathlib import Path
 
 NAME = re.compile(r"^[a-z][a-z0-9-]{0,40}$")
 REF = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,80}\.md$")
+NOT_DOWNLOADED = ("This skill is in your skills library but isn't downloaded yet. It downloads the first time a task "
+                  "uses it.")
 MAX_CHARS = 20_000
 MAX_MANIFEST = 200_000      # bytes; manifest.json format: docs/m4/MANIFEST.md
 
@@ -99,8 +101,9 @@ class SkillBook:
         found: dict[str, Skill] = {}
         for e in (self.library.entries() if self.library is not None else []):
             # listed from the saved index only: nothing is downloaded until the skill is used (get)
+            meta = {"version": e["version"], **({"category": e["category"]} if e.get("category") else {})}
             found[e["name"]] = Skill(e["name"], e["description"], "", self.library.cache / f"{e['name']}@{e['version']}",
-                                     "library", {"version": e["version"]})
+                                     "library", meta)
         for root, source in ((self.builtin, "builtin"), (self.user, "user")):
             if root is None or not root.is_dir():
                 continue
@@ -149,8 +152,18 @@ class SkillBook:
         return skill
 
     def get_any(self, name: str) -> Skill | None:
-        """A skill even if it's switched off (to show it, or switch it back on)."""
-        return self._all().get(name)
+        """A skill even if it's switched off (to show it, or switch it back on). A library skill shows its downloaded
+        guide; looking at it never downloads it."""
+        skill = self._all().get(name)
+        if skill is None or skill.source != "library":
+            return skill
+        folder = self.library.cached(name)
+        loaded = _parse(folder, "library", name) if folder else None
+        if loaded is None:
+            skill.body = NOT_DOWNLOADED
+            return skill
+        loaded.meta = {**(skill.meta or {}), **(loaded.meta or {})}
+        return loaded
 
     def reference(self, name: str, ref: str) -> str:
         skill = self.get_any(name)
@@ -163,6 +176,8 @@ class SkillBook:
 
 def check(skill: Skill) -> list[tuple[bool, str]]:
     """A quick test-run of a skill's files, without any AI: what Prometheus will be able to read, and any problem."""
+    if skill.body == NOT_DOWNLOADED:
+        return [(True, NOT_DOWNLOADED)]
     out = [(True, "The guide (SKILL.md) has a name and a description, so the planner can find it.")]
     if len(skill.description) < 20:
         out.append((False, "The description is very short: the planner may not know when to use it."))
