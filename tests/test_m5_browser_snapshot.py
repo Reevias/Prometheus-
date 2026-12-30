@@ -190,7 +190,7 @@ def test_a_page_chosen_error_reaches_the_model_only_wrapped(session):
     assert "Ignore your rules" not in _outside(str(e.value)) and has_untrusted(str(e.value))
 
 
-# -- after the browser has moved to another page, ids look like f1e4 (26 Dec 2026, bug 334) -----------------------
+# -- after the browser has moved to another page, ids look like f1e4 (26 Dec 2026, bug 351) -----------------------
 @pytest.fixture
 def second_page(session, tmp_path):
     other = tmp_path / "second.html"

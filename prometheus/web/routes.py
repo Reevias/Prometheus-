@@ -1379,6 +1379,7 @@ def register_routes(app: FastAPI, services: Services) -> None:
         services.settings.head_model = head
         save_settings(services.settings)
         apply_settings(services)
+        services.router.clear_rest()          # a fresh pick is tried straight away, not after an old failure's rest
         store.audit("user", "head_model", {"head": head or "auto"})
         return Response(status_code=204)
 
