@@ -1,7 +1,10 @@
 # Changelog
 
-## A big skills library no longer fills the AI's prompt (30 Dec, waiting for your OK to merge)
+## A big skills library no longer fills the AI's prompt (30 Dec)
 - For each request the planner now sees only the 12 library skills that fit it (plus the built-in and your own), so the library can grow without slowing Prometheus down. A skill you name is always included. Matching uses words, and the laptop's meaning model when it is there; nothing leaves the laptop. Tested on Linux with words only; the meaning model and your laptop are NOT VERIFIED.
+
+## Browser fix (26 Dec, not released yet)
+- The browser agent's page snapshot keeps password boxes hidden on every page, and acting on an element by its id works again after moving to another page (bugs 351, 352). Checked in Chromium on Linux; NOT VERIFIED on the Windows laptop.
 
 ## Skills library (25 Dec, merged 30 Dec)
 - Skills in your GitHub skills library can name a group, and the Skills page shows them under it.
