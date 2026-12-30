@@ -233,8 +233,8 @@ The plan is one document, [`docs/PLAN.md`](docs/PLAN.md), with 11 milestones and
 | M6 Runtime and Cloudroom | 5 | ✅ Done (not yet run on a real Render service or fully on the laptop) |
 | M7 Security hardening | 5 | ✅ Accepted and closed 23 Dec (audit and report: `docs/reports/M7_REPORT.md`). NOT VERIFIED: the 3,000-character key re-run on the laptop, Windows Sandbox and real Render stop |
 | M8 Memory engine | 7 | ✅ Done (live cloud and Google Drive sync not yet tried) |
-| M9 Evaluation and release | 6 | 🟨 Built, **not accepted**, not merged (draft PR #4). Left behind: clean speed rerun and goals, GPU accuracy, NVDA, check day, licence sign-offs: [`docs/m9/LEFT_BEHIND.md`](docs/m9/LEFT_BEHIND.md) |
-| M10 Autonomy | 3 | 🟨 Built 25–26 Dec (branch `claude/m10-autonomy`, on top of the M9 branch): grants, voice that acts, proactive helper, memory upkeep, attack tests. Laptop checks NOT VERIFIED; try-out and audit NOT DONE. Not merged, not accepted |
+| M9 Evaluation and release | 6 | 🟨 Merged into main 30 Dec on the owner's instruction (PR #4; GitHub checks green, 6 of 6), **not yet accepted**: the hands-on laptop checks are still owed and NOT VERIFIED. Left behind: clean speed rerun and goals, GPU accuracy, NVDA, check day, licence sign-offs: [`docs/m9/LEFT_BEHIND.md`](docs/m9/LEFT_BEHIND.md) |
+| M10 Autonomy | 3 | 🟨 Merged into main 30 Dec on the owner's instruction (PR #8; GitHub checks green, 6 of 6): grants, voice that acts, proactive helper (off until switched on), memory upkeep, attack tests. Laptop checks NOT VERIFIED; the owner's try-out (10.5) and the final audit and 3.1.0 (10.6) NOT DONE. Not accepted |
 
 **Now:** M9 waits for the owner's laptop checks and decisions; M10 is being built in the meantime (plan: [`docs/PLAN.md`](docs/PLAN.md), [`docs/m10/M10_PLAN.md`](docs/m10/M10_PLAN.md)).
 
