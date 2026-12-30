@@ -7,7 +7,7 @@
   <a href="https://github.com/Reevias/Prometheus-/actions/workflows/tests.yml"><img alt="Tests" src="https://github.com/Reevias/Prometheus-/actions/workflows/tests.yml/badge.svg"></a>
   <img alt="Python 3.14+" src="https://img.shields.io/badge/python-3.14%2B-3776ab">
   <img alt="Windows, Android and iPhone" src="https://img.shields.io/badge/runs%20on-Windows%20%7C%20Android%20%7C%20iPhone-555">
-  <a href="LICENSE"><img alt="MIT licence" src="https://img.shields.io/badge/licence-MIT-2ea44f"></a>
+  <a href="LICENSE"><img alt="Licence: use it, don't copy the code" src="https://img.shields.io/badge/licence-use%20only-555"></a>
 </p>
 
 <p align="center">
@@ -18,13 +18,14 @@
 <p align="center">Or in PowerShell: <code>irm https://raw.githubusercontent.com/Reevias/Prometheus-/main/scripts/install-windows.ps1 | iex</code><br>
 <sub>by <a href="https://github.com/Reevias">Reevias</a></sub></p>
 
-> **Where this is.** `main` has Prometheus 3.0 up to milestone **M6**: the new interface (M2), a step-by-step agent
-> engine with model routing (M3), skills learned from GitHub repositories (M4), many agents at once with a jobs view
-> (M5), and M6: one runtime for every job, **Cloudroom** (your free Render service can run a script for you after your
-> yes), encrypted storage on Google Drive, control of the laptop's screen, mouse and keyboard, the phone controlling the
-> laptop, and phone control through mobile-mcp. It is not released yet (the version stays 2.3.0 until the plan is
-> done), so the downloads above are still the v2.3 release. Not everything is checked on the owner's own laptop yet:
-> see the milestone reports in [`docs/reports/`](docs/reports/). The full plan is in [`docs/PLAN.md`](docs/PLAN.md).
+> **Where this is.** `main` has Prometheus 3.0 up to milestone **M8**. On top of the v2.3 features that means the new
+> interface, an agent engine that works step by step and picks the model, skills learned from GitHub repositories, many
+> agents at once, **Cloudroom**, control of the laptop and phone, security hardening and a new memory engine. It is not
+> released yet (the version stays 2.3.0 until the plan is done), so the downloads above are still the v2.3 release. Not
+> everything is checked on a real laptop, phone or Render service: see the milestone reports in
+> [`docs/reports/`](docs/reports/). The full plan is in [`docs/PLAN.md`](docs/PLAN.md).
+
+**You can use Prometheus, but its code is not yours to copy.** See [Licence](#licence).
 
 ## Why Prometheus
 
@@ -219,7 +220,7 @@ OneDrive. Only the matching parts of earlier chats are fetched for a new questio
 ## Where it's going
 
 The plan is one document, [`docs/PLAN.md`](docs/PLAN.md), with 11 milestones and 60 steps. **M0 to M8 are on
-`main`; M9 onwards is a plan, not a feature.**
+`main`. M9 and M10 are not part of it yet.**
 
 | Milestone | Steps | Status |
 |---|---|---|
@@ -256,4 +257,14 @@ merged. Design decisions so far are in [`docs/brief.md`](docs/brief.md).
 
 ## Licence
 
-[MIT](LICENSE).
+[PolyForm Strict 1.0.0](LICENSE). In plain words (the licence file is what counts):
+
+- **You may** install and run Prometheus for personal study, hobby and other noncommercial use. Schools, charities and
+  government bodies may use it too.
+- **You may not** copy or share the code, change it, build something new from it, or use it commercially.
+- Copies published earlier under the MIT licence stay under MIT for the people who got them.
+- Because the repository is public, GitHub's own terms let anyone read it and press Fork on GitHub.
+- Libraries and other parts made by others keep their own licences
+  (see [`THIRD_PARTY_LICENSES.md`](THIRD_PARTY_LICENSES.md) and `prometheus/web/static/vendor/licenses/`).
+
+Prometheus is source-available, not open source. For any other use, ask the owner.

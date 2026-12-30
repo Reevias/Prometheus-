@@ -9,8 +9,12 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
+from prometheus.skillpick import shortlist
+
 NAME = re.compile(r"^[a-z][a-z0-9-]{0,40}$")
 REF = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,80}\.md$")
+NOT_DOWNLOADED = ("This skill is in your skills library but isn't downloaded yet. It downloads the first time a task "
+                  "uses it.")
 MAX_CHARS = 20_000
 MAX_MANIFEST = 200_000      # bytes; manifest.json format: docs/m4/MANIFEST.md
 
@@ -94,13 +98,15 @@ class SkillBook:
         self.user = Path(user) if user else None
         self.is_off = lambda name: False     # set by the app: the owner's switches on the Skills page
         self.library = None                  # the owner's skills library on GitHub (M4.5), set by the app
+        self._vectors: dict = {}             # meaning vectors of library descriptions (skillpick)
 
     def _all(self) -> dict[str, Skill]:
         found: dict[str, Skill] = {}
         for e in (self.library.entries() if self.library is not None else []):
             # listed from the saved index only: nothing is downloaded until the skill is used (get)
+            meta = {"version": e["version"], **({"category": e["category"]} if e.get("category") else {})}
             found[e["name"]] = Skill(e["name"], e["description"], "", self.library.cache / f"{e['name']}@{e['version']}",
-                                     "library", {"version": e["version"]})
+                                     "library", meta)
         for root, source in ((self.builtin, "builtin"), (self.user, "user")):
             if root is None or not root.is_dir():
                 continue
@@ -120,10 +126,14 @@ class SkillBook:
         """The skills the planner may use: switched-off ones are left out."""
         return [s for s in self.everything() if not self.is_off(s.name)]
 
-    def catalog_text(self) -> str:
-        """Built-in skills are listed as they are; descriptions of skills that came from outside are marked as
+    def catalog_text(self, query: str | None = None, embedder=None) -> str:
+        """The list the planner sees. With a request (``query``), a big library is cut to the skills that fit it;
+        built-in and the owner's own skills are always listed. Built-in skills are listed as they are; descriptions of skills that came from outside are marked as
         data, so a description can't give the planner orders (M7 F23)."""
         skills = self.catalog()
+        if query is not None:
+            library = shortlist(query, [s for s in skills if s.source == "library"], embedder, self._vectors)
+            skills = [s for s in skills if s.source != "library" or s in library]
         own = "\n".join(f"- {s.name}: {s.description}" for s in skills if s.source == "builtin")
         outside = "\n".join(f"- {s.name}: {s.description}" for s in skills if s.source != "builtin")
         if not outside:
@@ -149,8 +159,18 @@ class SkillBook:
         return skill
 
     def get_any(self, name: str) -> Skill | None:
-        """A skill even if it's switched off (to show it, or switch it back on)."""
-        return self._all().get(name)
+        """A skill even if it's switched off (to show it, or switch it back on). A library skill shows its downloaded
+        guide; looking at it never downloads it."""
+        skill = self._all().get(name)
+        if skill is None or skill.source != "library":
+            return skill
+        folder = self.library.cached(name)
+        loaded = _parse(folder, "library", name) if folder else None
+        if loaded is None:
+            skill.body = NOT_DOWNLOADED
+            return skill
+        loaded.meta = {**(skill.meta or {}), **(loaded.meta or {})}
+        return loaded
 
     def reference(self, name: str, ref: str) -> str:
         skill = self.get_any(name)
@@ -163,6 +183,8 @@ class SkillBook:
 
 def check(skill: Skill) -> list[tuple[bool, str]]:
     """A quick test-run of a skill's files, without any AI: what Prometheus will be able to read, and any problem."""
+    if skill.body == NOT_DOWNLOADED:
+        return [(True, NOT_DOWNLOADED)]
     out = [(True, "The guide (SKILL.md) has a name and a description, so the planner can find it.")]
     if len(skill.description) < 20:
         out.append((False, "The description is very short: the planner may not know when to use it."))

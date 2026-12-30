@@ -26,6 +26,13 @@
   "_allowed_note": "AGENTS.md prefers MIT, Apache-2.0, BSD-2/3, ISC, Unlicense. The extra names are other permissive licences (no copyleft duty). Anything with GPL, LGPL, AGPL, MPL, EPL, CDDL or EUPL needs an entry under `exceptions` with the owner's decision. CNRI-Python (found in `regex`) is an OSI-approved permissive licence similar to BSD.",
   "exceptions": [
     {
+      "name": "tld",
+      "licence": "MPL-1.1 OR GPL-2.0-only OR LGPL-2.1-or-later",
+      "owner_signed": false,
+      "source": "pip metadata (found by the laptop run, 30 Dec 2026)",
+      "why": "A three-way licence: whoever uses it picks one. MPL-1.1 (file level) or LGPL-2.1+ both allow using it unmodified inside a program under another licence. Used unmodified as a separate pip package, pulled in by another package. Needs the owner's sign-off as a copyleft choice."
+    },
+    {
       "name": "pywebpush",
       "licence": "MPL-2.0",
       "owner_signed": false,

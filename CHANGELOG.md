@@ -1,5 +1,27 @@
 # Changelog
 
+## A big skills library no longer fills the AI's prompt (30 Dec)
+- For each request the planner now sees only the 12 library skills that fit it (plus the built-in and your own), so the library can grow without slowing Prometheus down. A skill you name is always included. Matching uses words, and the laptop's meaning model when it is there; nothing leaves the laptop. Tested on Linux with words only; the meaning model and your laptop are NOT VERIFIED.
+
+## Licence change (30 Dec, not released yet)
+- Prometheus is now under PolyForm Strict 1.0.0 instead of MIT: people may run it for noncommercial use but not copy, change or share its code. Copies published earlier under MIT stay MIT. README brought up to date.
+
+## Browser fix (26 Dec, not released yet)
+- The browser agent's page snapshot keeps password boxes hidden on every page, and acting on an element by its id works again after moving to another page (bugs 351, 352). Checked in Chromium on Linux; NOT VERIFIED on the Windows laptop.
+
+## Skills library (25 Dec, merged 30 Dec)
+- Skills in your GitHub skills library can name a group, and the Skills page shows them under it.
+- Fixed: a library skill showed an empty guide on the Skills page; a task no longer fails just because a library skill can't be downloaded. Bugs 390–391. Tested on Linux; NOT VERIFIED on your laptop.
+
+## The AI you pick is the one that is used (23 Dec, not released yet)
+- **Your pick now covers research and coding too**, not only planning and answers. Still separate: your private files
+  (laptop AI only), pictures, the quick check that decides how to handle a message, and a Research or Coding brain you
+  chose yourself in Settings. A pick that costs more than $1 in / $4 out doesn't take over research or coding.
+- **Coarena:** if the model you picked isn't free on your account or is gone, its free models are tried before any other
+  AI (bugs 334-337). The list marks which ones are free each day. The answer names the model that really wrote it.
+- **No silent switching:** if your pick can't answer (for example today's free use is used up), another AI still helps,
+  and the answer says so and why.
+
 ## Prometheus 3.1 work, M10 (on branch claude/m10-autonomy, from the M9 branch; not merged, not released, version stays 2.3.0)
 - **Grants (10.1):** an automation can run by itself only inside a *grant* you sign at this laptop's screen with your password: which tools, which folders, how many runs a day (default 6, at most 24), for how long (default and most: 90 days). The grant is signed with a key in Windows Credential Manager; an edited, expired, copied or unsigned grant is refused and the automation asks first. On Linux and macOS there is no key, so grants don't exist and everything asks (NOT VERIFIED on your Windows laptop; the real-keystore test runs on GitHub's Windows). Never-alone tools (sending, deleting, running code, GitHub writes, settings, opening other files or sites…) can never be put in a grant. Making or changing an automation or a grant is this laptop's screen only (not the phone, voice, a task or anything a page suggested). Grants never sync or back up.
 - **While you were away (10.1):** a card on Home (only when something ran or is waiting) and lines in the evening wrap-up, read from the activity record.

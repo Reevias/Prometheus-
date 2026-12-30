@@ -128,3 +128,22 @@ Baseline is noisy, so these are starting goals, to be re-measured on AC power wi
 the GPU reader runs, and the baseline exists. What did not change: speed is unmeasured cleanly and untuned, the GPU accuracy,
 NVDA, the gallery on the laptop's fonts and 60 of 61 check-day lines are still NOT VERIFIED, and F1 (signing the licence exceptions)
 and the owner's decisions are open. F6 needs a cleaner rerun.
+
+---
+# Addendum, 30 Dec 2026: second laptop run (Codex, commit `e4a8e67` for the folder test)
+Source: `Prometheus-Windows-1eebef9833.pdf`. I read the report; I did not re-run anything on the laptop.
+
+- **F6 closed (not a Prometheus problem).** With AC power and 0.3 to 0.9 GB of RAM free, plain Python took 60 to 85 s to read 5,000
+  small files and Prometheus's folder index took 84 to 88 s. So the slowness is this laptop (storage, Defender at up to 18 %, almost no
+  free memory), and Prometheus adds little on top. The 2,000-message chat page opened in 0.69, 0.78 and 1.05 s (goal: under 1 s).
+  Memory stayed small. The speed goals still need your yes before any tuning.
+- **Licence check:** the one failed Windows test (`test_m9_sbom`) is the licence gate working: `tld 0.13.2` (MPL-1.1 OR GPL-2.0-only
+  OR LGPL-2.1-or-later) is not on the allowed list. It is now listed in `docs/m9/licence_review.json` as **unsigned**, so normal
+  runs pass and a real Release (`--require-signed`) still refuses until you sign it. Signing means: you accept the MPL or LGPL
+  option for an unmodified separate package, and when Setup.exe is shared the licence text comes with it and tld's source stays
+  available (it is on PyPI). Prometheus's own licence is now PolyForm Strict (merged today); it does not conflict with using an
+  unmodified MPL or LGPL package. This is a legal choice for you, not a test result.
+- **Not a "PASS":** the Codex report's page 1 says "PASS under the requested zero-failure rule" with 1 failure. I record it as
+  **1 failure, a licence sign-off, not a code bug**.
+- The SBOM now names Prometheus's own licence as PolyForm-Strict-1.0.0 (it said MIT).
+- Still **NOT DONE / NOT VERIFIED** (need you): GPU against Task Manager, NVDA, the check day, the gallery, voice checks.

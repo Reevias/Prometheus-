@@ -200,7 +200,7 @@ def cyclonedx(comps: list[dict], when: float) -> dict:
             "serialNumber": "urn:uuid:" + str(uuid.uuid5(uuid.NAMESPACE_URL, hashlib.sha256(body.encode()).hexdigest())),
             "metadata": {"timestamp": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(when)),
                          "component": {"type": "application", "name": "Prometheus", "version": version_of_prometheus(),
-                                       "licenses": [{"license": {"id": "MIT"}}]},
+                                       "licenses": [{"license": {"id": "PolyForm-Strict-1.0.0"}}]},
                          "tools": {"components": [{"type": "application", "name": "scripts/make_sbom.py", "version": "1"}]}},
             "components": items}
 
